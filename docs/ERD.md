@@ -44,6 +44,8 @@ _Prepared for Kementerian Kesehatan Republik Indonesia_
   - [15. maintenance_schedules (Preventive Maintenance)](#15-maintenance_schedules-preventive-maintenance)
   - [16. notifications](#16-notifications)
   - [17. audit_log](#17-audit_log)
+  - [18. file_attachments](#18-file_attachments)
+  - [19. equipment_status_history](#19-equipment_status_history)
 - [Entity Relationship Summary](#entity-relationship-summary)
 - [Indexing Strategy](#indexing-strategy)
 - [Row-Level Security (RLS) Policy Design](#row-level-security-rls-policy-design)
@@ -78,6 +80,8 @@ Naming convention: snake_case for all tables and columns. UUIDs as primary keys 
 | Maintenance Schedule | maintenance_schedules | Preventive Maintenance schedule and log records |
 | Notification | notifications | In-app notification records per user |
 | Audit Log | audit_log | Immutable change log for all critical mutations |
+| File Attachment | file_attachments | Metadata/versioning for uploaded documents and evidence |
+| Equipment Status History | equipment_status_history | Explicit status transition history for equipment lifecycle |
 
 ## Entity Relationship Diagram
 
@@ -103,6 +107,9 @@ erDiagram
     USERS ||--o{ ENGINEER_FACILITY_ASSIGNMENTS : assigned_to
     FACILITIES ||--o{ ENGINEER_FACILITY_ASSIGNMENTS : includes
     USERS ||--o{ AUDIT_LOG : performs
+    USERS ||--o{ FILE_ATTACHMENTS : uploads
+    EQUIPMENT ||--o{ EQUIPMENT_STATUS_HISTORY : has
+    USERS ||--o{ EQUIPMENT_STATUS_HISTORY : changes
 
     REGIONS {
         uuid id PK
@@ -208,6 +215,22 @@ erDiagram
         string action
         string table_name
         jsonb before_data
+    }
+    FILE_ATTACHMENTS {
+        uuid id PK
+        uuid uploaded_by FK
+        string bucket
+        string object_path
+        string entity_type
+        uuid entity_id
+        int version
+    }
+    EQUIPMENT_STATUS_HISTORY {
+        uuid id PK
+        uuid equipment_id FK
+        uuid changed_by FK
+        string from_status
+        string to_status
         jsonb after_data
     }
 ```
@@ -263,19 +286,19 @@ Defines the five system roles. The permissions field is a JSONB object mapping m
 
 ## 4. users
 
-All platform users. facility_id is NULL for central roles (Platform Admin, Kemenkes) who have cross-facility visibility governed by role-level RLS policies.
+All platform users. facility_id is NULL for central roles (Platform Admin, Kemenkes) who have cross-facility visibility governed by role-level RLS policies. Identity/password is managed by Supabase Auth (ADR 0004/0005); `auth_user_id` links to `auth.users`.
 
 | Column | Data Type | Constraints | Description |
 | -------------- | ------------ | -------------------------------------- | ----------------------------------------------------------- |
 | id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique user identifier |
+| auth_user_id | UUID | UNIQUE, NOT NULL, INDEX | Supabase Auth user id (`auth.users.id`) |
 | facility_id | UUID | `FK → facilities.id, NULLABLE, INDEX` | NULL for Platform Admin, Dinas Kesehatan, Kemenkes, or field engineers with multi-facility assignments |
 | region_id | UUID | `FK → regions.id, NULLABLE, INDEX` | Jurisdiction region for DINAS_KESEHATAN; NULL for national/facility-scoped roles |
 | role_id | UUID | `FK → roles.id, NOT NULL` | Assigned system role |
-| username | VARCHAR(100) | UNIQUE, NOT NULL, INDEX | Login identifier (facility code or custom username) |
+| username | VARCHAR(100) | UNIQUE, NOT NULL, INDEX | Login identifier (facility code or custom username); resolved server-side for Supabase Auth sign-in |
 | full_name | VARCHAR(200) | NOT NULL | Display name |
-| email | VARCHAR(200) | UNIQUE | Contact email (optional for facility admins) |
+| email | VARCHAR(200) | UNIQUE, NOT NULL | Provisioned identity email used by Supabase Auth |
 | phone | VARCHAR(20) | | Contact phone (+62 format) |
-| password_hash | TEXT | NOT NULL | bcrypt hash (cost factor 12) |
 | is_first_login | BOOLEAN | NOT NULL, DEFAULT true | Forces password change on first login |
 | is_active | BOOLEAN | NOT NULL, DEFAULT true | Account active flag; set false to deactivate without delete |
 | last_login_at | TIMESTAMPTZ | | Last successful authentication timestamp |
@@ -491,7 +514,7 @@ Records each period of device downtime. Created automatically when: (a) Platform
 | problem_type | TEXT | NOT NULL | Copied from fault_tickets.fault_type at creation |
 | follow_up_action | TEXT | | Copied from fault_tickets.follow_up_action |
 | follow_up_note | TEXT | | Platform Admin's follow-up note |
-| trigger_type | ENUM | NOT NULL | MANUAL (TI assigned follow-up) \| AUTO_SLA (24hr breach) |
+| trigger_type | ENUM | NOT NULL | MANUAL (Platform Admin assigned follow-up) \| AUTO_SLA (24hr breach) |
 | resolve_date | DATE | | Calendar date downtime was resolved |
 | resolved_hours | NUMERIC(10,2) | | `Total downtime duration in hours (resolved_at − created_at)` |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Downtime start timestamp |
@@ -540,7 +563,8 @@ Immutable append-only log of all critical data mutations across the platform. Ne
 | Column | Data Type | Constraints | Description |
 | ----------- | ------------ | -------------------------------------- | -------------------------------------------------------------------------------- |
 | id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Log entry identifier |
-| user_id | UUID | `FK → users.id, NOT NULL` | User who performed the action |
+| user_id | UUID | `FK → users.id, NULLABLE, INDEX` | User who performed the action; NULL for system/cron actors |
+| actor_type | ENUM | NOT NULL, DEFAULT `USER` | `USER` or `SYSTEM` |
 | action | VARCHAR(50) | NOT NULL | Action type: CREATE \| UPDATE \| DELETE \| STATUS_CHANGE \| LOGIN \| FILE_UPLOAD |
 | table_name | VARCHAR(100) | NOT NULL | Target database table name |
 | record_id | UUID | NOT NULL | ID of the affected record |
@@ -550,12 +574,49 @@ Immutable append-only log of all critical data mutations across the platform. Ne
 | user_agent | TEXT | | Browser/client user agent string |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Immutable action timestamp — partition key for archiving |
 
+## 18. file_attachments
+
+Generic metadata for files stored in private Supabase Storage buckets. Supports versioning and auditability without storing binaries in DB.
+
+| Column | Data Type | Constraints | Description |
+|---|---|---|---|
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Attachment id |
+| uploaded_by | UUID | `FK → users.id, NULLABLE` | Uploader; NULL for system-generated |
+| bucket | VARCHAR(100) | NOT NULL | Storage bucket |
+| object_path | TEXT | NOT NULL | Object path/key in bucket |
+| file_name | VARCHAR(255) | NOT NULL | Original/display filename |
+| mime_type | VARCHAR(100) | NOT NULL | Validated MIME type |
+| size_bytes | BIGINT | NOT NULL | File size |
+| entity_type | VARCHAR(50) | NOT NULL | EQUIPMENT/TICKET/PM/HANDOVER/DISTRIBUTION/TRAINING/UJI_FUNGSI |
+| entity_id | UUID | NOT NULL, INDEX | Related record id |
+| version | INTEGER | NOT NULL, DEFAULT 1 | Document version |
+| is_current | BOOLEAN | NOT NULL, DEFAULT true | Current version flag |
+| checksum_sha256 | VARCHAR(64) | | Optional integrity checksum |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Upload time |
+
+## 19. equipment_status_history
+
+Explicit lifecycle transition history for equipment. Complements `audit_log` with query-friendly status transitions.
+
+| Column | Data Type | Constraints | Description |
+|---|---|---|---|
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | History id |
+| equipment_id | UUID | `FK → equipment.id, NOT NULL, INDEX` | Equipment |
+| changed_by | UUID | `FK → users.id, NULLABLE` | User; NULL for system |
+| actor_type | ENUM | NOT NULL, DEFAULT 'USER' | USER/SYSTEM |
+| from_status | VARCHAR(50) | | Previous status (NULL on initial) |
+| to_status | VARCHAR(50) | NOT NULL | New status |
+| reason | TEXT | | Required for decommission/maintenance/manual override |
+| reference_type | VARCHAR(50) | | TICKET/PM/HANDOVER/DISTRIBUTION/SYSTEM |
+| reference_id | UUID | | Related record |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Transition timestamp |
+
 # Entity Relationship Summary
 
 | Parent Table | Child Table | Cardinality | Foreign Key | Business Rule |
 | -------------------- | --------------------- | ----------- | ---------------------------------------- | ---------------------------------------------------------------------------------- |
 | regions | facilities | `1 → N` | facilities.region_id | Each facility belongs to exactly one region |
-| facilities | users | `1 → N` | users.facility_id (nullable) | A facility has many users; central roles (Platform Admin, Gov) have NULL facility_id |
+| facilities | users | `1 → N` | users.facility_id (nullable) | A facility has many users; central roles (Platform Admin, Kemenkes, Dinas Kesehatan) have NULL facility_id |
 | roles | users | `1 → N` | users.role_id | Each user has exactly one role |
 | equipment_categories | equipment | `1 → N` | equipment.category_id | A category groups many device types; drives PM interval |
 | facilities | equipment | `1 → N` | equipment.facility_id (nullable) | A facility holds many devices; NULL while in transit |
@@ -573,7 +634,7 @@ Immutable append-only log of all critical data mutations across the platform. Ne
 | users | notifications | `1 → N` | notifications.user_id | A user receives many notifications; RLS ensures user sees only own |
 | users | engineer_facility_assignments | `1 → N` | engineer_facility_assignments.user_id | Field Engineer facility access assignments |
 | facilities | engineer_facility_assignments | `1 → N` | engineer_facility_assignments.facility_id | Facilities assignable to Field Engineers |
-| users | audit_log | `1 → N` | audit_log.user_id | All user actions are logged; immutable; never deleted |
+| users | audit_log | `1 → N` | audit_log.user_id (nullable) | User/system actions logged; immutable; never deleted |
 
 # Indexing Strategy
 
@@ -616,9 +677,34 @@ Supabase (PostgreSQL) RLS policies are enabled on all tables containing facility
 | ticket_messages | messages_ticket_scope | FACILITY_ADMIN, PLATFORM_ADMIN | ticket_id IN (SELECT id FROM fault_tickets WHERE \[facility_id policy\]) |
 | notifications | notifications_own_only | ALL ROLES | user_id = current_setting('app.user_id')::UUID |
 | maintenance_schedules | pm_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
-| audit_log | audit_admin_only | PLATFORM_ADMIN, KEMENKES | true (visible only to admin roles; others get 0 rows) |
+| audit_log | audit_admin_only | PLATFORM_ADMIN, KEMENKES | SELECT only for Platform Admin and Kemenkes; RLS enabled; explicit REVOKE UPDATE/DELETE on app role is enforcement |
 
 > **RLS note:** Field Engineer scope must be limited to assigned facilities. The `engineer_facility_assignments` model/policy is required before implementation; do not grant FE global read in production.
+> **Target RLS identity:** derive role/facility/region/user from verified Supabase JWT claims in trusted policies/server context. `current_setting('app.*')` examples below are transitional and must only be set by trusted server-side code, never by client SQL.
+
+## Enum/Glossary Notes
+
+- `equipment_status.TRAINING` is the equipment lifecycle stage; `training_status` (`MENUNGGU_JADWAL/TERJADWAL/LULUS/GAGAL/BELUM_DILAKSANAKAN`) is the training record outcome. Same word, different enums.
+- Equipment lifecycle is not strictly linear: see [`USER_JOURNEY.md`](USER_JOURNEY.md) state diagram and PRD D.4 for allowed transitions.
+- `functional_tests` is 1:1 current record per equipment (latest commissioning test state); retests/updates are audited in `audit_log` and document versions in `file_attachments`.
+- `trainings` is 1:N per equipment to support retraining/history.
+- Files are stored in Supabase Storage; DB stores metadata/versioning in `file_attachments`.
+
+## Supabase Storage Policies
+
+| Bucket | Access | Policy |
+|---|---|---|
+| `evidence` | Private | Authenticated upload via `/uploads`; read by ticket facility scope + Platform Admin; signed URLs (1h) |
+| `pm-proofs` | Private | Facility Admin/Field Engineer for assigned facility; Platform Admin; signed URLs |
+| `handover-docs` | Private | Platform Admin upload; role-scoped read by facility/region/national per RBAC; signed URLs |
+| `qr-codes` | Private | Platform Admin generate; authenticated role-scoped read; signed URLs |
+
+All storage access must be mediated by server-side signed URLs/policies; never expose service-role keys to clients.
+
+# Canonical Behavior References
+
+- Equipment lifecycle transitions: [`PRD.md` D.4](PRD.md#d4-equipment-lifecycle-transition-matrix-canonical)
+- Downtime trigger/resolution rules: [`PRD.md` D.5](PRD.md#d5-downtime-trigger-resolution-rules-canonical)
 
 # Event-Driven Architecture
 
@@ -632,7 +718,7 @@ Time-sensitive operations (SLA enforcement, PM reminders, notification dispatch)
 | ticket.resolved | `PATCH ticket status → SELESAI — ba_penyelesaian_url required` | DowntimeWorker, NotificationWorker | `Update downtime_records: status → RESOLVED, resolve_date, resolved_hours; update equipment.status → ACTIVE; notify Facility Admin` |
 | pm.due_soon | Cloudflare Cron Triggers daily 06:00 WIB (23:00 UTC previous day) — scan pm WHERE due_date = today+14 AND status=BELUM_SELESAI | NotificationWorker | Insert notifications for Facility Admin and assigned engineer per facility |
 | pm.completed | POST /preventive-maintenance/:id/checklist — checklist saved | PMSchedulerWorker | Insert new maintenance_schedules record: counter+1, due_date = now + interval, status=BELUM_SELESAI; update equipment.last_maintenance_at |
-| delivery.arrived | PATCH /distributions/:id/receipt — actual_delivery_date set | EquipmentWorker, NotificationWorker | `Update equipment.status → DELIVERED for all items in batch; notify Facility Admin; insert audit_log entry` |
+| delivery.arrived | PATCH /distributions/:id/receipt — actual_delivery_date set | EquipmentWorker, NotificationWorker | `Update equipment.status → DELIVERED for all items in batch; notify Facility Admin; insert audit_log entry (actor_type SYSTEM for worker-triggered writes)` |
 | handover.completed | PATCH /serah-terima/:id/complete — status set to SELESAI | AspakWorker, NotificationWorker | `Update equipment.status → ACTIVE; update equipment.aspak_registered = true; queue ASPAK export job; notify Dinas Kesehatan` |
 
 # Key SQL Patterns

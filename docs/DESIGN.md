@@ -3,7 +3,7 @@
 > **Canonical source for:** UI design system, tokens, components, interaction patterns, theme/localization implementation rules.
 
 
-## design.md · Version 1.0 · April 2026
+## DESIGN.md · Version 1.0 · April 2026
 
 ### Indonesia Health Systems Strengthening · IHSS Contributors · ihss.example.org
 
@@ -84,6 +84,7 @@
   - [18. File Naming Conventions](#18-file-naming-conventions)
   - [19. Anti-Patterns — Never Do These](#19-anti-patterns-never-do-these)
   - [20. Quick Reference Card](#20-quick-reference-card)
+  - [21. Theme & Localization](#21-theme-localization)
 
 ## 0. Context Snapshot
 
@@ -303,23 +304,23 @@ Define these in app/globals.css as CSS custom properties. All Tailwind color ref
 | `UNDER_MAINTENANCE` | `bg-blue-50` | `text-blue-800` | `bg-blue-500` | Maintenance |
 | `PENDING_DELIVERY` | `bg-zinc-100` | `text-zinc-600` | `bg-zinc-400` | Menunggu Kirim |
 | `ON_DELIVERY` | `bg-amber-50` | `text-amber-800` | `bg-amber-500` | On Delivery |
-| `DELIVERED` | `bg-blue-50` | `text-blue-700` | `bg-blue-400` | Terkirim |
+| `DELIVERED` | `bg-sky-50` | `text-sky-800` | `bg-sky-500` | Terkirim |
 | `INSTALLATION` | `bg-purple-50` | `text-purple-800` | `bg-purple-500` | Instalasi |
 | `FUNCTIONAL_TEST` | `bg-indigo-50` | `text-indigo-800` | `bg-indigo-500` | Uji Fungsi |
 | `TRAINING` | `bg-sky-50` | `text-sky-800` | `bg-sky-500` | Pelatihan |
 | `HANDOVER` | `bg-teal-50` | `text-teal-800` | `bg-teal-500` | Serah Terima |
 | `DECOMMISSIONED` | `bg-zinc-100` | `text-zinc-500` | `bg-zinc-300` | Dinonaktifkan |
-| PENDING (ticket) | `bg-amber-50` | `text-amber-800` | `bg-amber-500` | Pending |
-| ON_PROGRESS (ticket) | `bg-blue-50` | `text-blue-800` | `bg-blue-500` | On Progress |
+| `PENDING` (ticket) | `bg-amber-50` | `text-amber-800` | `bg-amber-500` | Pending |
+| `ON_PROGRESS` (ticket) | `bg-blue-50` | `text-blue-800` | `bg-blue-500` | On Progress |
+| `DOWNTIME_ON_PROGRESS` | `bg-amber-50` | `text-amber-800` | `bg-amber-500` | On Progress |
 | `SELESAI` | `bg-green-50` | `text-green-800` | `bg-green-500` | Selesai |
+| `RESOLVED` | `bg-green-50` | `text-green-800` | `bg-green-500` | Resolved |
 | `LULUS` | `bg-green-50` | `text-green-800` | `bg-green-500` | Lulus |
 | `GAGAL` | `bg-red-50` | `text-red-800` | `bg-red-500` | Gagal |
 | `BELUM_SELESAI` | `bg-zinc-100` | `text-zinc-600` | `bg-zinc-400` | Belum Selesai |
 | `MENUNGGU_JADWAL` | `bg-purple-50` | `text-purple-800` | `bg-purple-500` | Menunggu Jadwal |
 | `TERJADWAL` | `bg-sky-50` | `text-sky-800` | `bg-sky-500` | Terjadwal |
 | `BELUM_DILAKSANAKAN` | `bg-zinc-100` | `text-zinc-500` | `bg-zinc-300` | Belum Dilaksanakan |
-| ON_PROGRESS (downtime) | `bg-amber-50` | `text-amber-800` | `bg-amber-500` | On Progress |
-| `RESOLVED` | `bg-green-50` | `text-green-800` | `bg-green-500` | Resolved |
 
 ### 3.3 Do / Don't for Color
 
@@ -715,7 +716,8 @@ DECOMMISSIONED: { label: 'Dinonaktifkan', bg: 'bg-zinc-100', text: 'text-zinc-50
 
 PENDING: { label: 'Pending', bg: 'bg-amber-50', text: 'text-amber-800', dot: 'bg-amber-500' },
 
-ON_PROGRESS: { label: 'On Progress', bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500' }, // ticket default; downtime uses amber variant via context-specific config
+ON_PROGRESS: { label: 'On Progress', bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500' },
+DOWNTIME_ON_PROGRESS: { label: 'On Progress', bg: 'bg-amber-50', text: 'text-amber-800', dot: 'bg-amber-500' },
 
 SELESAI: { label: 'Selesai', bg: 'bg-green-50', text: 'text-green-800', dot: 'bg-green-500' },
 
@@ -983,7 +985,7 @@ Tindak Lanjut (badge or em dash) | Status (StatusBadge) | Aksi (⋮)
 
 No. (40px) | Alat (name + serial mono) | Fasilitas (name bold + kab/kota muted) |
 
-Lokasi (province) | Jadwal (date or "Invalid date" with warning icon) |
+Lokasi (province) | Jadwal (date; invalid value shows localized validation/error, not saved) |
 
 Trainer (name or em dash) | Status (StatusBadge) | Aksi (⋮)
 
@@ -1727,7 +1729,7 @@ Exceptions (may remain unchanged across locales where appropriate):
 
 \- Status badge labels that match the API value and are understood by Indonesian users:
 
-"On Delivery", "On Progress" — these match what TI field staff already use
+"On Delivery", "On Progress" — these match what Field Engineer staff already use
 
 \- Product/brand names: "Neonatal Straight Blade Laryngoscopes", "Infusion Pump"
 
@@ -1773,7 +1775,7 @@ DO NOT USE:
 
 ### 12.3 Toast / Feedback Message Templates
 
-Use Sonner (or equivalent) for non-blocking feedback. Toasts must be localized (id/en) and accessible (`aria-live`).
+Use vue-sonner for non-blocking feedback. Toasts must be localized (id/en) and accessible (`aria-live`).
 
 | Type | When | Example | Action |
 |---|---|---|---|
@@ -1866,7 +1868,7 @@ DINAS_KESEHATAN:
 \- "Checklist" button: hidden
 
 \- All ⋮ menus: show only "Detail" option (no edit/action items)
-\- Log Audit: not visible by default (access via governed reports if policy allows)
+\- Log Audit: no direct access by default (may be granted only via governed reporting/policy exception)
 
 KEMENKES:
 
@@ -2498,7 +2500,7 @@ shadcn-vue style: default
 shadcn-vue CSS vars: enabled
 
 
-## 15. Theme & Localization
+## 21. Theme & Localization
 
 ### 15.1 Dark Mode
 

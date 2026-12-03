@@ -24,8 +24,7 @@ This document serves as the technical bridge between the IHSS Business Requireme
 
 ```mermaid
 stateDiagram-v2
-    [*] --> IN_STORAGE: Procurement/received
-    IN_STORAGE --> PENDING_DELIVERY: Allocated
+    [*] --> PENDING_DELIVERY: Procurement/allocated
     PENDING_DELIVERY --> ON_DELIVERY: Distribution created
     ON_DELIVERY --> DELIVERED: Tanda Terima confirmed
     DELIVERED --> INSTALLATION: Uji Fungsi installation logged
@@ -67,10 +66,10 @@ _This flow ensures that newly arrived equipment is properly accounted for and le
 2. **Navigates to 'Distribusi'** → Views pending shipments for their facility.
 3. **Clicks 'Konfirmasi Penerimaan'** → Opens receipt form.
 4. **Validates Items** → Checks physical serial numbers against the digital list in the batch.
-5. **Uploads Signed Receipt** → Takes a photo of the signed physical delivery note → Uploads to system.
+5. **Uploads Signed Receipt** → Takes a photo of the signed delivery receipt/BASTO delivery → Uploads to system.
 6. **Triggers Lifecycle Events** → System moves equipment status to **'Delivered'** → Automatically schedules **'Uji Fungsi'** (Functional Test).
 7. **Completes Handover** → After successful test and training, user navigates to **'Serah Terima'**.
-8. **Downloads BASTO** → System generates digital BASTO/STTB → User signs and re-uploads final document.
+8. **Completes Serah Terima** → Platform Admin uploads/generates handover documents (STTB, BASTO handover, BA ASPAK) → Facility signs/uploads as required.
 9. **Final Activation** → Equipment status moves to **'Active'** → Ready for clinical use.
 
 ## Flow 3: Preventive Maintenance Execution (Technician / Biomedical Engineer)

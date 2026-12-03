@@ -109,7 +109,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | Backend platform | **Supabase** | Primary backend platform: PostgreSQL database, Auth, Email, Storage, Realtime, and Edge Functions as needed. | ERD, MIGRATION, DOCUMENTATION, PRD, USER_JOURNEY |
 | Database | **Supabase (managed PostgreSQL)** | ACID, JSONB, full-text search, enums, extensions as needed. | ERD, MIGRATION, DOCUMENTATION, PRD, USER_JOURNEY |
-| Authentication | **Supabase Auth (built-in)** | Email/password auth, JWT/session handling, role-based access integration. | DOCUMENTATION, PRD, USER_JOURNEY, MIGRATION |
+| Authentication | **Supabase Auth (built-in)** | Supabase Auth is identity provider (JWT). PRD login UX may use username/facility code; implementation must map to Supabase Auth identities (provisioned email or server-side alias lookup) without bypassing Supabase Auth/RLS. Decision required before auth implementation. | DOCUMENTATION, PRD, USER_JOURNEY, MIGRATION |
 | Email services | **Supabase Email (built-in)** | Auth emails and transactional notifications via Supabase built-in email services. | DOCUMENTATION, PRD, BRD |
 | File storage | **Supabase Storage (built-in)** | Documents, evidence, exports, and attachments with access policies and signed URLs. | DOCUMENTATION, PRD, ERD, USER_JOURNEY, UAT |
 | DB access control | **Supabase PostgreSQL RLS** | Facility/region/user/role isolation at database layer. | ERD, MIGRATION, DOCUMENTATION, PRD |
@@ -152,15 +152,34 @@ flowchart LR
 - **Deployment**: Cloudflare Workers/Pages provides edge deployment; Supabase provides backend/storage; keep infrastructure config in repo (`wrangler.toml`, env templates, CI workflows).
 - **Recommended repo hygiene**: add `.env.example`, deployment docs, contribution guide, license, and seed/migration instructions.
 
+## Deployment Topology (Canonical)
+
+| Layer | Responsibility | Notes |
+|---|---|---|
+| **Cloudflare Pages/Workers (Nuxt/Nitro)** | UI, SSR/SPA delivery, Nitro server routes `/api/v1/*`, server-side auth/session checks, signed URL issuance, webhook/cron handlers | No service-role key in client. Server routes are trusted boundary. |
+| **Supabase** | Postgres, Auth, Storage, Realtime, Edge Functions (optional) | Source of truth for data/auth; RLS enforced. |
+| **Cloudflare Queues/Cron** | SLA scan, PM reminders, exports, async fan-out | Idempotent jobs; write audit_log with `actor_type=SYSTEM`. |
+| **Supabase Realtime** | In-app notification/status updates | Client subscribes with user JWT; RLS filters rows. |
+
+## Architecture Decisions (Baseline Accepted - Validate Before Production)
+
+| Decision | Why it matters | Recommended direction |
+|---|---|---|
+| Facility-code/username login mapping | PRD UX vs Supabase Auth identity model | **Accepted baseline (ADR 0004):** Provision Supabase Auth users with email; allow facility code/username lookup server-side, then sign in via Supabase Auth. Do not implement custom password store. |
+| RLS identity propagation | Current docs include `app.*` session vars; unsafe if client-set | **Accepted baseline (ADR 0005):** derive identity/role/facility/region from verified Supabase JWT/auth.uid() mapping in RLS policies. `app.*` only transitional trusted-server mechanism. |
+| Equipment lifecycle transition matrix | Prevent invalid status changes | **Accepted baseline:** PRD D.4 is canonical; enforce in app service + DB constraints/triggers. |
+| Downtime trigger rules | BRD/PRD wording differs | **Accepted baseline:** PRD D.5 is canonical; idempotent jobs; no duplicate active downtime. |
+| Supabase CLI migration naming | MIGRATION uses V001-style labels | **Accepted baseline:** Supabase timestamped SQL migrations; V### logical IDs in docs only. |
+
 ## Notable Follow-ups
 
 | Topic | Notes |
 | --- | --- |
 | Nuxt module choices | Confirm exact modules for PWA, auth integration (`@nuxtjs/supabase`), and UI conventions. |
 | Supabase Email limits | Validate Supabase built-in email quotas/provider settings for production notifications. |
-| R2 access model | Define signed URL/worker proxy pattern for private documents. |
-| Realtime/events | Standardize Supabase Realtime vs Cloudflare Queues for async workflows. |
-| Legacy doc cleanup | Some deep operational sections (especially migration/runbook commands) may still need manual refinement for Supabase/Cloudflare production operations. |
+| Storage access model | Private buckets + short-lived signed URLs issued by trusted Nitro routes; bucket policies aligned to RBAC. |
+| Realtime/events | Supabase Realtime for in-app updates; Cloudflare Queues/Cron for async workflows. |
+| Migration tooling | Validate all migration/runbook commands against actual Supabase CLI/project workflow before production. |
 
 ## Canonical Source of Truth
 
@@ -172,9 +191,10 @@ flowchart LR
 
 | Decision | Current Choice | Notes |
 | --- | --- | --- |
-| Auth | Supabase Auth (built-in) | Use Supabase Auth for identity, email verification/reset, and session/JWT integration. Enforce RBAC in app + Supabase RLS. |
+| Auth | Supabase Auth (built-in) | Baseline accepted: Supabase Auth identities; login identifier may be email or facility code/username resolved server-side (ADR 0004). No custom password store. |
+| RLS identity | Supabase JWT / `auth.uid()` | Target baseline: derive identity from verified JWT/auth.uid() mapping; no client-set `app.*` vars (ADR 0005). |
 | Database | Supabase (managed PostgreSQL) | Canonical data store; use RLS, migrations, and seed scripts via Supabase CLI. |
-| File storage | Supabase Storage (built-in) | Use Supabase Storage for documents/evidence/exports with bucket policies, RLS-aligned access controls, and signed URLs. |
+| File storage | Supabase Storage (built-in) | Private buckets, signed URLs issued by trusted Nitro routes, bucket policies aligned to RBAC. |
 | Realtime | Supabase Realtime | Use for in-app notifications/status updates; use Cloudflare Queues/Cron for async jobs. |
-| Deployment | Cloudflare Workers/Pages | Use Cloudflare for app/edge deployment; GitHub Actions for CI/CD. |
+| Deployment | Cloudflare Workers/Pages | Nuxt/Nitro on Cloudflare; Supabase backend; GitHub Actions CI/CD. |
 

@@ -8,7 +8,7 @@ _Equipment Lifecycle & Service Utilization Management_
 
 _Schema Deployment, Facility Onboarding & Zero-Downtime Migration Procedures_
 
-> **Status (Target Stack):** This document uses **Supabase CLI migrations + Supabase (Postgres/Auth/Storage) + Cloudflare**. Validate commands against your Supabase project/CLI version before production use.
+> **Status (Target Stack):** This document uses **Supabase CLI migrations + Supabase (Postgres/Auth/Storage) + Cloudflare**. Logical `V###` labels below are documentation IDs; actual migration files should use Supabase timestamped names. Validate commands against your Supabase project/CLI version before production use.
 
 ## Table of Contents
 
@@ -119,7 +119,24 @@ Supabase CLI migrations are used for schema management. Migrations live in `supa
 ## **3.1 Directory Structure**
 
 ```
-ihss-platform/├── db/│ ├── migrations/ # Supabase CLI migrations versioned migrations (V prefix)│ │ ├── V001__create_enums.sql│ │ ├── V002__create_regions.sql│ │ ├── V003__create_facilities.sql│ │ ├── V004__create_roles_users.sql│ │ ├── V005__create_equipment_categories.sql│ │ ├── V006__create_equipment.sql│ │ ├── V007__create_distributions.sql│ │ ├── V008__create_functional_tests.sql│ │ ├── V009__create_trainings.sql│ │ ├── V010__create_handovers.sql│ │ ├── V011__create_fault_tickets.sql│ │ ├── V012__create_ticket_messages.sql│ │ ├── V013__create_downtime_records.sql│ │ ├── V014__create_maintenance_schedules.sql│ │ ├── V015__create_notifications.sql│ │ ├── V016__create_audit_log.sql│ │ ├── V016a__create_engineer_facility_assignments.sql│ │ ├── V017__create_indexes.sql│ │ ├── V018__create_rls_policies.sql│ │ ├── V019__create_triggers.sql│ │ └── V020__create_updated_at_trigger.sql│ ├── seeds/ # Seed data scripts (environment-specific)│ │ ├── 001_seed_regions.sql│ │ ├── 002_seed_roles.sql│ │ ├── 003_seed_equipment_categories.sql│ │ ├── dev/ # Dev-only seeds (test data)│ │ ├── staging/ # UAT staging seeds│ │ └── production/ # Production seeds (regions, roles, categories only)│ ├── rollbacks/ # Manual rollback scripts│ └── supabase/config.toml (or migration config) # Supabase CLI migrations configuration└── scripts/ ├── onboard_batch.py # Facility batch onboarding script └── validate_seed.py # Post-seed validation script
+ihss-platform/
+├── supabase/
+│   ├── migrations/                  # Supabase CLI timestamped migrations
+│   │   ├── 20260403000100_create_enums.sql              # logical V001
+│   │   ├── 20260403000200_create_regions.sql            # logical V002
+│   │   ├── ...
+│   │   ├── 20260403001600_create_audit_log.sql          # logical V016
+│   │   ├── 20260403001610_create_engineer_facility_assignments.sql # logical V016a
+│   │   ├── 20260403001800_create_rls_policies.sql       # logical V018
+│   │   └── 20260403001900_create_triggers.sql           # logical V019
+│   ├── seeds/                       # Seed SQL/scripts (env-specific)
+│   │   ├── 001_seed_regions.sql
+│   │   ├── 002_seed_roles.sql
+│   │   └── 003_seed_equipment_categories.sql
+│   └── config.toml                  # Supabase CLI config
+└── scripts/
+    ├── onboard_batch.py             # Facility batch onboarding script
+    └── validate_seed.py             # Post-seed validation script
 ```
 
 ## **3.2 Supabase CLI migrations Configuration**
@@ -142,13 +159,15 @@ schema_paths = []
 
 ## **3.3 Migration Naming Convention**
 
-| **Pattern** | **Description** | **Example** |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| V{NNN}\__{description}.sql | Versioned migration — applied once, never modified after merge. NNN is zero-padded 3-digit version number. | V021_\_add_aspak_sync_log.sql |
-| R_\_{description}.sql | Repeatable migration — re-applied whenever its checksum changes. Used for views, functions, RLS policies. | R_\_refresh_kpi_views.sql |
-| U{NNN}\__{description}.sql | Undo migration — manual rollback paired with a Versioned migration (Supabase CLI migrations Teams feature or manual execution). | U021_\_remove_aspak_sync_log.sql |
+Use **Supabase CLI timestamped migrations** in `supabase/migrations/`: `YYYYMMDDHHMMSS_description.sql`. Logical IDs like `V001` may be used in docs for readability, but repo filenames should follow Supabase CLI format.
 
-**WARNING:** NEVER modify a migration file after it has been applied to any environment. Supabase CLI migrations will detect the checksum mismatch and block all future migrations. Create a new migration instead.
+| **Type** | **Pattern** | **Example** |
+|---|---|---|
+| Schema migration | `YYYYMMDDHHMMSS_{verb}_{object}.sql` | `20260501103000_add_aspak_sync_log.sql` |
+| Fix-forward / rollback | New timestamped migration or manual SQL in `supabase/rollbacks/` | `20260501113000_revert_aspak_sync_log.sql` |
+| Seed | `supabase/seeds/*.sql` or scripts | `001_seed_regions.sql` |
+
+**WARNING:** Never modify a migration file after it has been applied to any shared environment. Create a new forward migration instead.
 
 # **4\. Initial Production Schema Deployment**
 
@@ -180,7 +199,17 @@ flowchart TD
 ## **4.2 Database User & Privilege Setup**
 
 ```
--- Run as Supabase (PostgreSQL) superuser (ihss_admin) on fresh instance-- 1. Create application role (used by API server via Supabase connection pooling)CREATE ROLE ihss_app LOGIN PASSWORD '${STRONG_APP_PASSWORD}';-- 2. Create schema and grant ownershipCREATE SCHEMA IF NOT EXISTS public;GRANT USAGE ON SCHEMA public TO ihss_app;-- 3. Grant default privileges for tables created in future migrationsALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ihss_app;ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ihss_app;-- 4. Create authenticator role for RLS (Supabase pattern)CREATE ROLE authenticator NOINHERIT LOGIN PASSWORD '${AUTHENTICATOR_PASSWORD}';GRANT ihss_app TO authenticator;-- 5. Enable required extensionsCREATE EXTENSION IF NOT EXISTS "uuid-ossp"; -- gen_random_uuid()CREATE EXTENSION IF NOT EXISTS "pg_trgm"; -- trigram indexes for searchCREATE EXTENSION IF NOT EXISTS "unaccent"; -- Indonesian text search normalization
+-- Run as Supabase (PostgreSQL) superuser (ihss_admin) on fresh instance-- 1. Create application role (used by API server via Supabase connection pooling)CREATE ROLE ihss_app LOGIN PASSWORD '${STRONG_APP_PASSWORD}';-- 2. Create schema and grant ownershipCREATE SCHEMA IF NOT EXISTS public;GRANT USAGE ON SCHEMA public TO ihss_app;-- 3. Grant default privileges for tables created in future migrations
+-- NOTE: This grants DELETE on future tables; audit_log MUST explicitly REVOKE UPDATE,DELETE after creation.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ihss_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ihss_app;
+-- 4. Create authenticator role for RLS (Supabase pattern)
+CREATE ROLE authenticator NOINHERIT LOGIN PASSWORD '${AUTHENTICATOR_PASSWORD}';
+GRANT ihss_app TO authenticator;
+-- 5. Enable required extensions
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp"; -- gen_random_uuid()
+CREATE EXTENSION IF NOT EXISTS "pg_trgm"; -- trigram indexes for search
+CREATE EXTENSION IF NOT EXISTS "unaccent"; -- Indonesian text search normalization
 ```
 
 ## **4.3 Run Initial Migration**
@@ -201,25 +230,25 @@ supabase migration list
 
 # **5\. Key Migration Scripts (Annotated)**
 
-## **V001 — Create Enum Types**
+## **Logical V001 — Create Enum Types**
 
 ```
 -- V001__create_enums.sql-- Define all Supabase (PostgreSQL) ENUM types used across the schema.-- IMPORTANT: Adding a value to an existing ENUM requires ALTER TYPE ... ADD VALUE-- and cannot be done inside a transaction in Supabase (PostgreSQL) < 12. Use a new migration.CREATE TYPE equipment_status AS ENUM ( 'PENDING_DELIVERY', 'ON_DELIVERY', 'DELIVERED', 'INSTALLATION', 'FUNCTIONAL_TEST', 'TRAINING', 'HANDOVER', 'ACTIVE', 'UNDER_MAINTENANCE', 'DOWNTIME', 'DECOMMISSIONED');CREATE TYPE facility_type AS ENUM ('PUSKESMAS','RSUD','RSIA','RS_RUJUKAN','KLINIK');CREATE TYPE ticket_status AS ENUM ('PENDING','ON_PROGRESS','SELESAI');CREATE TYPE ticket_fault AS ENUM ('HARDWARE','SOFTWARE','POWER_BATTERY','OTHER');CREATE TYPE followup_action AS ENUM ('SERVICE','RETURN','DISKUSI');CREATE TYPE test_result AS ENUM ('LULUS','GAGAL','PENDING');CREATE TYPE training_status AS ENUM ('MENUNGGU_JADWAL','TERJADWAL','LULUS','GAGAL','BELUM_DILAKSANAKAN');CREATE TYPE pm_status AS ENUM ('BELUM_SELESAI','SELESAI');CREATE TYPE downtime_status AS ENUM ('ON_PROGRESS','RESOLVED');CREATE TYPE trigger_type AS ENUM ('MANUAL','AUTO_SLA');CREATE TYPE notif_type AS ENUM ( 'PM_DUE','TICKET_CREATED','TICKET_RESPONDED', 'TICKET_RESOLVED','SLA_BREACH','DELIVERY_ARRIVED','HANDOVER_COMPLETE');CREATE TYPE audit_action AS ENUM ( 'CREATE','UPDATE','DELETE','STATUS_CHANGE','LOGIN','FILE_UPLOAD');
 ```
 
-## **V006 — Equipment Master Table**
+## **Logical V006 — Equipment Master Table**
 
 ```
 -- V006__create_equipment.sqlCREATE TABLE equipment ( id UUID PRIMARY KEY DEFAULT gen_random_uuid(), product_code VARCHAR(50) NOT NULL, serial_number VARCHAR(100) NOT NULL UNIQUE, product_name VARCHAR(200) NOT NULL, category_id UUID NOT NULL REFERENCES equipment_categories(id), facility_id UUID REFERENCES facilities(id), -- nullable: in-transit status equipment_status NOT NULL DEFAULT 'PENDING_DELIVERY', manufacturer VARCHAR(100), manufacture_date DATE, warranty_expiry DATE, aspak_registered BOOLEAN NOT NULL DEFAULT false, qr_code_url TEXT, last_maintenance_at TIMESTAMPTZ, notes TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now());-- Enable RLS immediately after table creationALTER TABLE equipment ENABLE ROW LEVEL SECURITY;
 ```
 
-## **V017 — Create All Indexes**
+## **Logical V017 — Create All Indexes**
 
 ```
 -- V017__create_indexes.sql-- Equipment indexesCREATE UNIQUE INDEX idx_equipment_serial ON equipment(serial_number);CREATE INDEX idx_equipment_facility_status ON equipment(facility_id, status);CREATE INDEX idx_equipment_status ON equipment(status);-- Distribution indexesCREATE INDEX idx_dist_facility_status ON distributions(facility_id, status);-- Fault ticket indexes (critical for SLA job performance)CREATE INDEX idx_ticket_facility_status ON fault_tickets(facility_id, status);CREATE INDEX idx_ticket_sla ON fault_tickets(sla_deadline, status) WHERE status = 'PENDING'; -- partial index: only indexes rows needing SLA checkCREATE INDEX idx_ticket_assigned ON fault_tickets(assigned_to, status);-- Downtime indexesCREATE INDEX idx_downtime_equipment ON downtime_records(equipment_id, status);CREATE INDEX idx_downtime_facility ON downtime_records(facility_id, status);-- PM indexes (critical for due-date alert job)CREATE INDEX idx_pm_due_date ON maintenance_schedules(due_date, status) WHERE status = 'BELUM_SELESAI'; -- partial indexCREATE INDEX idx_pm_equipment_counter ON maintenance_schedules(equipment_id, counter DESC);CREATE INDEX idx_pm_facility ON maintenance_schedules(facility_id, status, due_date ASC);-- Notification indexCREATE INDEX idx_notifications_user ON notifications(user_id, is_read, created_at DESC);-- Full-text search on equipmentCREATE INDEX idx_fts_equipment ON equipment USING GIN(to_tsvector('simple', product_name || ' ' || serial_number));-- Facility code lookupCREATE UNIQUE INDEX idx_facility_code ON facilities(facility_code);CREATE UNIQUE INDEX idx_user_username ON users(username);
 ```
 
-## **V018 — Row-Level Security Policies**
+## **Logical V018 — Row-Level Security Policies**
 
 ```
 -- V018__create_rls_policies.sql-- RLS enforces data isolation per facility_id and role.-- The application middleware sets these session variables on each request:-- SET app.facility_id = '<uuid>';-- SET app.region_id = '<uuid>';-- SET app.user_id = '<uuid>';-- SET app.role = 'FACILITY_ADMIN';
@@ -237,14 +266,136 @@ ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
 REVOKE UPDATE, DELETE ON audit_log FROM ihss_app;
 CREATE POLICY audit_admin_only ON audit_log FOR SELECT TO ihss_app
   USING (current_setting('app.role') IN ('PLATFORM_ADMIN','KEMENKES'));
+
+-- Verify audit immutability grants (must show no UPDATE/DELETE for ihss_app)
+-- SELECT grantee, privilege_type FROM information_schema.role_table_grants WHERE table_name='audit_log';
 -- (Similar policies created for: fault_tickets, distributions,
 -- downtime_records, maintenance_schedules, trainings, handovers)
 ```
 
-## **V019 — Triggers**
+## **Logical V016 — Create Audit Log**
+
+```sql
+CREATE TYPE actor_type AS ENUM ('USER','SYSTEM');
+
+CREATE TABLE audit_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id),
+  actor_type actor_type NOT NULL DEFAULT 'USER',
+  action VARCHAR(50) NOT NULL,
+  table_name VARCHAR(100) NOT NULL,
+  record_id UUID NOT NULL,
+  before_data JSONB,
+  after_data JSONB,
+  ip_address INET,
+  user_agent TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_audit_table_record ON audit_log(table_name, record_id, created_at);
+ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
+REVOKE UPDATE, DELETE ON audit_log FROM ihss_app;
+```
+
+## **Logical V016a — Engineer Facility Assignments**
+
+```sql
+CREATE TABLE engineer_facility_assignments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id),
+  facility_id UUID NOT NULL REFERENCES facilities(id),
+  assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  assigned_by UUID REFERENCES users(id),
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, facility_id)
+);
+CREATE INDEX idx_efa_user_active ON engineer_facility_assignments(user_id, is_active);
+CREATE INDEX idx_efa_facility_active ON engineer_facility_assignments(facility_id, is_active);
+ALTER TABLE engineer_facility_assignments ENABLE ROW LEVEL SECURITY;
+```
+
+## **Logical V019 — Triggers**
 
 ```
--- V019__create_triggers.sql-- 1. Auto-update updated_at on any row mutationCREATE OR REPLACE FUNCTION set_updated_at()RETURNS TRIGGER AS $$BEGIN NEW.updated_at = now(); RETURN NEW;END;$$ LANGUAGE plpgsql;-- Apply to all mutable tablesDO $$ DECLARE t TEXT;BEGIN FOR t IN SELECT unnest(ARRAY[ 'facilities','users','equipment','distributions', 'functional_tests','trainings','handovers', 'fault_tickets','downtime_records','maintenance_schedules']) LOOP EXECUTE format('CREATE TRIGGER trg_updated_at BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION set_updated_at()', t);END LOOP; END $$;-- 2. Audit log trigger — fires on INSERT/UPDATE/DELETE on tracked tablesCREATE OR REPLACE FUNCTION write_audit_log()RETURNS TRIGGER AS $$BEGIN INSERT INTO audit_log(user_id, action, table_name, record_id, before_data, after_data) VALUES ( current_setting('app.user_id', true)::UUID, (CASE TG_OP WHEN 'INSERT' THEN 'CREATE' ELSE TG_OP END)::audit_action, TG_TABLE_NAME, COALESCE(NEW.id, OLD.id), CASE WHEN TG_OP != 'INSERT' THEN to_jsonb(OLD) END, CASE WHEN TG_OP != 'DELETE' THEN to_jsonb(NEW) END ); RETURN COALESCE(NEW, OLD);END;$$ LANGUAGE plpgsql SECURITY DEFINER;-- Apply audit trigger to critical tablesDO $$ DECLARE t TEXT;BEGIN FOR t IN SELECT unnest(ARRAY[ 'equipment','fault_tickets','distributions','handovers','maintenance_schedules']) LOOP EXECUTE format('CREATE TRIGGER trg_audit AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION write_audit_log()', t);END LOOP; END $$;
+-- V019__create_triggers.sql-- 1. Auto-update updated_at on any row mutationCREATE OR REPLACE FUNCTION set_updated_at()RETURNS TRIGGER AS $$BEGIN NEW.updated_at = now(); RETURN NEW;END;$$ LANGUAGE plpgsql;-- Apply to all mutable tablesDO $$ DECLARE t TEXT;BEGIN FOR t IN SELECT unnest(ARRAY[ 'facilities','users','equipment','distributions', 'functional_tests','trainings','handovers', 'fault_tickets','downtime_records','maintenance_schedules']) LOOP EXECUTE format('CREATE TRIGGER trg_updated_at BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION set_updated_at()', t);END LOOP; END $$;-- 2. Audit log trigger — fires on INSERT/UPDATE/DELETE on tracked tables
+CREATE OR REPLACE FUNCTION write_audit_log()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_user_id UUID;
+  v_actor_type actor_type;
+BEGIN
+  v_user_id := NULLIF(current_setting('app.user_id', true), '')::UUID;
+  v_actor_type := CASE WHEN v_user_id IS NULL THEN 'SYSTEM' ELSE 'USER' END;
+  INSERT INTO audit_log(user_id, actor_type, action, table_name, record_id, before_data, after_data)
+  VALUES (
+    v_user_id,
+    v_actor_type,
+    (CASE TG_OP WHEN 'INSERT' THEN 'CREATE' ELSE TG_OP END),
+    TG_TABLE_NAME,
+    COALESCE(NEW.id, OLD.id),
+    CASE WHEN TG_OP != 'INSERT' THEN to_jsonb(OLD) END,
+    CASE WHEN TG_OP != 'DELETE' THEN to_jsonb(NEW) END
+  );
+  RETURN COALESCE(NEW, OLD);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Apply audit trigger to critical tables
+DO $$ DECLARE t TEXT;
+BEGIN
+  FOR t IN SELECT unnest(ARRAY[
+    'equipment','fault_tickets','distributions','handovers','maintenance_schedules'])
+  LOOP
+    EXECUTE format('CREATE TRIGGER trg_audit AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION write_audit_log()', t);
+  END LOOP;
+END $$;
+```
+
+## **Logical V004 — Users (baseline update)**
+
+Target `users` schema (ADR 0004/0005): add `auth_user_id UUID UNIQUE NOT NULL` (link to Supabase Auth), remove/stop using `password_hash`, set `email NOT NULL UNIQUE`. Password lifecycle is handled by Supabase Auth.
+
+## **Logical V021 — file_attachments**
+
+```sql
+CREATE TABLE file_attachments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  uploaded_by UUID REFERENCES users(id),
+  bucket VARCHAR(100) NOT NULL,
+  object_path TEXT NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  size_bytes BIGINT NOT NULL,
+  entity_type VARCHAR(50) NOT NULL,
+  entity_id UUID NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  is_current BOOLEAN NOT NULL DEFAULT true,
+  checksum_sha256 VARCHAR(64),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_file_attachments_entity ON file_attachments(entity_type, entity_id);
+ALTER TABLE file_attachments ENABLE ROW LEVEL SECURITY;
+```
+
+## **Logical V022 — equipment_status_history**
+
+```sql
+CREATE TYPE actor_type_history AS ENUM ('USER','SYSTEM'); -- align with audit actor_type if desired
+CREATE TABLE equipment_status_history (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  equipment_id UUID NOT NULL REFERENCES equipment(id),
+  changed_by UUID REFERENCES users(id),
+  actor_type actor_type NOT NULL DEFAULT 'USER',
+  from_status VARCHAR(50),
+  to_status VARCHAR(50) NOT NULL,
+  reason TEXT,
+  reference_type VARCHAR(50),
+  reference_id UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_esh_equipment_created ON equipment_status_history(equipment_id, created_at);
+ALTER TABLE equipment_status_history ENABLE ROW LEVEL SECURITY;
 ```
 
 # **6\. Seed Data Management**
@@ -286,8 +437,8 @@ Onboarding 10,000+ facilities is a structured data migration operation — not a
 | **Source** | **Data Provided** | **Format** | **Notes** |
 | ---------------- | ----------------------------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------- |
 | ASPAK (Kemenkes) | Facility name, ASPAK code, type (Puskesmas/RSUD), province, kab/kota, address | CSV export or API | Primary source of truth for facility codes. De-duplicate against existing facilities table before import. |
-| Dinas Kesehatan | Local facility contact person, phone, email for initial admin account | Excel template provided by TI a collection template; Dinas Kesehatan fills in per their facilities. |
-| TI Internal | Equipment allocation — which devices are shipped to which facilities | Internal ERP CSV export | Drives the distribution records and equipment facility_id assignments. |
+| Dinas Kesehatan | Local facility contact person, phone, email for initial admin account | Excel template provided by the platform team; Dinas Kesehatan fills in per their facilities. |
+| Platform Internal | Equipment allocation — which devices are shipped to which facilities | Internal ERP CSV export | Drives the distribution records and equipment facility_id assignments. |
 
 ## **7.2 Facility Onboarding CSV Template**
 
@@ -308,7 +459,18 @@ Template: ihss_facility_onboarding_template.csv# Column definitions:facility_cod
 ## Batch Onboarding Script (Reference)
 
 ```python
-scripts/onboard_batch.py# Usage: python onboard_batch.py --file facilities.csv --env production --dry-run# --dry-run: validates CSV and simulates inserts without committingimport csv, psycopg2, secrets, bcrypt, boto3, osfrom datetime import datetimeconn = psycopg2.connect(os.environ['DATABASE_URL'])cur = conn.cursor()BATCH_SIZE = 100 # commit every 100 facilitiesdef generate_facility_code(facility_type, city_code, seq): prefix = {'PUSKESMAS':'PSKMS','RSUD':'RSUD','RSIA':'RSIA'}[facility_type] return f'{prefix}-{city_code}-{seq:03d}'def generate_temp_password(): # 12-char temp password: 2 upper + 2 digit + special + random import random, string chars = string.ascii_letters + string.digits + '@#$' return 'IHSS@' + ''.join(random.choices(chars, k=8))def onboard_facility(row, dry_run=False): # 1. Lookup region_id from province_code + city_code cur.execute('SELECT id FROM regions WHERE province_code=%s AND city_code=%s', (row['province_code'], row['city_code'])) region = cur.fetchone() if not region: raise ValueError(f'Region not found: {row["province_code"]}/{row["city_code"]}') # 2. Generate facility_code if not provided fc = row['facility_code'] or generate_facility_code(...) # 3. Check for existing facility (idempotent) cur.execute('SELECT id FROM facilities WHERE facility_code=%s', (fc,)) if cur.fetchone(): print(f'SKIP (exists): {fc}') return if dry_run: print(f'DRY RUN OK: {fc} — {row["facility_name"]}') return # 4. Insert facility cur.execute(''' INSERT INTO facilities (facility_code,aspak_code,name,facility_type,region_id,address,phone,email) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id ''', (fc, row['aspak_code'], row['facility_name'], row['facility_type'], region[0], row['address'], row['facility_phone'], row['facility_email'])) facility_id = cur.fetchone()[0] # 5. Lookup FACILITY_ADMIN role_id cur.execute("SELECT id FROM roles WHERE role_name='FACILITY_ADMIN'") role_id = cur.fetchone()[0] # 6. Generate temp password and hash temp_pw = generate_temp_password() pw_hash = bcrypt.hashpw(temp_pw.encode(), bcrypt.gensalt(12)).decode() # 7. Insert user cur.execute(''' INSERT INTO users (facility_id,role_id,username,full_name,email,phone,password_hash,is_first_login) VALUES (%s,%s,%s,%s,%s,%s,%s,true) ''', (facility_id, role_id, fc, row['admin_full_name'], row['admin_email'], row['admin_phone'], pw_hash)) # 8. Queue credential delivery (via Cloudflare Queues → Supabase Email) dispatch_credentials(fc, temp_pw, row['admin_email'], row['admin_phone']) print(f'ONBOARDED: {fc} — {row["facility_name"]} — admin: {fc}')# Main batch loopwith open(args.file) as f: reader = csv.DictReader(f) for i, row in enumerate(reader): try: onboard_facility(row, dry_run=args.dry_run) if i % BATCH_SIZE == 0: conn.commit() # commit in batches except Exception as e: print(f'ERROR row {i}: {e}') conn.rollback()conn.commit()conn.close()
+scripts/onboard_batch.py (reference pseudocode)
+# Usage: python onboard_batch.py --file facilities.csv --env production --dry-run
+# Provisions Supabase Auth identity + app user profile (ADR 0004). No local password hashes.
+import csv, os
+import psycopg2
+from supabase import create_client
+
+conn = psycopg2.connect(os.environ['DATABASE_URL'])
+cur = conn.cursor()
+supabase = create_client(os.environ['SUPABASE_URL'], os.environ['SUPABASE_SERVICE_ROLE_KEY'])
+BATCH_SIZE = 100def generate_facility_code(facility_type, city_code, seq): prefix = {'PUSKESMAS':'PSKMS','RSUD':'RSUD','RSIA':'RSIA'}[facility_type] return f'{prefix}-{city_code}-{seq:03d}'# Passwords are managed by Supabase Auth; no local temp password generation.def onboard_facility(row, dry_run=False): # 1. Lookup region_id from province_code + city_code cur.execute('SELECT id FROM regions WHERE province_code=%s AND city_code=%s', (row['province_code'], row['city_code'])) region = cur.fetchone() if not region: raise ValueError(f'Region not found: {row["province_code"]}/{row["city_code"]}') # 2. Generate facility_code if not provided fc = row['facility_code'] or generate_facility_code(...) # 3. Check for existing facility (idempotent) cur.execute('SELECT id FROM facilities WHERE facility_code=%s', (fc,)) if cur.fetchone(): print(f'SKIP (exists): {fc}') return if dry_run: print(f'DRY RUN OK: {fc} — {row["facility_name"]}') return # 4. Insert facility cur.execute(''' INSERT INTO facilities (facility_code,aspak_code,name,facility_type,region_id,address,phone,email) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id ''', (fc, row['aspak_code'], row['facility_name'], row['facility_type'], region[0], row['address'], row['facility_phone'], row['facility_email'])) facility_id = cur.fetchone()[0] # 5. Lookup FACILITY_ADMIN role_id cur.execute("SELECT id FROM roles WHERE role_name='FACILITY_ADMIN'") role_id = cur.fetchone()[0] # 6. Generate temp password and hash # Supabase Auth invite/reset handles credential delivery auth_res = supabase.auth.admin.invite_user_by_email(row['admin_email'])
+ auth_user_id = auth_res.user.id # 7. Insert user cur.execute(''' INSERT INTO users (auth_user_id,facility_id,role_id,username,full_name,email,phone,is_first_login) VALUES (%s,%s,%s,%s,%s,%s,%s,true) ''', (auth_user_id, facility_id, role_id, fc, row['admin_full_name'], row['admin_email'], row['admin_phone'])) # 8. Queue credential delivery (via Cloudflare Queues → Supabase Email) dispatch_credentials(fc, row['admin_email'], row['admin_phone']) print(f'ONBOARDED: {fc} — {row["facility_name"]} — admin: {fc}')# Main batch loopwith open(args.file) as f: reader = csv.DictReader(f) for i, row in enumerate(reader): try: onboard_facility(row, dry_run=args.dry_run) if i % BATCH_SIZE == 0: conn.commit() # commit in batches except Exception as e: print(f'ERROR row {i}: {e}') conn.rollback()conn.commit()conn.close()
 ```
 
 ```
@@ -320,7 +482,7 @@ scripts/onboard_batch.py# Usage: python onboard_batch.py --file facilities.csv -
 | Phase 1 — Pilot | 100 facilities (2 provinces: Jawa Barat, DKI Jakarta) | Manual dry-run + batch script, supervised by Project Manager | Week 1–2 | Validate data quality, credential delivery, and login success rate. Target: ≥ 95% successful first logins. |
 | Phase 2 — Java | ~3,000 facilities (Java provinces) | Batch script with parallelised runs (10 concurrent workers) | Week 3–5 | Monitor DB connection pool utilization. Use BATCH_SIZE=50 to avoid long transactions. |
 | Phase 3 — Outer Islands | ~4,000 facilities (Sumatra, Kalimantan, Sulawesi, Bali, NTB, NTT) | Batch script + coordination with provincial Dinas Kesehatan for data collection | Week 6–9 | Data quality typically lower in outer provinces — dedicate 1 day per province for CSV validation. |
-| Phase 4 — 3T Regions | ~3,000 facilities (Papua, Maluku, remote areas) | Batch script + alternative credential delivery (email via Supabase Email (built-in), with optional SMS fallback where needed) | Week 10–14 | Expect higher first-login failure rates; assign TI field engineers to assist. |
+| Phase 4 — 3T Regions | ~3,000 facilities (Papua, Maluku, remote areas) | Batch script + alternative credential delivery (email via Supabase Email (built-in), with optional SMS fallback where needed) | Week 10–14 | Expect higher first-login failure rates; assign Field Engineers to assist. |
 
 ## **7.5 Post-Onboarding Validation**
 
@@ -513,6 +675,7 @@ At national scale (10,000+ facilities, 100,000+ assets), proactive query perform
 | RLS enforcement | ALTER TABLE … ENABLE ROW LEVEL SECURITY applied to all tenant-scoped tables. | SELECT tablename FROM pg_tables WHERE rowsecurity = true; |
 | No direct production access | Production database only accessible from Cloudflare/Supabase secure network access (Cloudflare Workers service). No public IP. SSH tunnel required for DBA access. | Supabase Dashboard / Cloudflare Dashboard → Connections → Public IP = Disabled |
 | Audit log immutability | ihss_app has INSERT only on audit_log. No UPDATE or DELETE granted. | REVOKE UPDATE, DELETE ON audit_log FROM ihss_app; — verify in \\dp audit_log |
+| Storage bucket policies | Supabase Storage buckets private by default; server-signed upload/download URLs; role/facility-scoped policies for evidence, PM proofs, handover docs, QR codes. | Verify bucket policies in Supabase dashboard; confirm anonymous access denied; signed URL expiry <= 1h |
 | Credentials in Secret Manager | DATABASE_URL and all DB passwords stored in Cloudflare secrets/environment variables. Never in code, .env files, or Git. | GitHub repo scan: no hardcoded credentials (Gitleaks in CI) |
 | PDP compliance | No patient identifiers stored. Facility and user PII only. Data retention policies configured (7-year archive). | Schema review: no IC/NIK/patient name/MRN columns in any table |
 

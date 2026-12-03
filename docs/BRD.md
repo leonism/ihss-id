@@ -89,7 +89,7 @@ Medical equipment tracking across Indonesia's ~10,000 Puskesmas and ~2,800 publi
 
 - Manual spreadsheets maintained per-facility with no central aggregation or version control
 - ASPAK (Aplikasi Sarana, Prasarana, dan Alat Kesehatan) — Kemenkes inventory system used for static records, updated infrequently and not connected to maintenance or utilization workflows
-- Paper-based delivery receipts (BASTO) with no digital audit trail
+- Paper-based delivery receipts (BASTO delivery) with no digital audit trail
 - WhatsApp and phone-based fault reporting to distributors and Dinas Kesehatan — no ticket tracking, no SLA
 
 ## C.2 Key Pain Points
@@ -99,7 +99,7 @@ Medical equipment tracking across Indonesia's ~10,000 Puskesmas and ~2,800 publi
 | **Equipment Registry** | Manual Excel per facility; no central source of truth; frequent ghost assets and duplicates | Inability to determine national equipment functional status; inaccurate procurement planning |
 | **Maintenance Scheduling** | Ad hoc and reactive; no preventive maintenance calendar or system-generated reminders | High MTTR (21+ days); equipment remains non-functional for weeks; patient care disrupted |
 | **Downtime Tracking** | Not tracked systematically; no SLA enforcement on repairs; no accountability mechanism | No data for planning interventions; poor visibility for Kemenkes and Dinas Kesehatan |
-| **Delivery Verification** | Paper BASTO signed manually; no digitized receipt; disputes on delivery quantity/condition | No real-time logistics visibility; delays in commissioning equipment into service |
+| **Delivery Verification** | Paper BASTO delivery signed manually; no digitized receipt; disputes on delivery quantity/condition | No real-time logistics visibility; delays in commissioning equipment into service |
 | **Training Records** | Manual certificates; training compliance not tracked centrally; no pass/fail system | Devices operated incorrectly; higher breakdown rates; patient safety risk |
 | **Fault Reporting** | Verbal or WhatsApp; no ticket system; no SLA; no follow-up tracking | Slow response; high downtime duration; no audit trail for accountability |
 | **ASPAK Compliance** | Periodic manual updates by facility staff; often months out of date | Outdated national data; distorted planning by Kemenkes; JKN accreditation risk |
@@ -148,7 +148,7 @@ Official government documents — BASTO, STTB, BA Instalasi, BA Uji Fungsi, BA P
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | BR-EQ-01 | The system shall maintain a master registry of all medical devices with unique asset codes, serial numbers, product codes, categories, and current facility assignment. | Must Have |
 | BR-EQ-02 | The system shall support multi-unit distributions where a single delivery batch (resi) contains multiple device serial numbers. | Must Have |
-| BR-EQ-03 | `System shall track equipment status transitions across the full lifecycle: Pending Delivery → On Delivery → Delivered → Installation → Functional Test → Training → Formal Handover → Active → Under Maintenance → Downtime → Decommissioned.` | Must Have |
+| BR-EQ-03 | `System shall track equipment status transitions across the lifecycle (with maintenance/downtime loops): Pending Delivery → On Delivery → Delivered → Installation → Functional Test → Training → Formal Handover → Active, and Active <-> Under Maintenance/Downtime, Active/Downtime -> Decommissioned.` Canonical matrix: see PRD D.4. | Must Have |
 | BR-EQ-04 | The system shall generate unique QR codes per asset for field scanning by technicians and facility staff. | Should Have |
 | BR-EQ-05 | The system shall record ASPAK update status and generate ASPAK-compatible data exports per facility. | Must Have |
 | BR-EQ-06 | The system shall support bulk import of existing asset data via CSV/Excel templates. | Must Have |
@@ -159,9 +159,9 @@ Official government documents — BASTO, STTB, BA Instalasi, BA Uji Fungsi, BA P
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | BR-DIST-01 | The system shall track each shipment with resi number, dispatch date, estimated and actual delivery date, and facility receipt confirmation. | Must Have |
 | BR-DIST-02 | The system shall capture receiver information (name, jabatan, phone, email) digitally at time of receipt. | Must Have |
-| BR-DIST-03 | The system shall generate and store digital BASTO, STTB, and Berita Acara ASPAK documents, downloadable by authorized users. | Must Have |
-| BR-DIST-04 | The system shall notify facility admin when a shipment is initiated and when it arrives at the facility. | Must Have |
-| BR-DIST-05 | Facility admin shall be able to confirm receipt and upload signed delivery documents within the system. | Must Have |
+| BR-DIST-03 | The system shall generate/store digital handover documents (STTB, BASTO handover, BA ASPAK) and delivery receipts, downloadable by authorized users. | Must Have |
+| BR-DIST-04 | The system shall notify the Facility Admin when a shipment is initiated and when it arrives at the facility. | Must Have |
+| BR-DIST-05 | The Facility Admin shall be able to confirm receipt and upload signed delivery documents within the system. | Must Have |
 
 ## E.3 Functional Testing & Training Requirements
 
@@ -177,7 +177,7 @@ Official government documents — BASTO, STTB, BA Instalasi, BA Uji Fungsi, BA P
 
 | BR-ID | Requirement | Priority |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| BR-ST-01 | The system shall manage the formal Serah Terima (handover) of each device from to the health facility, with required document uploads. | Must Have |
+| BR-ST-01 | The system shall manage the formal Serah Terima (handover) of each device from the provider/platform to the health facility, with required document uploads. | Must Have |
 | BR-ST-02 | Handover status shall be visible to Dinas Kesehatan and Kemenkes for compliance monitoring. | Must Have |
 | BR-ST-03 | System shall prevent a device from entering Active status without a completed Serah Terima. | Must Have |
 
@@ -189,17 +189,17 @@ Official government documents — BASTO, STTB, BA Instalasi, BA Uji Fungsi, BA P
 | BR-MNT-02 | System shall allow authorized users to log maintenance completion with execution date and proof document upload (max 5MB). | Must Have |
 | BR-MNT-03 | Upon logging maintenance completion, the system shall automatically create the next maintenance schedule with 'Belum Selesai' status and incremented counter. | Must Have |
 | BR-MNT-04 | The system shall track a maintenance counter per device and display due dates prominently. | Must Have |
-| BR-MNT-05 | System shall alert facility admin and admin 14 days before a maintenance due date. | Should Have |
+| BR-MNT-05 | System shall alert the Facility Admin and Platform Admin 14 days before a maintenance due date. | Should Have |
 
 ## E.6 Fault Reporting & Downtime Requirements
 
 | BR-ID | Requirement | Priority |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| BR-LK-01 | The system shall provide a fault reporting module allowing facility admin to submit tickets specifying: device, serial number, fault type (Hardware/Software/Power/Battery), description, admin contact, and evidence upload. | Must Have |
+| BR-LK-01 | The system shall provide a fault reporting module allowing the Facility Admin to submit tickets specifying: device, serial number, fault type (Hardware/Software/Power/Battery), description, admin contact, and evidence upload. | Must Have |
 | BR-LK-02 | `System shall track ticket lifecycle: Pending → On Progress → Selesai.` | Must Have |
-| BR-LK-03 | The system shall allow bidirectional messaging between facility admin and admin within each ticket (Histori Tanggapan). | Must Have |
-| BR-LK-04 | admin shall specify a follow-up action (Service / Return / Diskusi) for each ticket before it transitions to On Progress. | Must Have |
-| BR-LK-05 | System shall automatically mark a device as Downtime when: (a) admin assigns a follow-up action, OR (b) 24 hours pass without any admin response. | Must Have |
+| BR-LK-03 | The system shall allow bidirectional messaging between the Facility Admin and Platform Admin within each ticket (Histori Tanggapan). | Must Have |
+| BR-LK-04 | Platform Admin shall assign a follow-up action (Service / Return / Diskusi) for each ticket before it transitions to On Progress. | Must Have |
+| BR-LK-05 | System shall automatically mark a device as Downtime when: (a) a Platform Admin assigns a follow-up action, OR (b) 24 hours pass without any Platform Admin response. | Must Have |
 | BR-LK-06 | The system shall require a BA Penyelesaian Keluhan to be uploaded before a ticket can be marked Selesai. | Must Have |
 | BR-DT-01 | Monitoring Downtime dashboard shall display: device name, serial, problem type, follow-up action, note, created date, resolve date, resolved hours, and current status. | Must Have |
 
@@ -232,7 +232,7 @@ Official government documents — BASTO, STTB, BA Instalasi, BA Uji Fungsi, BA P
 | Risk ID | Risk Description | Likelihood | Impact | Mitigation Strategy |
 | ------- | ----------------------------------------------------------------------------------------------------------------- | ---------- | ------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | R-01 | Poor internet connectivity in remote/3T (Terdepan, Terluar, Tertinggal) regions — particularly Papua, Maluku, NTT | High | High | Offline-first PWA with local storage queue; background sync on reconnect; Email/push fallback for critical alerts |
-| R-02 | Low digital literacy among Puskesmas admin and clinical staff | High | Medium | In-app video tutorial library (Panduan); WhatsApp helpdesk support; onsite onboarding training by engineers |
+| R-02 | Low digital literacy among Puskesmas Facility Admins and clinical staff | High | Medium | In-app video tutorial library (Panduan); WhatsApp helpdesk support; onsite onboarding training by engineers |
 | R-03 | Resistance to additional data-entry workload by facility staff | Medium | High | Minimize required fields; auto-populate data from distribution records; mobile-friendly UX; demonstrate time savings |
 | R-04 | Budget constraints limiting server infrastructure and support staff | Medium | High | Cloud-native architecture on Cloudflare (pay-as-you-scale); global edge delivery reduces latency; phased rollout manages cost growth |
 | R-05 | Data quality issues — incorrect serial numbers, serial mismatches, status entry errors | High | Medium | Input validation rules; barcode/QR scanning to reduce typos; Admin verification layer before status finalization |

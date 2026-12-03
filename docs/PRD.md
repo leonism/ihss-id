@@ -59,7 +59,7 @@ Vision: _"No medical device in Indonesia's public health system goes untracked, 
 | --------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | **Facility Admin(Puskesmas / RSUD)** | Operations coordinator at facility level; often the only digital touchpoint for the Puskesmas | Track incoming equipment; report faults quickly; access document templates; confirm delivery receipt | Too many manual forms; unclear what's pending; no feedback on reported faults; limited time | Distribusi, Laporan Kendala, Serah Terima, Panduan, Preventive Maintenance |
 | **Biomedical Engineer (Field Technician)** | field technician performing installation, testing, and maintenance across multiple facilities | Execute work orders efficiently; log maintenance with proof; view all assigned tasks in one place | Unclear scope per facility visit; paper checklists get lost; no digital record of completed work | Uji Fungsi, Pelatihan, Preventive Maintenance, Monitoring Downtime |
-| **Platform Admin (System Admin)** | Central TI staff managing the platform, responding to tickets, coordinating logistics | Respond to fault tickets within 24hr SLA; track all deliveries; assign work orders; monitor KPIs | Fragmented channels (WhatsApp/email/phone); no SLA enforcement; manual follow-up tracking | All modules (admin view), Laporan Kendala, Distribusi, Downtime alerts, Reports |
+| **Platform Admin (System Admin)** | Platform Admin staff managing the platform, responding to tickets, coordinating logistics | Respond to fault tickets within 24hr SLA; track all deliveries; assign work orders; monitor KPIs | Fragmented channels (WhatsApp/email/phone); no SLA enforcement; manual follow-up tracking | All modules (admin view), Laporan Kendala, Distribusi, Downtime alerts, Reports |
 | **Dinas Kesehatan Officer(Regional)** | Regional health authority overseeing 10–100+ facilities in a province or kab/kota | Monitor equipment status across facilities; verify training/handover completion; flag non-compliant facilities | No regional dashboard; must call each facility; no auto-generated compliance report | Regional Dashboard, Serah Terima status, Reports & Exports |
 | **Kemenkes Policy Maker(National)** | National health policy decision-maker; monitors RPJMN program impact and funding accountability | View national KPIs; ensure RPJMN targets are met; access audit trail for funding justification | ASPAK (Aplikasi Sarana, Prasarana, Alat Kesehatan) data stale; no real-time national view; no predictive analytics for planning | National Dashboard, KPI Reports, ASPAK (Aplikasi Sarana, Prasarana, dan Alat Kesehatan) Export, Program Impact Analytics |
 
@@ -75,6 +75,7 @@ Role-based authentication with facility code or username login. First-time users
 | **First-Login Password Change** | `Mandatory prompt on first login; form validation; success → redirect to dashboard; profile menu accessible anytime for subsequent changes` |
 | **Session Management** | JWT token with role payload; auto-logout on inactivity (configurable per role); refresh token rotation |
 | **Multi-Tenancy** | Each facility is an isolated data tenant; cross-facility data accessible only to Platform Admin, Dinas Kesehatan (regional scope), and Kemenkes (national scope) |
+| **Auth Identity Mapping (Decision Required)** | UX may allow facility code/username login. Canonical identity provider is Supabase Auth. Before implementation, define mapping: provisioned email identity + server-side facility-code/username alias lookup, or equivalent. Do not store separate password hashes outside Supabase Auth. |
 
 ## C.2 Panduan — Guidance & Documentation Hub
 
@@ -127,7 +128,7 @@ Manages the official transfer of device custody from central warehouse to the he
 
 | Screen / Tab | Key Fields & Behavior |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Status Serah Terima | Nama Alat, Serial Number, Kode Fasilitas (e.g., PSKMS-DEV-004), Fasilitas Kesehatan, Alamat, Status badge (Selesai — green). Documents: STTB (—), BASTO (basto.pdf downloadable), Berita Acara ASPAK (aspak.pdf downloadable). |
+| Status Serah Terima | Nama Alat, Serial Number, Kode Fasilitas (e.g., PSKMS-DEV-004), Fasilitas Kesehatan, Alamat, Status badge (Selesai — green). Documents: STTB, BASTO handover, BA ASPAK (system-generated or uploaded; downloadable when available). |
 | Verifikasi | Final admin verification step; system transitions device to Active status; ASPAK export job triggered |
 
 ## C.7 Laporan Kendala — Fault Reporting & Ticket Management
@@ -237,19 +238,47 @@ flowchart TD
 ```
 
 19. System displays PM schedule: due date approaching, counter = N, status 'Belum Selesai'.
-20. Alert sent 14 days before due date to Facility Admin and assigned Field Engineer (in-app; SMS in Phase 2).
+20. Alert sent 14 days before due date to Facility Admin and assigned Field Engineer (in-app; Supabase Email transactional notification when configured; SMS/external campaigns Phase 3 optional).
 21. Field Engineer visits the facility and performs maintenance activities per device type protocol.
 22. Admin or Engineer opens Preventive Maintenance → Detail → clicks 'Checklist' button.
 23. Fills modal: enters Tanggal Pelaksanaan, uploads Dokumen Bukti (PDF/image). Clicks 'Simpan'.
 24. Toast: 'Checklist berhasil diselesaikan'. Status → Selesai. Proof document stored. equipment.last_maintenance_at updated.
 25. The system auto-generates the next PM record: counter + 1, due_date = today + maintenance_interval_days, status = 'Belum Selesai'.
 
+## D.4 Equipment Lifecycle Transition Matrix (Canonical)
+
+| From | To | Trigger | Actor/System | Preconditions |
+|---|---|---|---|---|
+| `PENDING_DELIVERY` | `ON_DELIVERY` | Distribution created/dispatched | Platform Admin | Distribution batch/item exists |
+| `ON_DELIVERY` | `DELIVERED` | Tanda Terima confirmed | Facility Admin | Receipt info + signed delivery receipt uploaded |
+| `DELIVERED` | `INSTALLATION` | Installation logged | Field Engineer/Platform Admin | Uji Fungsi installation record |
+| `INSTALLATION` | `FUNCTIONAL_TEST` | Functional test recorded | Field Engineer/Platform Admin | Test result + BAUF/evidence as required |
+| `FUNCTIONAL_TEST` | `TRAINING` | Training completed/recorded | Field Engineer/Platform Admin | Training record per policy |
+| `TRAINING` | `HANDOVER` | Serah Terima in progress | Platform Admin | Handover initiated |
+| `HANDOVER` | `ACTIVE` | Handover completed | Platform Admin | STTB/BASTO handover/BA ASPAK complete per FR-ST-01 |
+| `ACTIVE` | `UNDER_MAINTENANCE` | PM/service started | Platform Admin (or FE if policy allows) | Reason/audit logged |
+| `UNDER_MAINTENANCE` | `ACTIVE` | PM/service completed | Facility Admin/Field Engineer | PM checklist/proof complete |
+| `ACTIVE` | `DOWNTIME` | Fault follow-up assigned or SLA breach | Platform Admin/System | Ticket linked; no duplicate active downtime |
+| `DOWNTIME` | `ACTIVE` | Ticket resolved | Platform Admin | BA Penyelesaian uploaded, ticket Selesai |
+| `ACTIVE`/`DOWNTIME` | `DECOMMISSIONED` | End-of-life/decommission | Platform Admin | Reason/audit logged; terminal state |
+
+> Any transition not listed is invalid unless approved by ADR and implemented in DB/app validation.
+
+## D.5 Downtime Trigger & Resolution Rules (Canonical)
+
+| Rule | Behavior |
+|---|---|
+| Trigger A | Platform Admin assigns follow-up action (`SERVICE/RETURN/DISKUSI`) on a PENDING ticket -> ticket becomes `ON_PROGRESS`, downtime record created (if no active downtime for equipment). |
+| Trigger B | SLA job finds PENDING ticket past `sla_deadline` -> create/flag downtime (`AUTO_SLA`), escalate notification; do not create duplicate active downtime record. |
+| Resolution | Ticket can be marked `SELESAI` only with BA Penyelesaian. On resolve: downtime `RESOLVED`, `resolved_hours` calculated, equipment returns `ACTIVE` unless separately decommissioned/under maintenance by explicit action. |
+| Idempotency | Background jobs must be idempotent; repeated SLA scans must not duplicate downtime records/notifications. |
+
 # E. Functional Requirements
 
 | Module | FR-ID | Input | Process | Output |
 | ------------------- | ---------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | **Auth** | FR-AUTH-01 | Username/facility code, password | Validate credentials; check active status; generate JWT with role payload | JWT token; redirect to role-specific dashboard |
-| **Auth** | FR-AUTH-02 | New password (first login or change) | Validate complexity (min 8 chars, 1 upper, 1 number); _bcrypt_ hash; store | Password updated; is_first_login = false; success toast |
+| **Auth** | FR-AUTH-02 | New password (first login or change) | Validate complexity (min 8 chars, 1 upper, 1 number); update via Supabase Auth; set `is_first_login=false` in app profile | Password updated; is_first_login = false; success toast |
 | **Distribusi** | FR-DIST-01 | Product ID, serial numbers\[\], facility_id, resi, dispatch_date | Create distribution record; link serials as distribution_items; set status ON_DELIVERY | Distribution record created; facility notified |
 | **Distribusi** | FR-DIST-02 | Receiver info fields, receipt file upload | Update receiver fields on distribution; timestamp actual_delivery_date | `Distribution status → SELESAI; equipment status → DELIVERED` |
 | **Uji Fungsi** | FR-UFT-01 | Installation date, result, BA Instalasi file | Validate; store file to Supabase Storage; update functional_test record | `Hasil Instalasi saved; equipment status → INSTALLATION` |
@@ -261,12 +290,38 @@ flowchart TD
 | **Laporan Kendala** | FR-LK-03 | BA Penyelesaian Keluhan file | `Validate file uploaded; update ticket status → SELESAI; set resolved_at` | `Ticket closed; downtime record resolved_hours calculated; equipment → ACTIVE` |
 | **SLA Job** | FR-SLA-01 | Scheduled: every 15 minutes | Scan fault_tickets WHERE status=PENDING AND sla_deadline < now(); for each: create downtime, flag ticket, notify | Auto-downtime records; escalation notifications |
 | **PM** | FR-PM-01 | Execution date, proof document | Store completion; update PM status SELESAI; equipment.last_maintenance_at updated | Current PM done; next PM auto-created with incremented counter |
-| **PM Job** | FR-PM-02 | Scheduled: daily 06:00 WIB (23:00 UTC previous day) (23:00 UTC previous day in Cloudflare Cron) | Scan maintenance_schedules WHERE due_date = today + 14 AND status=BELUM_SELESAI | PM due-soon notifications dispatched |
+| **PM Job** | FR-PM-02 | Scheduled: daily 06:00 WIB (23:00 UTC previous day, Cloudflare Cron) | Scan maintenance_schedules WHERE due_date = today + 14 AND status=BELUM_SELESAI | PM due-soon notifications dispatched |
+| **Dashboards** | FR-DASH-01 | Authenticated user opens role-scoped dashboard | Display KPI cards/charts scoped by role (Facility Admin: own facility; Field Engineer: assigned; Platform Admin: all; Dinas: regional; Kemenkes: national). Minimum KPIs: equipment uptime %, ticket SLA adherence, PM overdue count, downtime hours/count, distribution pipeline. | Dashboard renders role-scoped KPIs with source/report links; no cross-scope data leakage |
 | **Notifications** | FR-NOT-01 | Event triggers from any module | Route event to affected users based on role and facility scope; persist to notifications table | In-app bell count updated; realtime push via WebSocket |
-| **File Upload** | FR-FILE-01 | File binary (PDF/image/doc), max 5MB | Validate type and size; upload to Supabase Storage; generate signed URL | Stored file URL returned; toast 'Unggahan Berhasil' |
+| **File Upload** | FR-FILE-01 | File binary (PDF/image/doc), max 5MB | Validate type/size; upload to Supabase Storage private bucket; return signed URL; enforce role/facility bucket policy | Stored file URL returned; toast 'Unggahan Berhasil' |
 | **Asset Import** | FR-EQ-01 | CSV/Excel file with equipment rows | Validate schema, dedupe serial numbers, preview errors, import in batches | Imported assets created/updated with error report |
 | **QR Code** | FR-EQ-02 | Equipment record | Generate QR containing equipment ID/URL; allow scan to open equipment detail | QR PNG/SVG stored in Supabase Storage; scan resolves to equipment detail |
 | **Equipment Status** | FR-EQ-03 | Admin action (decommission/maintenance) | Transition `ACTIVE <-> UNDER_MAINTENANCE`, `ACTIVE/DOWNTIME -> DECOMMISSIONED` with reason/audit | Equipment status updated; audit log entry created |
+
+## E.1 Acceptance Criteria (by FR)
+
+| FR ID | Acceptance Criteria (summary) | UAT Ref |
+|---|---|---|
+| FR-AUTH-01 | Valid credentials create authenticated session; invalid credentials show localized error; inactive account denied; login rate-limited/audited. | TC-AUTH-01/02/03 |
+| FR-AUTH-02 | First-login flag forces password change; new password policy enforced; success redirects to dashboard; session remains valid. | TC-AUTH-04 |
+| FR-DIST-01 | Platform Admin can create distribution with facility, resi, ETA, serials; status ON_DELIVERY; Facility Admin notified. | TC-DIST-01/02 |
+| FR-DIST-02 | Facility Admin can confirm receipt, upload signed receipt, save receiver info; status becomes SELESAI/DELIVERED flow per matrix; audit logged. | TC-DIST-03 |
+| FR-UFT-01 | Engineer can log installation/test with required fields/docs; LULUS/GAGAL/PENDING saved; invalid file rejected. | TC-UFT-01/02 |
+| FR-UFT-02 | Platform Admin can verify record; status becomes VERIFIED; audit entry created. | TC-UFT-03 |
+| FR-PLT-01 | Training scheduled with required fields; status TERJADWAL; notifications sent; outcome/doc updates status. | TC-PLT-01/02 |
+| FR-ST-01 | Handover cannot complete before required docs/steps; completing sets SELESAI and equipment ACTIVE; audit logged. | TC-ST-01 |
+| FR-LK-01 | Facility Admin creates ticket with required fields/evidence; ticket gets number, PENDING status, SLA deadline; notification sent. | TC-LK-01/02 |
+| FR-LK-02 | Follow-up action sets ON_PROGRESS, responded_at, creates downtime if none active, notifies Facility Admin. | TC-LK-03 |
+| FR-LK-03 | Resolve requires BA Penyelesaian; sets SELESAI, resolved_at, closes downtime, returns equipment ACTIVE; audit logged. | TC-LK-04 |
+| FR-SLA-01 | Cron scans overdue PENDING tickets; creates/flags downtime once (idempotent); escalates notification; audited as SYSTEM. | TC-DT-01/02 |
+| FR-PM-01 | Completing PM stores proof/date, sets SELESAI, updates last_maintenance_at, creates next BELUM_SELESAI schedule with incremented counter. | TC-PM-01/02 |
+| FR-PM-02 | Daily 06:00 WIB job finds due-in-14-days PM; sends notifications once per schedule/window (idempotent). | TC-PM-03 |
+| FR-DASH-01 | Dashboard shows role-scoped KPIs only; filters/scope cannot access out-of-scope data; KPI sources documented. | TC-RPT-01 |
+| FR-NOT-01 | Events create notifications for correct recipients/scope; bell count updates; realtime delivery works; read state persists. | TC-NOT-01 |
+| FR-FILE-01 | Only allowed types/sizes accepted; file stored in private bucket; signed URL returned; access policy enforced. | TC-FILE-01 |
+| FR-EQ-01 | CSV/Excel import validates schema, dedupes serials, previews errors, imports valid rows; report returned. | TC-EQ-01 |
+| FR-EQ-02 | QR generated for equipment ID/URL; scan resolves to authorized detail view; QR asset stored in private bucket. | TC-EQ-02 |
+| FR-EQ-03 | Status transitions follow PRD D.4; invalid transitions rejected; reason required for decommission/maintenance; audit logged. | TC-EQ-03 |
 
 # F. Non-Functional Requirements
 
@@ -276,7 +331,7 @@ flowchart TD
 | **Availability** | System uptime SLA | 99.9% uptime target (< 8.7 hrs downtime/year). Cloudflare global edge deployment. Health checks with auto-restart. Graceful degradation in partial outages. |
 | **Performance** | Response time targets | Page load < 2 seconds on 4G connection (Jakarta baseline). API P95 response < 500ms. Dashboard queries < 1 second using materialized views. |
 | **Offline Capability** | Remote area usability | PWA (Progressive Web App) with Workbox service workers. Critical forms (fault report, PM checklist) cacheable and submittable offline. Background sync queue flushes on reconnect. |
-| **Security** | Data protection | HTTPS/TLS 1.3 enforced. JWT with 1hr expiry + refresh token rotation. _bcryp_t password hashing (cost factor 12). Supabase (PostgreSQL) Row-Level Security (RLS) per facility_id. OWASP Top 10 mitigations. |
+| **Security** | Data protection | HTTPS/TLS 1.3 enforced. Supabase Auth manages password hashing and session/JWT lifecycle. Supabase RLS provides defense-in-depth; identity/role/facility/region context must be derived from verified Supabase JWT/auth.uid() mapping (ADR 0005), not client-controlled SQL session vars. OWASP Top 10 mitigations. |
 | **Privacy** | PDP Law compliance | No patient-identifiable data stored. Compliant with UU No. 27/2022 Perlindungan Data Pribadi. Data Processing Agreement (DPA) with all facility operators. Privacy Policy published at login screen. |
 | **Interoperability** | External system integration | RESTful API with OpenAPI 3.0 specification published. ASPAK CSV export from Phase 1. FHIR R4 compatibility planned for Phase 4. Webhook support for event-driven integrations. |
 | **Auditability** | Full audit trail | Every data mutation logged: user_id, timestamp, entity, before/after values in immutable audit_log table. Log retention: 7 years per government compliance. |
@@ -288,8 +343,31 @@ flowchart TD
 | **Offline Sync Conflicts** | Conflict handling | Offline queued mutations carry client timestamp/idempotency key. If server state changed (e.g. ticket closed), show conflict UI; default: do not overwrite newer server state, offer "reload & reapply". |
 | **File Retention** | Storage lifecycle | Evidence/docs retained per policy (default 7 years unless legal hold/deletion request applies). Signed URLs short-lived; deletion/access requests follow UU PDP process. |
 | **Rate Limiting / Auth** | Abuse protection | Rate-limit login and sensitive endpoints; lockout/backoff after repeated failed logins; audit login failures. |
-| **Notifications** | Fan-out rules | Event-to-role/facility fan-out matrix defined per event type; in-app first, email/SMS by phase/policy. |
-| **i18n Process** | Translation ownership | `id` and `en` keys required; copy reviewed by product/locale owner; CI checks for missing keys. |
+| **Notifications** | Fan-out rules | Event-to-role/facility fan-out matrix defined per event type; in-app first, Supabase Email transactional notifications baseline, SMS/external campaigns Phase 3 optional. |
+| **i18n Process** | Translation ownership | `id` and `en` keys required; copy reviewed by product/locale owner; CI checks for missing keys in CI. |
+
+## F.1 Notification Fan-out Matrix (Baseline)
+
+| Event | Recipients | Channels |
+|---|---|---|
+| `ticket.created` | Platform Admin (all/national ops), Facility Admin (own ticket) | In-app; email optional |
+| `ticket.responded` | Facility Admin (ticket facility), assigned Field Engineer if any | In-app |
+| `sla.breached` | Platform Admin, escalation contacts | In-app; email optional |
+| `ticket.resolved` | Facility Admin, Platform Admin watchers | In-app |
+| `pm.due_soon` | Facility Admin, assigned Field Engineer | In-app; email optional |
+| `pm.completed` | Facility Admin, Platform Admin (optional digest) | In-app |
+| `delivery.arrived` | Facility Admin, Platform Admin logistics | In-app |
+| `handover.completed` | Facility Admin, Dinas Kesehatan (regional), Platform Admin | In-app; email optional |
+
+## F.2 Offline Sync Conflict Contract (Baseline)
+
+| Case | Rule |
+|---|---|
+| Queued mutation target unchanged | Replay with idempotency key; server accepts. |
+| Target changed/newer server state | Server returns `409 CONFLICT` with current state summary; client shows conflict UI: "Reload latest" (default) or "Reapply as new note/update" where safe. |
+| Ticket closed/resolved | Do not reopen by offline replay; show read-only resolution and allow new follow-up message only if policy allows. |
+| Duplicate submit | Idempotency key returns original result; no duplicate record. |
+| Attachment upload | Upload after connectivity restored; bind to record only after server confirms upload. |
 
 # G. Recommended Technology Stack
 
@@ -333,8 +411,8 @@ The platform provides an immutable audit log for accountability, compliance, and
 
 | Requirement | Detail |
 | --- | --- |
-| **Immutable records** | Insert-only `audit_log`; no UPDATE/DELETE for application roles. |
-| **Captured fields** | `user_id`, role/context, timestamp, action (`INSERT/UPDATE/DELETE`), `table_name`, `record_id`, `before_data`, `after_data`. |
+| **Immutable records** | Insert-only `audit_log`; no UPDATE/DELETE for application roles. Enforcement: explicit `REVOKE UPDATE, DELETE` on `audit_log` from app role; verify with `\dp audit_log`. |
+| **Captured fields** | `user_id` (nullable for system/cron actors), `actor_type` (`USER`/`SYSTEM`), role/context, timestamp, action (`CREATE/UPDATE/DELETE/STATUS_CHANGE/LOGIN/FILE_UPLOAD`), `table_name`, `record_id`, `before_data`, `after_data`. |
 | **Covered entities** | Critical tables including equipment, distributions, functional tests, trainings, handovers, fault tickets, downtime records, maintenance schedules (extensible). |
 | **Access control** | Platform Admin and Kemenkes have read access per policy; other roles see only relevant in-module activity timelines. |
 | **Retention** | Minimum 7 years; exportable for audits/investigations. |
@@ -346,7 +424,7 @@ The platform provides an immutable audit log for accountability, compliance, and
 | ----------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Phase 1 MVP** | Month 1–3 | • Facility login, RBAC, profile management• Equipment master registry• Distribution tracking (Distribusi) with Tanda Terima• Basic facility-level dashboard• Panduan module (videos + templates)• Laporan Kendala (basic ticketing + messaging)• Preventive Maintenance scheduling• In-app notifications (bell) | 100% pilot facilities onboarded; distribution tracking live; fault tickets operational; PM schedules generated |
 | **Phase 2 Core Operations** | Month 4–6 | • Uji Fungsi full workflow (4-step wizard)• Pelatihan scheduling & outcome tracking• Serah Terima with document upload/generation support (STTB, BASTO handover, BA ASPAK)• Monitoring Downtime (full SLA auto-logic)• Regional dashboard (Dinas Kesehatan view)• Offline PWA capability (Service Worker + IndexedDB)• Mobile-optimized UX testing | All lifecycle stages tracked digitally; 24hr SLA enforced; 80% facilities actively reporting; offline forms working in 3T pilot |
-| **Phase 3 Analytics & Integration** | Month 7–9 | • National KPI dashboard (Kemenkes view)• Equipment gap heatmaps by region• ASPAK export automation• Predictive maintenance alerts (rule-based: age + maintenance_counter + downtime frequency)• SMS/email notifications (Supabase Email (built-in))• OpenAPI 3.0 specification published• Anomaly detection for unusual downtime patterns | National dashboard live; ASPAK exports automated weekly; predictive alerts reducing PM overdue by 30%; Email delivery working reliably |
+| **Phase 3 Analytics & Integration** | Month 7–9 | • National KPI dashboard (Kemenkes view)• Equipment gap heatmaps by region• ASPAK export automation• Predictive maintenance alerts (rule-based: age + maintenance_counter + downtime frequency)• Supabase Email transactional notifications (baseline) and optional SMS/external campaign provider• OpenAPI 3.0 specification published• Anomaly detection for unusual downtime patterns | National dashboard live; ASPAK exports automated weekly; predictive alerts reducing PM overdue by 30%; Transactional email delivery working reliably |
 | **Phase 4 AI & National Scale** | Month 10–18 | • ML-based predictive maintenance (Random Forest on failure history)• Spare parts demand forecasting (Prophet time-series)• IoT device feed integration (connected devices)• FHIR R4 interoperability layer• Bahasa Indonesia AI chatbot for Panduan (RAG)• Full national rollout (all 34 provinces)• SLA reporting dashboard for Kemenkes accountability | AI alerts operational; full national scale achieved; RPJMN KPI reporting fully automated; Kemenkes formal acceptance |
 
 # K. API Design — REST Endpoints
@@ -357,19 +435,18 @@ Base URL: <https://ihss.example.org/api/v1>. All endpoints require Authorization
 | --------- | ------------------------------------- | ------------------------------------------------------------ | ------------------------ |
 | **POST** | /auth/login | Authenticate; return JWT + role | Public |
 | **POST** | /auth/change-password | Change user password | Authenticated |
-| **GET** | /facilities/:id | Get facility profile | Admin, Gov |
+| **GET** | /facilities/:id | Get facility profile | Platform Admin, Dinas Kesehatan, Kemenkes, Facility Admin (own facility) |
 | **GET** | /equipment | List equipment (filters: facility, status, category, search) | Role-scoped (see RBAC) |
 | **POST** | /equipment | Register new equipment asset | Platform Admin |
-| **PATCH** | /equipment/:id/status | Update equipment lifecycle status | Platform Admin, Engineer |
 | **GET** | /distributions | List distribution batches (paginated) | Role-scoped (see RBAC) |
 | **POST** | /distributions | Create new distribution batch with serial items | Platform Admin |
 | **PATCH** | /distributions/:id/receipt | Confirm delivery receipt (Tanda Terima) | Facility Admin |
 | **GET** | /uji-fungsi | List functional test records | Role-scoped (see RBAC) |
-| **PATCH** | /uji-fungsi/:id/instalasi | Log installation result + document | Field Engineer, Admin |
-| **PATCH** | /uji-fungsi/:id/hasil | Log functional test result + document | Field Engineer, Admin |
+| **PATCH** | /uji-fungsi/:id/instalasi | Log installation result + document | Field Engineer, Platform Admin |
+| **PATCH** | /uji-fungsi/:id/hasil | Log functional test result + document | Field Engineer, Platform Admin |
 | **PATCH** | /uji-fungsi/:id/verifikasi | Admin verification of test record | Platform Admin |
 | **GET** | /pelatihan | List training records | Role-scoped (see RBAC) |
-| **PATCH** | /pelatihan/:id/hasil | Log training outcome + document | Field Engineer, Admin |
+| **PATCH** | /pelatihan/:id/hasil | Log training outcome + document | Field Engineer, Platform Admin |
 | **GET** | /serah-terima | List handover records | Role-scoped (see RBAC) |
 | **PATCH** | /serah-terima/:id/complete | Complete handover; upload/generate STTB, BASTO handover, BA ASPAK | Platform Admin |
 | **GET** | /laporan-kendala | List fault tickets (paginated, filtered) | Role-scoped (see RBAC) |
@@ -379,20 +456,20 @@ Base URL: <https://ihss.example.org/api/v1>. All endpoints require Authorization
 | **PATCH** | /laporan-kendala/:id/resolve | Mark ticket Selesai (requires BA doc) | Platform Admin |
 | **GET** | /downtime | List downtime records | Role-scoped (see RBAC) |
 | **GET** | /preventive-maintenance | List PM schedules (filters: due, facility, status) | Role-scoped (see RBAC) |
-| **POST** | /preventive-maintenance/:id/checklist | Complete PM; upload proof; auto-create next schedule | Facility Admin, Engineer |
+| **POST** | /preventive-maintenance/:id/checklist | Complete PM; upload proof; auto-create next schedule | Facility Admin, Field Engineer |
 | **GET** | /notifications | List notifications for current user | Authenticated |
-| **POST** | /uploads | Upload file to Supabase Storage; return signed URL | Authenticated |
+| **POST** | /uploads | Upload file to Supabase Storage; return signed URL | Authenticated (role-scoped bucket policies enforced) |
 | **GET** | /reports/equipment-status | KPI summary: uptime %, MTTR, downtime count | Platform Admin, Dinas Kesehatan, Kemenkes |
-| **GET** | /reports/aspak-export | Generate ASPAK-compatible CSV for facility/region | Platform Admin, Dinas Kesehatan, Kemenkes |
+| **GET** | /reports/aspak-export | Generate ASPAK-compatible CSV for facility/region | Facility Admin (own facility), Platform Admin, Dinas Kesehatan, Kemenkes |
 | **POST** | /equipment/import | Bulk import equipment from CSV/Excel | Platform Admin |
 | **GET** | /equipment/:id/qr | Generate/download equipment QR code | Platform Admin, Field Engineer |
-| **PATCH** | /equipment/:id/status | Transition equipment status (maintenance/decommission) with reason | Platform Admin |
+| **PATCH** | /equipment/:id/status | Transition equipment status (maintenance/decommission) with reason | Platform Admin (all); Field Engineer (maintenance only, if policy allows) |
 
 # L. Sample JSON Payload
 
 ## L.1 Create Fault Ticket — Request
 
-POST /api/v1/laporan-kendalaAuthorization: Bearer &lt;jwt&gt;{ "equipment_id": "eq_IHSS-MP-001234", "serial_number": "TESTING-123456", "facility_id": "fac_PSKMS-BDG-001", "fault_type": "HARDWARE", "description": "Hardware rusak. Layar tidak menyala saat dihidupkan.", "admin_name": "Santi", "admin_phone": "08123456789", "evidence_file_url": "<https://<project-ref>.supabase.co/storage/v1/object/public/evidence/6c894fd1.pdf"}>
+POST /api/v1/laporan-kendalaAuthorization: Bearer &lt;jwt&gt;{ "equipment_id": "eq_IHSS-MP-001234", "serial_number": "TESTING-123456", "facility_id": "fac_PSKMS-BDG-001", "fault_type": "HARDWARE", "description": "Hardware rusak. Layar tidak menyala saat dihidupkan.", "admin_name": "Santi", "admin_phone": "08123456789", "evidence_file_url": "<https://<project-ref>.supabase.co/storage/v1/object/sign/evidence/6c894fd1.pdf?token=<signed-token>"}>
 
 ## L.2 Create Fault Ticket — Response
 

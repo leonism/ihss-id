@@ -34,6 +34,7 @@ _Test Scenarios, Acceptance Criteria & Sign-Off Framework_
   - [**8.9 Module: Preventive Maintenance**](#89-module-preventive-maintenance)
   - [**8.10 Cross-Cutting: Role-Based Access Control (RBAC)**](#810-cross-cutting-role-based-access-control-rbac)
   - [**8.10b Reporting & Dashboard Correctness**](#810b-reporting-dashboard-correctness)
+  - [**8.10c Equipment, File, Notification & Dashboard Tests**](#810c-equipment-file-notification-dashboard-tests)
   - [**8.11 Cross-Cutting: Audit Log & Activity Trail**](#811-cross-cutting-audit-log-activity-trail)
   - [**8.12 Non-Functional & Performance Tests**](#812-non-functional-performance-tests)
 - [**9\. UAT Execution Schedule**](#9-uat-execution-schedule)
@@ -123,7 +124,7 @@ The UAT process pursues the following objectives, each aligned to a correspondin
 | ------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Regions | 5 | JAWA BARAT (KAB. BANDUNG, KAB. BOGOR), DKI JAKARTA, JAWA TENGAH, SULAWESI SELATAN |
 | Facilities | 10 | 6 Puskesmas (PSKMS-UAT-001 to 006), 2 RSUD (RSUD-UAT-001, 002), 2 Puskesmas in 3T region |
-| Users | 9 | 2 Facility Admins, 2 Field Engineers, 2 Platform Admins, 2 Dinas Kesehatan, 1 Kemenkes |
+| Users | 9 accounts | 2 Facility Admins, 2 Field Engineers, 2 Platform Admins, 2 Dinas Kesehatan, 1 Kemenkes |
 | Equipment | 20 | Neonatal Straight Blade Laryngoscopes (8 units), Infusion Pump (6 units), Pulse Oximeter (6 units) — across various lifecycle stages |
 | Distributions | 6 | 2 completed (Selesai), 2 in delivery (On Delivery), 2 pending receipt — pre-assigned to test facilities |
 | Fault Tickets | 5 | 1 Pending, 1 On Progress (with messages), 1 Selesai (with BA Penyelesaian), 2 Pending SLA breach simulation |
@@ -320,6 +321,17 @@ Each test case follows the format: TC-ID | Test Case Name | Step-by-step test pr
 | **TC-RPT-01** | Dinas Kesehatan dashboard KPIs scoped to region | 1. Login as Dinas Kesehatan2. View dashboard KPIs | KPI values reflect only facilities in the user's region; totals match filtered data. | Dinas Kesehatan | **High** | **Pending** |
 | **TC-RPT-02** | ASPAK export correctness | 1. Login as Platform Admin/Dinas Kesehatan/Kemenkes2. Export ASPAK CSV for scope | CSV downloads; columns/values match selected facility/region scope; no out-of-scope rows. | Platform Admin | **Critical** | **Pending** |
 
+## **8.10c Equipment, File, Notification & Dashboard Tests**
+
+| **TC-ID** | **Test Case** | **Test Steps** | **Expected Result** | **Role** | **Priority** | **Status** |
+|---|---|---|---|---|---|---|
+| **TC-EQ-01** | Bulk import equipment CSV/Excel | 1. Login as Platform Admin2. Upload valid template with duplicates/errors3. Preview and import | Schema validated; duplicates flagged; valid rows imported; error report downloadable. | Platform Admin | **High** | **Pending** |
+| **TC-EQ-02** | Generate and scan equipment QR | 1. Generate QR for equipment2. Scan/open QR URL as authorized user | QR resolves to correct equipment detail; unauthorized/out-of-scope access denied. | Platform Admin | **Medium** | **Pending** |
+| **TC-EQ-03** | Equipment status transition validation | 1. Attempt valid transition (ACTIVE->UNDER_MAINTENANCE)2. Attempt invalid transition | Valid transition succeeds with reason/audit; invalid transition rejected with error. | Platform Admin | **Critical** | **Pending** |
+| **TC-FILE-01** | Private file upload and signed URL access | 1. Upload allowed file2. Access returned URL3. Attempt unauthorized/out-of-scope access | File stored in private bucket; signed URL works for authorized scope; unauthorized access denied. | Facility Admin | **Critical** | **Pending** |
+| **TC-NOT-01** | Notification fan-out and read state | 1. Trigger ticket/PM event2. Check recipient bell/notifications3. Mark read | Only scoped recipients receive notification; bell count updates; read state persists. | Platform Admin/Facility Admin | **High** | **Pending** |
+| **TC-DASH-01** | Role-scoped dashboard KPIs | 1. Login as Facility Admin/Dinas/Kemenkes2. Compare dashboard KPIs to scoped data | KPI values match only in-scope data; no cross-scope leakage. | All scoped roles | **High** | **Pending** |
+
 ## **8.11 Cross-Cutting: Audit Log & Activity Trail**
 
 | **Test Case ID** | **Test Scenario** | **Steps** | **Expected Outcome** | **Role** | **Priority** | **Status** |
@@ -328,6 +340,7 @@ Each test case follows the format: TC-ID | Test Case Name | Step-by-step test pr
 | **TC-AUD-02** | Audit log is read-only | 1. Login as Platform Admin2. Attempt to edit/delete an audit log entry via UI/API (if exposed) | No edit/delete controls are available; API returns 403/405 or denies mutation. Audit record remains unchanged. | Platform Admin | **Critical** | **Pending** |
 | **TC-AUD-03** | RBAC restricts audit log access | 1. Login as Facility Admin2. Attempt to access Audit Log Viewer URL/API | Access denied (403/redirect) or not visible in navigation. Facility Admin cannot view global audit logs. | Facility Admin | **Critical** | **Pending** |
 | **TC-AUD-04** | Audit log filter and export | 1. Login as Platform Admin/Kemenkes2. Filter by date range, user, and action3. Export CSV/PDF | Results match filters; export file downloads and contains expected audit columns. | Platform Admin / Kemenkes | **High** | **Pending** |
+| **TC-AUD-05** | Dinas Kesehatan cannot access Audit Log | 1. Login as Dinas Kesehatan2. Attempt to open Audit Log Viewer URL/API | Access denied/not visible. No direct audit log access. | Dinas Kesehatan | **Critical** | **Pending** |
 
 ## **8.12 Non-Functional & Performance Tests**
 

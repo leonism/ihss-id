@@ -55,3 +55,17 @@ Postgres + Auth + Email + Storage + Realtime]
 ```
 
 For detailed diagrams and requirements, use the canonical docs linked above.
+
+## Open Decisions
+
+See [`TECH_STACK.md`](TECH_STACK.md#open-decisions-resolve-before-implementation) for architecture decisions that must be resolved before implementation (auth mapping, RLS identity propagation, lifecycle enforcement, downtime rules, migration naming).
+
+## Canonical Boundaries
+
+- **BRD**: business needs, KPIs, stakeholders, constraints.
+- **PRD**: product behavior, FR/NFR/AC, RBAC, API, canonical rules.
+- **ERD**: schema, relationships, RLS/storage/data model.
+- **DESIGN/UXDS**: UI/UX rules, tokens, accessibility, PWA patterns.
+- **TECH_STACK/ADRs**: technology and architecture decisions.
+- **MIGRATION**: executable migration/seed/runbook procedures (validate against Supabase CLI).
+- **UAT**: test cases, execution, defects, sign-off.
