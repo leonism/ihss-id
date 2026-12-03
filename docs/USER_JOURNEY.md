@@ -24,20 +24,21 @@ This document serves as the technical bridge between the IHSS Business Requireme
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Planned: Procurement planned
-    Planned --> OnDelivery: Distribution created
-    OnDelivery --> Delivered: Tanda Terima confirmed
-    Delivered --> Installed: Uji Fungsi installation logged
-    Installed --> Tested: Uji Fungsi passed/recorded
-    Tested --> Trained: Pelatihan completed
-    Trained --> HandedOver: Serah Terima completed
-    HandedOver --> Active: Device activated
-    Active --> Downtime: Fault ticket / SLA breach
-    Downtime --> Active: Ticket resolved + BA Penyelesaian
-    Active --> MaintenanceDue: PM due
-    MaintenanceDue --> Active: PM checklist completed
-    Active --> Decommissioned: End of lifecycle
-    Decommissioned --> [*]
+    [*] --> IN_STORAGE: Procurement/received
+    IN_STORAGE --> PENDING_DELIVERY: Allocated
+    PENDING_DELIVERY --> ON_DELIVERY: Distribution created
+    ON_DELIVERY --> DELIVERED: Tanda Terima confirmed
+    DELIVERED --> INSTALLATION: Uji Fungsi installation logged
+    INSTALLATION --> FUNCTIONAL_TEST: Functional test recorded
+    FUNCTIONAL_TEST --> TRAINING: Pelatihan completed
+    TRAINING --> HANDOVER: Serah Terima in progress
+    HANDOVER --> ACTIVE: Handover completed
+    ACTIVE --> DOWNTIME: Fault ticket / SLA breach
+    DOWNTIME --> ACTIVE: Ticket resolved + BA Penyelesaian
+    ACTIVE --> UNDER_MAINTENANCE: PM/service in progress
+    UNDER_MAINTENANCE --> ACTIVE: PM checklist completed
+    ACTIVE --> DECOMMISSIONED: End of lifecycle
+    DECOMMISSIONED --> [*]
 ```
 
 # 1. CORE USER FLOWS (Design & UX Prep)
@@ -54,7 +55,7 @@ _This flow covers the critical path from identifying a device failure to its res
 4. **Fills Fault Details** → Selects fault type (Hardware/Software/Power), adds description, and uploads evidence (photo/video).
 5. **Submits Ticket** → System generates a ticket number (e.g., #20260113) and notifies Admin.
 6. **System Auto-Transition** → If no response in 24h or follow-up assigned, equipment status moves to **'Downtime'**.
-7. **Bidirectional Messaging** → User receives notification of TI response → Views 'Histori Tanggapan' → Replies to technician.
+7. **Bidirectional Messaging** → User receives notification of Platform Admin response → Views 'Histori Tanggapan' → Replies to technician.
 8. **Resolution Confirmation** → Technician completes repair → User uploads 'BA Penyelesaian Keluhan'.
 9. **Ticket Closed** → User clicks 'Selesai' → Equipment status returns to **'Active'**.
 
@@ -76,7 +77,7 @@ _This flow ensures that newly arrived equipment is properly accounted for and le
 
 _This flow manages the proactive maintenance cycle to ensure equipment uptime and compliance._
 
-1. **User logs into Mobile App** → Views 'Maintenance Schedule' dashboard.
+1. **User logs into PWA (mobile)** → Views 'Maintenance Schedule' dashboard.
 2. **Filters by 'Due Soon'** → Identifies equipment requiring maintenance within the next 14 days.
 3. **Arrives at Facility** → Scans Equipment QR Code to verify asset identity.
 4. **Opens PM Checklist** → Views specific maintenance steps (e.g., Overhaul, Calibration).

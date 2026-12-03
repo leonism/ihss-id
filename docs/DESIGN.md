@@ -381,9 +381,9 @@ export default function RootLayout({ default slot }) {
 
 return (
 
-&lt;html lang="id" className={\`\${geistSans.variable} \${geistMono.variable}\`}&gt;
+&lt;html lang="id" class={\`\${geistSans.variable} \${geistMono.variable}\`}&gt;
 
-&lt;body className="font-sans antialiased bg-background text-foreground"&gt;
+&lt;body class="font-sans antialiased bg-background text-foreground"&gt;
 
 {children}
 
@@ -519,7 +519,7 @@ Every page must use one of these canonical content grid patterns. Do not invent 
 
 // Pattern A: Full-width list page (most module list views)
 
-&lt;div className="space-y-6"&gt;
+&lt;div class="space-y-6"&gt;
 
 &lt;PageHeader title="Distribusi" /&gt;
 
@@ -531,11 +531,11 @@ Every page must use one of these canonical content grid patterns. Do not invent 
 
 // Pattern B: Detail page — wizard (Distribusi, Uji Fungsi, Pelatihan, Serah Terima)
 
-&lt;div className="flex gap-6"&gt;
+&lt;div class="flex gap-6"&gt;
 
-&lt;StepNavigator className="hidden lg:flex w-48 shrink-0 flex-col" /&gt;
+&lt;StepNavigator class="hidden lg:flex w-48 shrink-0 flex-col" /&gt;
 
-&lt;div className="flex-1 min-w-0"&gt;
+&lt;div class="flex-1 min-w-0"&gt;
 
 &lt;Card&gt;
 
@@ -547,7 +547,7 @@ Every page must use one of these canonical content grid patterns. Do not invent 
 
 &lt;CardContent&gt;{renderStep()}&lt;/CardContent&gt;
 
-&lt;CardFooter className="justify-between"&gt;
+&lt;CardFooter class="justify-between"&gt;
 
 &lt;Button variant="outline"&gt;Kembali&lt;/Button&gt;
 
@@ -563,17 +563,17 @@ Every page must use one of these canonical content grid patterns. Do not invent 
 
 // Pattern C: Dashboard (role-specific overview)
 
-&lt;div className="space-y-6"&gt;
+&lt;div class="space-y-6"&gt;
 
 &lt;PageHeader title="Dashboard" /&gt;
 
-&lt;div className="grid grid-cols-2 lg:grid-cols-4 gap-4"&gt;
+&lt;div class="grid grid-cols-2 lg:grid-cols-4 gap-4"&gt;
 
 {kpiCards}
 
 &lt;/div&gt;
 
-&lt;div className="grid grid-cols-1 xl:grid-cols-2 gap-6"&gt;
+&lt;div class="grid grid-cols-1 xl:grid-cols-2 gap-6"&gt;
 
 {chartCard}
 
@@ -585,19 +585,19 @@ Every page must use one of these canonical content grid patterns. Do not invent 
 
 // Pattern D: Single-column form (Profil, settings)
 
-&lt;div className="max-w-2xl mx-auto space-y-6"&gt;
+&lt;div class="max-w-2xl mx-auto space-y-6"&gt;
 
 &lt;PageHeader title="Profil" /&gt;
 
 &lt;Card&gt;
 
-&lt;CardContent className="pt-6 space-y-4"&gt;
+&lt;CardContent class="pt-6 space-y-4"&gt;
 
 {formFields}
 
 &lt;/CardContent&gt;
 
-&lt;CardFooter className="justify-end"&gt;
+&lt;CardFooter class="justify-end"&gt;
 
 &lt;Button&gt;Simpan Perubahan&lt;/Button&gt;
 
@@ -637,7 +637,7 @@ breadcrumb?: BreadcrumbItem\[\];
 
 // Example output:
 
-&lt;div className="space-y-1 mb-6"&gt;
+&lt;div class="space-y-1 mb-6"&gt;
 
 &lt;Breadcrumb&gt;
 
@@ -653,15 +653,15 @@ breadcrumb?: BreadcrumbItem\[\];
 
 &lt;/Breadcrumb&gt;
 
-&lt;div className="flex items-center justify-between"&gt;
+&lt;div class="flex items-center justify-between"&gt;
 
-&lt;h1 className="text-2xl font-bold text-foreground"&gt;Distribusi&lt;/h1&gt;
+&lt;h1 class="text-2xl font-bold text-foreground"&gt;Distribusi&lt;/h1&gt;
 
 {actions}
 
 &lt;/div&gt;
 
-{description && &lt;p className="text-sm text-muted-foreground"&gt;{description}&lt;/p&gt;}
+{description && &lt;p class="text-sm text-muted-foreground"&gt;{description}&lt;/p&gt;}
 
 &lt;/div&gt;
 
@@ -701,7 +701,7 @@ PENDING_DELIVERY: { label: 'Menunggu Kirim', bg: 'bg-zinc-100', text: 'text-zinc
 
 ON_DELIVERY: { label: 'On Delivery', bg: 'bg-amber-50', text: 'text-amber-800', dot: 'bg-amber-500' },
 
-DELIVERED: { label: 'Terkirim', bg: 'bg-sky-50', text: 'text-sky-700', dot: 'bg-sky-400' },
+DELIVERED: { label: 'Terkirim', bg: 'bg-sky-50', text: 'text-sky-800', dot: 'bg-sky-500' },
 
 INSTALLATION: { label: 'Instalasi', bg: 'bg-purple-50', text: 'text-purple-800', dot: 'bg-purple-500' },
 
@@ -715,7 +715,7 @@ DECOMMISSIONED: { label: 'Dinonaktifkan', bg: 'bg-zinc-100', text: 'text-zinc-50
 
 PENDING: { label: 'Pending', bg: 'bg-amber-50', text: 'text-amber-800', dot: 'bg-amber-500' },
 
-ON_PROGRESS: { label: 'On Progress', bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500' },
+ON_PROGRESS: { label: 'On Progress', bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500' }, // ticket default; downtime uses amber variant via context-specific config
 
 SELESAI: { label: 'Selesai', bg: 'bg-green-50', text: 'text-green-800', dot: 'bg-green-500' },
 
@@ -741,7 +741,7 @@ const config = CONFIG\[status as StatusKey\] ?? CONFIG.BELUM_SELESAI;
 
 return (
 
-<span className={cn(
+<span class={cn(
 
 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap',
 
@@ -749,7 +749,7 @@ config.bg, config.text, className
 
 )}>
 
-&lt;span className={cn('h-1.5 w-1.5 rounded-full shrink-0', config.dot)} /&gt;
+&lt;span class={cn('h-1.5 w-1.5 rounded-full shrink-0', config.dot)} /&gt;
 
 {config.label}
 
@@ -807,13 +807,13 @@ if (loading) {
 
 return (
 
-&lt;Card className="animate-pulse"&gt;
+&lt;Card class="animate-pulse"&gt;
 
-&lt;CardContent className="pt-6 pb-4 px-6"&gt;
+&lt;CardContent class="pt-6 pb-4 px-6"&gt;
 
-&lt;div className="h-4 bg-zinc-200 rounded w-24 mb-3" /&gt;
+&lt;div class="h-4 bg-zinc-200 rounded w-24 mb-3" /&gt;
 
-&lt;div className="h-8 bg-zinc-200 rounded w-16" /&gt;
+&lt;div class="h-8 bg-zinc-200 rounded w-16" /&gt;
 
 &lt;/CardContent&gt;
 
@@ -825,21 +825,21 @@ return (
 
 return (
 
-&lt;Card className={cn('shadow-sm transition-shadow hover:shadow-md', v.card)}&gt;
+&lt;Card class={cn('shadow-sm transition-shadow hover:shadow-md', v.card)}&gt;
 
-&lt;CardContent className="pt-6 pb-4 px-6"&gt;
+&lt;CardContent class="pt-6 pb-4 px-6"&gt;
 
-&lt;div className="flex items-start justify-between gap-4"&gt;
+&lt;div class="flex items-start justify-between gap-4"&gt;
 
-&lt;div className="min-w-0"&gt;
+&lt;div class="min-w-0"&gt;
 
-&lt;p className="text-sm font-medium text-muted-foreground truncate"&gt;{title}&lt;/p&gt;
+&lt;p class="text-sm font-medium text-muted-foreground truncate"&gt;{title}&lt;/p&gt;
 
-&lt;p className={cn('text-3xl font-bold mt-1 tabular-nums', v.value)}&gt;{value}&lt;/p&gt;
+&lt;p class={cn('text-3xl font-bold mt-1 tabular-nums', v.value)}&gt;{value}&lt;/p&gt;
 
 {delta && (
 
-&lt;p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"&gt;
+&lt;p class="text-xs text-muted-foreground mt-1 flex items-center gap-1"&gt;
 
 &lt;span&gt;{delta.value >= 0 ? '↑' : '↓'}&lt;/span&gt;
 
@@ -851,9 +851,9 @@ return (
 
 &lt;/div&gt;
 
-&lt;div className={cn('h-12 w-12 rounded-xl flex items-center justify-center shrink-0', v.icon)}&gt;
+&lt;div class={cn('h-12 w-12 rounded-xl flex items-center justify-center shrink-0', v.icon)}&gt;
 
-&lt;Icon className="h-6 w-6" /&gt;
+&lt;Icon class="h-6 w-6" /&gt;
 
 &lt;/div&gt;
 
@@ -873,13 +873,13 @@ Every list-view toolbar must follow this exact structure. Do not add or remove e
 
 // Standard DataTable Toolbar
 
-&lt;div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between"&gt;
+&lt;div class="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between"&gt;
 
 {/\* Left: Search \*/}
 
-&lt;div className="relative w-full sm:w-72"&gt;
+&lt;div class="relative w-full sm:w-72"&gt;
 
-&lt;Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" /&gt;
+&lt;Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" /&gt;
 
 <Input
 
@@ -889,7 +889,7 @@ value={searchQuery}
 
 onChange={(e) => setSearchQuery(e.target.value)}
 
-className="pl-9 h-9"
+class="pl-9 h-9"
 
 />
 
@@ -897,9 +897,9 @@ className="pl-9 h-9"
 
 &lt;button onClick={() =&gt; setSearchQuery('')}
 
-className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+class="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
 
-&lt;X className="h-4 w-4" /&gt;
+&lt;X class="h-4 w-4" /&gt;
 
 &lt;/button&gt;
 
@@ -909,21 +909,21 @@ className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover
 
 {/\* Right: Actions \*/}
 
-&lt;div className="flex items-center gap-2 shrink-0"&gt;
+&lt;div class="flex items-center gap-2 shrink-0"&gt;
 
-&lt;Button variant="outline" size="sm" onClick={onFilter} className="h-9"&gt;
+&lt;Button variant="outline" size="sm" onClick={onFilter} class="h-9"&gt;
 
-&lt;Filter className="h-4 w-4 mr-2" /&gt;
+&lt;Filter class="h-4 w-4 mr-2" /&gt;
 
-&lt;span className="hidden sm:inline"&gt;Filter&lt;/span&gt;
+&lt;span class="hidden sm:inline"&gt;Filter&lt;/span&gt;
 
 &lt;/Button&gt;
 
-&lt;Button variant="outline" size="sm" onClick={onRefresh} disabled={isRefreshing} className="h-9"&gt;
+&lt;Button variant="outline" size="sm" onClick={onRefresh} disabled={isRefreshing} class="h-9"&gt;
 
-&lt;RefreshCw className={cn("h-4 w-4", isRefreshing && "animate-spin")} /&gt;
+&lt;RefreshCw class={cn("h-4 w-4", isRefreshing && "animate-spin")} /&gt;
 
-&lt;span className="sr-only"&gt;Refresh&lt;/span&gt;
+&lt;span class="sr-only"&gt;Refresh&lt;/span&gt;
 
 &lt;/Button&gt;
 
@@ -931,9 +931,9 @@ className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover
 
 {onCreate && (
 
-&lt;Button size="sm" onClick={onCreate} className="h-9"&gt;
+&lt;Button size="sm" onClick={onCreate} class="h-9"&gt;
 
-&lt;Plus className="h-4 w-4 mr-2" /&gt;
+&lt;Plus class="h-4 w-4 mr-2" /&gt;
 
 {createLabel}
 
@@ -1025,21 +1025,21 @@ action?: { label: string; onClick: () => void }; // Optional CTA
 
 // Render:
 
-&lt;div className="flex flex-col items-center justify-center py-16 px-4 text-center"&gt;
+&lt;div class="flex flex-col items-center justify-center py-16 px-4 text-center"&gt;
 
-&lt;div className="h-16 w-16 rounded-2xl bg-zinc-100 flex items-center justify-center mb-4"&gt;
+&lt;div class="h-16 w-16 rounded-2xl bg-zinc-100 flex items-center justify-center mb-4"&gt;
 
-&lt;Icon className="h-8 w-8 text-zinc-400" /&gt;
+&lt;Icon class="h-8 w-8 text-zinc-400" /&gt;
 
 &lt;/div&gt;
 
-&lt;h3 className="text-base font-semibold text-foreground mb-1"&gt;{title}&lt;/h3&gt;
+&lt;h3 class="text-base font-semibold text-foreground mb-1"&gt;{title}&lt;/h3&gt;
 
-&lt;p className="text-sm text-muted-foreground max-w-sm"&gt;{description}&lt;/p&gt;
+&lt;p class="text-sm text-muted-foreground max-w-sm"&gt;{description}&lt;/p&gt;
 
 {action && (
 
-&lt;Button variant="outline" className="mt-4" onClick={action.onClick}&gt;
+&lt;Button variant="outline" class="mt-4" onClick={action.onClick}&gt;
 
 {action.label}
 
@@ -1283,19 +1283,19 @@ position: 'bottom', // rendered at bottom of sidebar above logout
 
 // Default (idle) state:
 
-<div className="border-2 border-dashed border-border rounded-lg p-8 text-center
+<div class="border-2 border-dashed border-border rounded-lg p-8 text-center
 
 hover:border-primary/50 hover:bg-primary/5 transition-all duration-200 cursor-pointer">
 
-&lt;Upload className="h-8 w-8 text-muted-foreground mx-auto mb-3" /&gt;
+&lt;Upload class="h-8 w-8 text-muted-foreground mx-auto mb-3" /&gt;
 
-&lt;p className="text-sm font-medium text-foreground mb-1"&gt;
+&lt;p class="text-sm font-medium text-foreground mb-1"&gt;
 
 Click to browse or drag files
 
 &lt;/p&gt;
 
-&lt;p className="text-xs text-muted-foreground"&gt;
+&lt;p class="text-xs text-muted-foreground"&gt;
 
 Maximum file size {maxSizeMB} MB
 
@@ -1311,31 +1311,31 @@ Maximum file size {maxSizeMB} MB
 
 // Show Progress bar below the drop zone
 
-// &lt;Progress value={progress} className="mt-3 h-1.5" /&gt;
+// &lt;Progress value={progress} class="mt-3 h-1.5" /&gt;
 
 // "Mengunggah \[filename\]..." text below
 
 // Uploaded/success state:
 
-&lt;div className="border border-border rounded-lg p-3 flex items-center gap-3 bg-green-50"&gt;
+&lt;div class="border border-border rounded-lg p-3 flex items-center gap-3 bg-green-50"&gt;
 
-&lt;div className="h-9 w-9 rounded-md bg-green-100 flex items-center justify-center shrink-0"&gt;
+&lt;div class="h-9 w-9 rounded-md bg-green-100 flex items-center justify-center shrink-0"&gt;
 
-&lt;FileCheck className="h-5 w-5 text-green-600" /&gt;
-
-&lt;/div&gt;
-
-&lt;div className="flex-1 min-w-0"&gt;
-
-&lt;p className="text-sm font-medium text-foreground truncate"&gt;{fileName}&lt;/p&gt;
-
-&lt;p className="text-xs text-muted-foreground"&gt;{formatFileSize(fileSize)}&lt;/p&gt;
+&lt;FileCheck class="h-5 w-5 text-green-600" /&gt;
 
 &lt;/div&gt;
 
-&lt;button onClick={onRemove} className="text-muted-foreground hover:text-destructive"&gt;
+&lt;div class="flex-1 min-w-0"&gt;
 
-&lt;X className="h-4 w-4" /&gt;
+&lt;p class="text-sm font-medium text-foreground truncate"&gt;{fileName}&lt;/p&gt;
+
+&lt;p class="text-xs text-muted-foreground"&gt;{formatFileSize(fileSize)}&lt;/p&gt;
+
+&lt;/div&gt;
+
+&lt;button onClick={onRemove} class="text-muted-foreground hover:text-destructive"&gt;
+
+&lt;X class="h-4 w-4" /&gt;
 
 &lt;/button&gt;
 
@@ -1347,7 +1347,7 @@ Maximum file size {maxSizeMB} MB
 
 // Error message below: text-sm text-destructive flex items-center gap-1
 
-// &lt;AlertCircle className="h-4 w-4" /&gt; Ukuran file melebihi 5MB. Maksimal 5MB per file.
+// &lt;AlertCircle class="h-4 w-4" /&gt; Ukuran file melebihi 5MB. Maksimal 5MB per file.
 
 // Accepted file types label:
 
@@ -1408,21 +1408,21 @@ const isMobile = useIsMobile(); // hook: checks matchMedia (max-width: 767px)
 
 {isMobile ? (
 
-&lt;div className="space-y-3"&gt;
+&lt;div class="space-y-3"&gt;
 
 {data.map((item) => (
 
-&lt;Card key={item.id} className="p-4 hover:shadow-md transition-shadow"&gt;
+&lt;Card key={item.id} class="p-4 hover:shadow-md transition-shadow"&gt;
 
 {/\* Row 1: Title + Status badge \*/}
 
-&lt;div className="flex items-start justify-between gap-3"&gt;
+&lt;div class="flex items-start justify-between gap-3"&gt;
 
-&lt;div className="min-w-0"&gt;
+&lt;div class="min-w-0"&gt;
 
-&lt;p className="font-medium text-sm truncate"&gt;{item.productName}&lt;/p&gt;
+&lt;p class="font-medium text-sm truncate"&gt;{item.productName}&lt;/p&gt;
 
-&lt;p className="font-mono text-xs text-muted-foreground mt-0.5"&gt;{item.serialNumber}&lt;/p&gt;
+&lt;p class="font-mono text-xs text-muted-foreground mt-0.5"&gt;{item.serialNumber}&lt;/p&gt;
 
 &lt;/div&gt;
 
@@ -1432,21 +1432,21 @@ const isMobile = useIsMobile(); // hook: checks matchMedia (max-width: 767px)
 
 {/\* Row 2: Secondary info \*/}
 
-&lt;div className="mt-3 grid grid-cols-2 gap-2 text-xs text-muted-foreground"&gt;
+&lt;div class="mt-3 grid grid-cols-2 gap-2 text-xs text-muted-foreground"&gt;
 
 &lt;span&gt;{item.facilityName}&lt;/span&gt;
 
-&lt;span className="text-right"&gt;{formatDate(item.date)}&lt;/span&gt;
+&lt;span class="text-right"&gt;{formatDate(item.date)}&lt;/span&gt;
 
 &lt;/div&gt;
 
 {/\* Row 3: Action button \*/}
 
-&lt;Button variant="outline" size="sm" className="mt-3 w-full h-9" asChild&gt;
+&lt;Button variant="outline" size="sm" class="mt-3 w-full h-9" asChild&gt;
 
 &lt;Link href={\`/\${module}/\${item.id}\`}&gt;
 
-&lt;Eye className="h-4 w-4 mr-2" /&gt; Lihat Detail
+&lt;Eye class="h-4 w-4 mr-2" /&gt; Lihat Detail
 
 &lt;/Link&gt;
 
@@ -1514,7 +1514,7 @@ Group related fields visually with a subtle section header + Separator.
 
 // Two-column form example:
 
-&lt;div className="grid grid-cols-1 lg:grid-cols-2 gap-4"&gt;
+&lt;div class="grid grid-cols-1 lg:grid-cols-2 gap-4"&gt;
 
 &lt;FormField name="admin_name" ... /&gt;
 
@@ -1528,7 +1528,7 @@ Group related fields visually with a subtle section header + Separator.
 
 // Spanning full width (for textarea, file upload, notes):
 
-&lt;div className="lg:col-span-2"&gt;
+&lt;div class="lg:col-span-2"&gt;
 
 &lt;FormField name="description" ... /&gt;
 
@@ -1544,17 +1544,17 @@ Group related fields visually with a subtle section header + Separator.
 - Use localized, specific messages (id/en). Do not expose raw server internals.
 
 ```tsx
-<FormMessage className="text-xs text-destructive flex items-center gap-1 mt-1">
-  <AlertCircle className="h-3 w-3 shrink-0" /> {message}
+<FormMessage class="text-xs text-destructive flex items-center gap-1 mt-1">
+  <AlertCircle class="h-3 w-3 shrink-0" /> {message}
 </FormMessage>
 
-<Input className={cn(error && "border-destructive focus-visible:ring-destructive")} />
+<Input class={cn(error && "border-destructive focus-visible:ring-destructive")} />
 
 <FormLabel>
-  Nama Admin <span className="text-destructive ml-0.5">*</span>
+  Nama Admin <span class="text-destructive ml-0.5">*</span>
 </FormLabel>
 
-<p className="text-xs text-muted-foreground"><span className="text-destructive">*</span> Wajib diisi</p>
+<p class="text-xs text-muted-foreground"><span class="text-destructive">*</span> Wajib diisi</p>
 ```
 
 ```ts
@@ -1571,13 +1571,13 @@ invalid: t('validation.invalid', { field })
 
 // Use this pattern to break long forms into logical sections:
 
-&lt;div className="space-y-4"&gt;
+&lt;div class="space-y-4"&gt;
 
 &lt;div&gt;
 
-&lt;h3 className="text-sm font-semibold text-foreground"&gt;Informasi Penerima&lt;/h3&gt;
+&lt;h3 class="text-sm font-semibold text-foreground"&gt;Informasi Penerima&lt;/h3&gt;
 
-&lt;p className="text-xs text-muted-foreground mt-0.5"&gt;
+&lt;p class="text-xs text-muted-foreground mt-0.5"&gt;
 
 Isi dengan data orang yang menerima alat di fasilitas.
 
@@ -1587,7 +1587,7 @@ Isi dengan data orang yang menerima alat di fasilitas.
 
 &lt;Separator /&gt;
 
-&lt;div className="grid grid-cols-1 lg:grid-cols-2 gap-4"&gt;
+&lt;div class="grid grid-cols-1 lg:grid-cols-2 gap-4"&gt;
 
 {/\* fields \*/}
 
@@ -1681,7 +1681,7 @@ Error messages linked via aria-describedby.
 
 Notification bell count updates: wrap in &lt;span aria-live="polite" aria-atomic="true"&gt;
 
-Toast messages: Sonner handles aria-live automatically (yes)
+Toast messages: Sonner / vue-sonner handles aria-live automatically (yes)
 
 6\. TOUCH TARGETS
 
@@ -1691,9 +1691,9 @@ Minimum 44×44px. See Section 8.4.
 
 Prefix all animations with motion-safe: to respect user preference:
 
-className="motion-safe:animate-spin"
+class="motion-safe:animate-spin"
 
-className="motion-safe:transition-colors duration-150"
+class="motion-safe:transition-colors duration-150"
 
 8\. LANGUAGE
 
@@ -1925,17 +1925,17 @@ Row 3: RPJMN Progress tracker — card per KPI with target vs actual progress ba
 
 // hooks/use-offline.ts
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'vue';
 
 export function useIsOffline(): boolean {
 
-const \[isOffline, setIsOffline\] = useState(!navigator.onLine);
+const \[isOffline, setIsOffline\] = ref(!navigator.onLine);
 
-useEffect(() => {
+onMounted(() => {
 
-const handleOnline = () => setIsOffline(false);
+const handleOnline = () => isOffline.value = false;
 
-const handleOffline = () => setIsOffline(true);
+const handleOffline = () => isOffline.value = true;
 
 window.addEventListener('online', handleOnline);
 
@@ -1981,13 +1981,13 @@ if (!isOffline || dismissed) return null;
 
 return (
 
-<div className="sticky top-14 z-30 flex items-center gap-3 px-4 py-2.5
+<div class="sticky top-14 z-30 flex items-center gap-3 px-4 py-2.5
 
 bg-amber-50 border-b border-amber-200 text-amber-800">
 
-&lt;WifiOff className="h-4 w-4 shrink-0" /&gt;
+&lt;WifiOff class="h-4 w-4 shrink-0" /&gt;
 
-&lt;p className="text-sm font-medium flex-1"&gt;
+&lt;p class="text-sm font-medium flex-1"&gt;
 
 Anda sedang offline. Beberapa fitur mungkin tidak tersedia.
 
@@ -1997,13 +1997,13 @@ Anda sedang offline. Beberapa fitur mungkin tidak tersedia.
 
 onClick={() => setDismissed(true)}
 
-className="text-amber-600 hover:text-amber-800"
+class="text-amber-600 hover:text-amber-800"
 
 aria-label="Tutup"
 
 \>
 
-&lt;X className="h-4 w-4" /&gt;
+&lt;X class="h-4 w-4" /&gt;
 
 &lt;/button&gt;
 
@@ -2021,7 +2021,7 @@ aria-label="Tutup"
 
 {queuedCount > 0 && (
 
-<span className="absolute -top-1 -right-1 h-5 w-5 rounded-full
+<span class="absolute -top-1 -right-1 h-5 w-5 rounded-full
 
 bg-amber-500 text-white text-xs font-bold
 
@@ -2075,7 +2075,7 @@ HANDOVER_COMPLETE: { icon: ClipboardCheck, color: 'text-green-500', bg: 'bg-gree
 
 // Each notification item:
 
-<div className={cn(
+<div class={cn(
 
 "flex gap-3 p-3 hover:bg-muted/50 cursor-pointer transition-colors",
 
@@ -2083,19 +2083,19 @@ HANDOVER_COMPLETE: { icon: ClipboardCheck, color: 'text-green-500', bg: 'bg-gree
 
 )}>
 
-&lt;div className={cn("h-8 w-8 rounded-full flex items-center justify-center shrink-0 mt-0.5", config.bg)}&gt;
+&lt;div class={cn("h-8 w-8 rounded-full flex items-center justify-center shrink-0 mt-0.5", config.bg)}&gt;
 
-&lt;config.icon className={cn("h-4 w-4", config.color)} /&gt;
+&lt;config.icon class={cn("h-4 w-4", config.color)} /&gt;
 
 &lt;/div&gt;
 
-&lt;div className="flex-1 min-w-0"&gt;
+&lt;div class="flex-1 min-w-0"&gt;
 
-&lt;p className="text-sm font-medium text-foreground line-clamp-1"&gt;{item.title}&lt;/p&gt;
+&lt;p class="text-sm font-medium text-foreground line-clamp-1"&gt;{item.title}&lt;/p&gt;
 
-&lt;p className="text-xs text-muted-foreground line-clamp-2 mt-0.5"&gt;{item.body}&lt;/p&gt;
+&lt;p class="text-xs text-muted-foreground line-clamp-2 mt-0.5"&gt;{item.body}&lt;/p&gt;
 
-&lt;p className="text-xs text-muted-foreground mt-1"&gt;
+&lt;p class="text-xs text-muted-foreground mt-1"&gt;
 
 {formatDistanceToNow(item.created_at, { locale: activeLocale==='en' ? enUS : id, addSuffix: true })}
 
@@ -2111,7 +2111,7 @@ HANDOVER_COMPLETE: { icon: ClipboardCheck, color: 'text-green-500', bg: 'bg-gree
 
 ## 16. Tailwind Config (Complete)
 
-// tailwind.config.ts — copy this exactly
+// tailwind.config.ts / tailwind.config.js (per project setup) — copy this exactly
 
 import type { Config } from 'tailwindcss';
 
@@ -2353,7 +2353,7 @@ npm install vee-validate # Form management
 
 npm install zod # Schema validation
 
-npm install @vee-validate/zod # RHF + Zod integration
+npm install @vee-validate/zod # VeeValidate + Zod integration
 
 npm install date-fns # Date formatting
 
@@ -2477,7 +2477,7 @@ TopBar height: 56px (h-14)
 
 Bottom nav height: 64px (h-16) — mobile only
 
-Mobile breakpoint: 768px (md:) for nav switch; 1024px (lg:) for sidebar visible
+Mobile breakpoint: 1024px (lg:) for sidebar/bottom-nav switch; 768px (md:) for table/card reflow
 
 Touch target minimum: 44×44px
 

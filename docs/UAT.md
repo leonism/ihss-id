@@ -33,6 +33,7 @@ _Test Scenarios, Acceptance Criteria & Sign-Off Framework_
   - [**8.8 Module: Monitoring Downtime**](#88-module-monitoring-downtime)
   - [**8.9 Module: Preventive Maintenance**](#89-module-preventive-maintenance)
   - [**8.10 Cross-Cutting: Role-Based Access Control (RBAC)**](#810-cross-cutting-role-based-access-control-rbac)
+  - [**8.10b Reporting & Dashboard Correctness**](#810b-reporting-dashboard-correctness)
   - [**8.11 Cross-Cutting: Audit Log & Activity Trail**](#811-cross-cutting-audit-log-activity-trail)
   - [**8.12 Non-Functional & Performance Tests**](#812-non-functional-performance-tests)
 - [**9\. UAT Execution Schedule**](#9-uat-execution-schedule)
@@ -96,7 +97,7 @@ The UAT process pursues the following objectives, each aligned to a correspondin
 ## **3.2 Out of Scope**
 
 - ASPAK API live integration (export CSV only in this phase — API integration is Phase 3)
-- SMS and email notification delivery (Phase 2 feature — in-app notifications only in UAT)
+- SMS/external email notification campaigns (Phase 3 — not in MVP UAT); Supabase Email auth/transactional notifications are configured but not bulk-campaign tested
 - IoT device feed integration (Phase 3 roadmap)
 - Load/stress testing and penetration testing (covered in separate Security Architecture document)
 - BPJS Kesehatan live data integration
@@ -122,7 +123,7 @@ The UAT process pursues the following objectives, each aligned to a correspondin
 | ------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Regions | 5 | JAWA BARAT (KAB. BANDUNG, KAB. BOGOR), DKI JAKARTA, JAWA TENGAH, SULAWESI SELATAN |
 | Facilities | 10 | 6 Puskesmas (PSKMS-UAT-001 to 006), 2 RSUD (RSUD-UAT-001, 002), 2 Puskesmas in 3T region |
-| Users | 15 | 2 per Facility Admin, 2 Field Engineers, 2 Platform Admins, 2 Dinas Kesehatan, 1 Kemenkes |
+| Users | 9 | 2 Facility Admins, 2 Field Engineers, 2 Platform Admins, 2 Dinas Kesehatan, 1 Kemenkes |
 | Equipment | 20 | Neonatal Straight Blade Laryngoscopes (8 units), Infusion Pump (6 units), Pulse Oximeter (6 units) — across various lifecycle stages |
 | Distributions | 6 | 2 completed (Selesai), 2 in delivery (On Delivery), 2 pending receipt — pre-assigned to test facilities |
 | Fault Tickets | 5 | 1 Pending, 1 On Progress (with messages), 1 Selesai (with BA Penyelesaian), 2 Pending SLA breach simulation |
@@ -312,6 +313,13 @@ Each test case follows the format: TC-ID | Test Case Name | Step-by-step test pr
 | **TC-RBAC-05** | Facility Admin cannot complete Serah Terima | 1\. Login as Facility Admin2. Navigate to Serah Terima3. Open a Pending handover record | Upload and 'Selesai' controls are not visible or not interactive. View-only access confirmed. | Facility Admin | **Critical** | **Pending** |
 | **TC-RBAC-06** | Platform Admin has full system access | 1\. Login as Platform Admin (UAT-ADMIN-001)2. Navigate through all modules | All modules are accessible. Create, edit, assign, upload, and manage controls are available where applicable. User Management module accessible. | Platform Admin | **Critical** | **Pending** |
 
+## **8.10b Reporting & Dashboard Correctness**
+
+| **Test Case ID** | **Test Scenario** | **Steps** | **Expected Outcome** | **Role** | **Priority** | **Status** |
+|---|---|---|---|---|---|---|
+| **TC-RPT-01** | Dinas Kesehatan dashboard KPIs scoped to region | 1. Login as Dinas Kesehatan2. View dashboard KPIs | KPI values reflect only facilities in the user's region; totals match filtered data. | Dinas Kesehatan | **High** | **Pending** |
+| **TC-RPT-02** | ASPAK export correctness | 1. Login as Platform Admin/Dinas Kesehatan/Kemenkes2. Export ASPAK CSV for scope | CSV downloads; columns/values match selected facility/region scope; no out-of-scope rows. | Platform Admin | **Critical** | **Pending** |
+
 ## **8.11 Cross-Cutting: Audit Log & Activity Trail**
 
 | **Test Case ID** | **Test Scenario** | **Steps** | **Expected Outcome** | **Role** | **Priority** | **Status** |
@@ -343,7 +351,7 @@ Each test case follows the format: TC-ID | Test Case Name | Step-by-step test pr
 | Day 4 — Fault Management | Execute TC-LK, TC-DT test cases; simulate SLA breach | Facility Admins, Platform Admin | Laporan Kendala, Monitoring Downtime |
 | Day 5 — Maintenance, RBAC & Audit Log | Execute TC-PM, TC-RBAC, TC-AUD test cases | All roles | Preventive Maintenance, RBAC, Audit Log cross-checks |
 | Day 6 — Non-Functional | Execute TC-NFR tests; mobile devices; offline simulation | Facility Admins (mobile), QA | NFR, PWA, Performance |
-| Day 7 — Defect Fixes | TI Developer addresses Critical/High defects found in Days 1–6; re-testing by QA | TI Developer, QA | Re-test failed TCs |
+| Day 7 — Defect Fixes | Developer addresses Critical/High defects found in Days 1–6; re-testing by QA | Developer, QA | Re-test failed TCs |
 | Day 8 — Re-test & Sign-Off | Re-test all previously failed cases; stakeholder review; formal sign-off session | All UAT participants, Kemenkes UAT Coordinator | All modules |
 
 # **10\. Defect Log Template**
@@ -363,7 +371,7 @@ All defects discovered during UAT are recorded in the following format and maint
 | Environment | Browser, device, OS, and network condition during discovery |
 | Reported By | Name and role of UAT participant who found the defect |
 | Date Reported | Date defect was logged |
-| Assigned To | TI Developer assigned to fix |
+| Assigned To | Developer assigned to fix |
 | Fix Version | Build/version where fix was applied |
 | Re-test Date | Date QA re-tested after fix |
 | Re-test Result | Pass / Fail / Partially Fixed |

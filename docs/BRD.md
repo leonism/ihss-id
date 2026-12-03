@@ -59,14 +59,15 @@ The existing system relies on manual Excel-based inventories, paper work orders,
 
 | KPI | Baseline (Est.) | Target — 12 months | Target — 36 months |
 | ------------------------------------- | --------------- | ------------------ | ------------------ |
-| Equipment Functional Uptime (%) | ~60% | `≥ 80%` | `≥ 95%` |
-| Mean Time to Repair (MTTR) | ~21 days | `≤ 10 days` | `≤ 5 days` |
-| Preventive Maintenance Compliance | ~30% | `≥ 70%` | `≥ 90%` |
-| Patient Visit Growth (Puskesmas) | Baseline TBD | +15% | +35% |
-| Fault Ticket Response Rate (24hr SLA) | <40% | `≥ 85%` | `≥ 99%` |
-| Equipment Data Coverage (digital) | ~30% | `≥ 90%` | 100% |
-| Training Completion Rate | ~50% | `≥ 85%` | `≥ 98%` |
+| Equipment Functional Uptime (%) | ~60% | `≥ 90%` | `≥ 95%` |
+| Mean Time to Repair (MTTR) | ~21 days | `≤ 7 days` | `≤ 5 days` |
+| Preventive Maintenance Compliance | ~30% | `≥ 80%` | `≥ 90%` |
+| Fault Ticket Response Rate (24hr SLA) | <40% | `≥ 95%` | `≥ 99%` |
+| Equipment Data Coverage (digital) | ~30% | 100% | 100% |
+| Training Completion Rate | ~50% | `≥ 95%` | `≥ 98%` |
 | Formal Handover Completion Rate | <60% | 100% | 100% |
+| User Adoption (weekly active facilities) | Baseline TBD | `≥ 80%` | `≥ 95%` |
+| Patient Visit Growth (Puskesmas) | Baseline TBD | +15% | +35% |
 
 # B. Stakeholder Analysis
 

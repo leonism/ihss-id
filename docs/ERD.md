@@ -30,6 +30,7 @@ _Prepared for Kementerian Kesehatan Republik Indonesia_
   - [2. facilities](#2-facilities)
   - [3. roles](#3-roles)
   - [4. users](#4-users)
+  - [4a. engineer_facility_assignments](#4a-engineer_facility_assignments)
   - [5. equipment_categories](#5-equipment_categories)
   - [6. equipment ⭐ Core Entity](#6-equipment-core-entity)
   - [7. distributions](#7-distributions)
@@ -99,6 +100,8 @@ erDiagram
     EQUIPMENT ||--o{ DOWNTIME_RECORDS : experiences
     EQUIPMENT ||--o{ MAINTENANCE_SCHEDULES : scheduled_for
     USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ ENGINEER_FACILITY_ASSIGNMENTS : assigned_to
+    FACILITIES ||--o{ ENGINEER_FACILITY_ASSIGNMENTS : includes
     USERS ||--o{ AUDIT_LOG : performs
 
     REGIONS {
@@ -121,6 +124,7 @@ erDiagram
     USERS {
         uuid id PK
         uuid facility_id FK
+        uuid region_id FK
         uuid role_id FK
         string username
         string email
@@ -192,6 +196,12 @@ erDiagram
         uuid user_id FK
         bool is_read
     }
+    ENGINEER_FACILITY_ASSIGNMENTS {
+        uuid id PK
+        uuid user_id FK
+        uuid facility_id FK
+        bool is_active
+    }
     AUDIT_LOG {
         uuid id PK
         uuid user_id FK
@@ -258,7 +268,8 @@ All platform users. facility_id is NULL for central roles (Platform Admin, Kemen
 | Column | Data Type | Constraints | Description |
 | -------------- | ------------ | -------------------------------------- | ----------------------------------------------------------- |
 | id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique user identifier |
-| facility_id | UUID | `FK → facilities.id, NULLABLE, INDEX` | NULL for Platform Admin and government roles |
+| facility_id | UUID | `FK → facilities.id, NULLABLE, INDEX` | NULL for Platform Admin, Dinas Kesehatan, Kemenkes, or field engineers with multi-facility assignments |
+| region_id | UUID | `FK → regions.id, NULLABLE, INDEX` | Jurisdiction region for DINAS_KESEHATAN; NULL for national/facility-scoped roles |
 | role_id | UUID | `FK → roles.id, NOT NULL` | Assigned system role |
 | username | VARCHAR(100) | UNIQUE, NOT NULL, INDEX | Login identifier (facility code or custom username) |
 | full_name | VARCHAR(200) | NOT NULL | Display name |
@@ -270,6 +281,23 @@ All platform users. facility_id is NULL for central roles (Platform Admin, Kemen
 | last_login_at | TIMESTAMPTZ | | Last successful authentication timestamp |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
 | updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 4a. engineer_facility_assignments
+
+Maps Field Engineers to facilities they are authorized to access. Required for FE-scoped RLS.
+
+| Column | Data Type | Constraints | Description |
+|---|---|---|---|
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Assignment identifier |
+| user_id | UUID | `FK → users.id, NOT NULL, INDEX` | Field Engineer user |
+| facility_id | UUID | `FK → facilities.id, NOT NULL, INDEX` | Assigned facility |
+| assigned_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Assignment time |
+| assigned_by | UUID | `FK → users.id` | Platform Admin who assigned |
+| is_active | BOOLEAN | NOT NULL, DEFAULT true | Active assignment flag |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+**Unique constraint:** `(user_id, facility_id)` where active (or unique + is_active handling per implementation).
 
 ## 5. equipment_categories
 
@@ -471,7 +499,7 @@ Records each period of device downtime. Created automatically when: (a) Platform
 
 ## 15. maintenance_schedules (Preventive Maintenance)
 
-Each record represents one PM cycle for a device. On completion, the system auto-creates the next record with counter + 1. Counter is a zero-padded integer tracking the lifetime number of PM events for the device.
+Each record represents one PM cycle for a device. On completion, the system auto-creates the next record with counter + 1. Counter is an integer tracking the lifetime number of PM events for the device.
 
 | Column | Data Type | Constraints | Description |
 | ---------------- | ------------ | -------------------------------------- | ----------------------------------------------------------- |
@@ -543,6 +571,8 @@ Immutable append-only log of all critical data mutations across the platform. Ne
 | equipment | downtime_records | `1 → N` | downtime_records.equipment_id | A device may have multiple downtime events across its lifetime |
 | equipment | maintenance_schedules | `1 → N` | maintenance_schedules.equipment_id | Each device has a chain of recurring PM schedule records |
 | users | notifications | `1 → N` | notifications.user_id | A user receives many notifications; RLS ensures user sees only own |
+| users | engineer_facility_assignments | `1 → N` | engineer_facility_assignments.user_id | Field Engineer facility access assignments |
+| facilities | engineer_facility_assignments | `1 → N` | engineer_facility_assignments.facility_id | Facilities assignable to Field Engineers |
 | users | audit_log | `1 → N` | audit_log.user_id | All user actions are logged; immutable; never deleted |
 
 # Indexing Strategy
@@ -572,13 +602,14 @@ Indexes are designed to optimize the four most common query patterns: (1) facili
 
 # Row-Level Security (RLS) Policy Design
 
-Supabase (PostgreSQL) RLS policies are enabled on all tables containing facility-scoped data. The application sets a session variable current_user_facility_id and current_user_role on each database connection, which the policies reference. This ensures data isolation even if application-level authorization is bypassed.
+Supabase (PostgreSQL) RLS policies are enabled on all tables containing facility-scoped data. The application sets session variables `app.facility_id`, `app.region_id`, `app.user_id`, and `app.role` on each database connection, which RLS policies reference. This provides defense-in-depth when session variables are set from trusted, verified server-side identity. It is **not** sufficient on its own if untrusted SQL clients can set `app.*` session variables; derive identity from verified JWT/Supabase auth claims where possible.
 
 | Table | Policy Name | Role(s) Affected | Policy Logic (Simplified) |
 | --------------------- | ---------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
 | equipment | equipment_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
 | equipment | equipment_regional_view | DINAS_KESEHATAN | facility_id IN (SELECT id FROM facilities WHERE region_id = current_setting('app.region_id')::UUID) |
-| equipment | equipment_global_view | PLATFORM_ADMIN, FIELD_ENGINEER, KEMENKES | true (no restriction — all rows visible) |
+| equipment | equipment_global_view | PLATFORM_ADMIN, KEMENKES | true (no restriction — all rows visible) |
+| equipment | equipment_engineer_assigned | FIELD_ENGINEER | facility_id IN (SELECT facility_id FROM engineer_facility_assignments WHERE user_id = current_setting('app.user_id')::UUID) _(assignment table required; interim: restrict by assigned work orders/tickets)_ |
 | distributions | dist_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
 | fault_tickets | ticket_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
 | fault_tickets | ticket_assigned_view | FIELD_ENGINEER | assigned_to = current_setting('app.user_id')::UUID |
@@ -587,17 +618,19 @@ Supabase (PostgreSQL) RLS policies are enabled on all tables containing facility
 | maintenance_schedules | pm_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
 | audit_log | audit_admin_only | PLATFORM_ADMIN, KEMENKES | true (visible only to admin roles; others get 0 rows) |
 
+> **RLS note:** Field Engineer scope must be limited to assigned facilities. The `engineer_facility_assignments` model/policy is required before implementation; do not grant FE global read in production.
+
 # Event-Driven Architecture
 
-Time-sensitive operations (SLA enforcement, PM reminders, notification dispatch) are handled by an event bus (Redis Pub/Sub or Supabase Realtime) and background worker processes running on Cloudflare Queues. This decouples the API from long-running side effects.
+Time-sensitive operations (SLA enforcement, PM reminders, notification dispatch) are handled by Supabase Realtime for in-app updates and Cloudflare Queues/Cron Triggers for background jobs. This decouples the API from long-running side effects.
 
 | Event Name | Triggered By | Consuming Worker | Database Mutations & Side Effects |
 | ------------------ | ------------------------------------------------------------------------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| ticket.created | POST /laporan-kendala — fault ticket inserted | NotificationWorker, SLATimer | Insert notifications for Platform Admin users; start 24hr countdown timer via Cloud Tasks delay |
+| ticket.created | POST /laporan-kendala — fault ticket inserted | NotificationWorker, SLATimer | Insert notifications for Platform Admin users; schedule 24hr SLA check via Cloudflare Queues/Cron |
 | ticket.responded | PATCH /laporan-kendala/:id/followup — follow_up_action set | DowntimeWorker, NotificationWorker | `Insert downtime_records; update fault_tickets.status → ON_PROGRESS; update equipment.status → DOWNTIME; notify Facility Admin` |
 | sla.breached | Cloudflare Cron Triggers every 15min — scan fault_tickets WHERE sla_deadline < now() AND status = PENDING | DowntimeWorker, NotificationWorker | Insert downtime_records (trigger_type=AUTO_SLA); flag ticket; notify Platform Admin manager escalation |
 | ticket.resolved | `PATCH ticket status → SELESAI — ba_penyelesaian_url required` | DowntimeWorker, NotificationWorker | `Update downtime_records: status → RESOLVED, resolve_date, resolved_hours; update equipment.status → ACTIVE; notify Facility Admin` |
-| pm.due_soon | Cloudflare Cron Triggers daily 06:00 WIB — scan pm WHERE due_date = today+14 AND status=BELUM_SELESAI | NotificationWorker | Insert notifications for Facility Admin and assigned engineer per facility |
+| pm.due_soon | Cloudflare Cron Triggers daily 06:00 WIB (23:00 UTC previous day) — scan pm WHERE due_date = today+14 AND status=BELUM_SELESAI | NotificationWorker | Insert notifications for Facility Admin and assigned engineer per facility |
 | pm.completed | POST /preventive-maintenance/:id/checklist — checklist saved | PMSchedulerWorker | Insert new maintenance_schedules record: counter+1, due_date = now + interval, status=BELUM_SELESAI; update equipment.last_maintenance_at |
 | delivery.arrived | PATCH /distributions/:id/receipt — actual_delivery_date set | EquipmentWorker, NotificationWorker | `Update equipment.status → DELIVERED for all items in batch; notify Facility Admin; insert audit_log entry` |
 | handover.completed | PATCH /serah-terima/:id/complete — status set to SELESAI | AspakWorker, NotificationWorker | `Update equipment.status → ACTIVE; update equipment.aspak_registered = true; queue ASPAK export job; notify Dinas Kesehatan` |

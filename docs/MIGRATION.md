@@ -8,7 +8,7 @@ _Equipment Lifecycle & Service Utilization Management_
 
 _Schema Deployment, Facility Onboarding & Zero-Downtime Migration Procedures_
 
-> **Status (Open Source / Target Stack):** This document is being migrated to **Supabase CLI migrations + Cloudflare** operations. Some legacy command blocks below (Supabase CLI migrations/gcloud/psql patterns) are retained as reference and must be validated/replaced before production use.
+> **Status (Target Stack):** This document uses **Supabase CLI migrations + Supabase (Postgres/Auth/Storage) + Cloudflare**. Validate commands against your Supabase project/CLI version before production use.
 
 ## Table of Contents
 
@@ -114,12 +114,12 @@ IHSS uses a managed Supabase (PostgreSQL) database hosted within Cloudflare's Cl
 
 # **3\. Migration Tool Setup (Supabase CLI migrations)**
 
-Supabase CLI migrations is used as the migration management tool. It tracks applied migrations in a supabase_migrations.schema_migrations table and applies new SQL scripts in version order. All migration files live in the /db/migrations directory of the IHSS repository.
+Supabase CLI migrations are used for schema management. Migrations live in `supabase/migrations/` (or project migration directory) and are applied with Supabase CLI. Track applied migrations via Supabase migration history.
 
 ## **3.1 Directory Structure**
 
 ```
-ihss-platform/├── db/│ ├── migrations/ # Supabase CLI migrations versioned migrations (V prefix)│ │ ├── V001__create_enums.sql│ │ ├── V002__create_regions.sql│ │ ├── V003__create_facilities.sql│ │ ├── V004__create_roles_users.sql│ │ ├── V005__create_equipment_categories.sql│ │ ├── V006__create_equipment.sql│ │ ├── V007__create_distributions.sql│ │ ├── V008__create_functional_tests.sql│ │ ├── V009__create_trainings.sql│ │ ├── V010__create_handovers.sql│ │ ├── V011__create_fault_tickets.sql│ │ ├── V012__create_ticket_messages.sql│ │ ├── V013__create_downtime_records.sql│ │ ├── V014__create_maintenance_schedules.sql│ │ ├── V015__create_notifications.sql│ │ ├── V016__create_audit_log.sql│ │ ├── V017__create_indexes.sql│ │ ├── V018__create_rls_policies.sql│ │ ├── V019__create_triggers.sql│ │ └── V020__create_updated_at_trigger.sql│ ├── seeds/ # Seed data scripts (environment-specific)│ │ ├── 001_seed_regions.sql│ │ ├── 002_seed_roles.sql│ │ ├── 003_seed_equipment_categories.sql│ │ ├── dev/ # Dev-only seeds (test data)│ │ ├── staging/ # UAT staging seeds│ │ └── production/ # Production seeds (regions, roles, categories only)│ ├── rollbacks/ # Manual rollback scripts│ └── supabase/config.toml (or migration config) # Supabase CLI migrations configuration└── scripts/ ├── onboard_batch.py # Facility batch onboarding script └── validate_seed.py # Post-seed validation script
+ihss-platform/├── db/│ ├── migrations/ # Supabase CLI migrations versioned migrations (V prefix)│ │ ├── V001__create_enums.sql│ │ ├── V002__create_regions.sql│ │ ├── V003__create_facilities.sql│ │ ├── V004__create_roles_users.sql│ │ ├── V005__create_equipment_categories.sql│ │ ├── V006__create_equipment.sql│ │ ├── V007__create_distributions.sql│ │ ├── V008__create_functional_tests.sql│ │ ├── V009__create_trainings.sql│ │ ├── V010__create_handovers.sql│ │ ├── V011__create_fault_tickets.sql│ │ ├── V012__create_ticket_messages.sql│ │ ├── V013__create_downtime_records.sql│ │ ├── V014__create_maintenance_schedules.sql│ │ ├── V015__create_notifications.sql│ │ ├── V016__create_audit_log.sql│ │ ├── V016a__create_engineer_facility_assignments.sql│ │ ├── V017__create_indexes.sql│ │ ├── V018__create_rls_policies.sql│ │ ├── V019__create_triggers.sql│ │ └── V020__create_updated_at_trigger.sql│ ├── seeds/ # Seed data scripts (environment-specific)│ │ ├── 001_seed_regions.sql│ │ ├── 002_seed_roles.sql│ │ ├── 003_seed_equipment_categories.sql│ │ ├── dev/ # Dev-only seeds (test data)│ │ ├── staging/ # UAT staging seeds│ │ └── production/ # Production seeds (regions, roles, categories only)│ ├── rollbacks/ # Manual rollback scripts│ └── supabase/config.toml (or migration config) # Supabase CLI migrations configuration└── scripts/ ├── onboard_batch.py # Facility batch onboarding script └── validate_seed.py # Post-seed validation script
 ```
 
 ## **3.2 Supabase CLI migrations Configuration**
@@ -128,7 +128,14 @@ ihss-platform/├── db/│ ├── migrations/ # Supabase CLI migrations v
 ## Legacy Supabase CLI migrations Config (Reference)
 
 ```properties
-db/supabase/config.toml (or migration config)flyway.url=jdbc:postgresql://${DB_HOST}:5432/${DB_NAME}?sslmode=requireflyway.user=${DB_USER}flyway.password=${DB_PASSWORD}flyway.schemas=publicflyway.locations=filesystem:db/migrationsflyway.validateOnMigrate=trueflyway.outOfOrder=falseflyway.baselineOnMigrate=falseflyway.encoding=UTF-8flyway.table=supabase_migrations.schema_migrations# Placeholders (substituted per environment via CI/CD env vars)flyway.placeholders.app_db_user=${APP_DB_USER}flyway.placeholders.rls_role=authenticator
+```toml
+# supabase/config.toml (excerpt) - validate against your Supabase CLI version
+[db]
+port = 54322
+
+[db.migrations]
+schema_paths = []
+```
 ```
 
 ```
@@ -166,7 +173,7 @@ flowchart TD
 - SSL certificate configured; TLS 1.3 enforced; connection string validated
 - Supabase connection pooling configured and pointing to new instance
 - Supabase Storage buckets created and access policies applied
-- Supabase CLI migrations CLI installed on deployment runner (or Docker image used: flyway/flyway:latest)
+- Supabase CLI installed on deployment runner and authenticated to target project
 - All environment variables set in CI/CD secrets: DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, APP_DB_USER
 - Database backup strategy confirmed active (automated snapshots enabled)
 
@@ -182,7 +189,12 @@ flowchart TD
 ## Run Migrations (CLI)
 
 ```bash
-From the CI/CD pipeline or deployment terminal:# Validate all migration files before applyingflyway -configFiles=db/supabase/config.toml (or migration config) validate# Apply all migrations to the fresh databaseflyway -configFiles=db/supabase/config.toml (or migration config) migrate# Verify: should show all V001–V020 migrations as 'Success'flyway -configFiles=db/supabase/config.toml (or migration config) info# Expected output (abbreviated):# +-----------+---------+---------------------+------+---------------------+---------+# | Category | Version | Description | Type | Installed On | State |# +-----------+---------+---------------------+------+---------------------+---------+# | Versioned | 1 | create enums | SQL | 2026-04-19 08:00:00 | Success |# | Versioned | 2 | create regions | SQL | 2026-04-19 08:00:01 | Success |# | ... | ... | ... | ... | ... | Success |
+```bash
+# Validate/apply migrations with Supabase CLI (example)
+supabase db lint
+supabase db push
+supabase migration list
+```
 ```
 
 ```
@@ -210,13 +222,29 @@ From the CI/CD pipeline or deployment terminal:# Validate all migration files be
 ## **V018 — Row-Level Security Policies**
 
 ```
--- V018__create_rls_policies.sql-- RLS enforces data isolation per facility_id and role.-- The application middleware sets these session variables on each request:-- SET app.facility_id = '<uuid>';-- SET app.region_id = '<uuid>';-- SET app.user_id = '<uuid>';-- SET app.role = 'FACILITY_ADMIN';-- EQUIPMENT: Facility Admin sees only own facilityCREATE POLICY equipment_facility_iso ON equipment FOR ALL TO ihss_app USING ( current_setting('app.role') IN ('PLATFORM_ADMIN','FIELD_ENGINEER','KEMENKES') OR ( current_setting('app.role') = 'FACILITY_ADMIN' AND facility_id = current_setting('app.facility_id')::UUID ) OR ( current_setting('app.role') = 'DINAS_KESEHATAN' AND facility_id IN ( SELECT id FROM facilities WHERE region_id = current_setting('app.region_id')::UUID ) ) );-- NOTIFICATIONS: Each user sees only their ownCREATE POLICY notifications_own ON notifications FOR ALL TO ihss_app USING (user_id = current_setting('app.user_id')::UUID);-- AUDIT LOG: Read-only for TI_ADMIN and KEMENKES; no one elseCREATE POLICY audit_admin_only ON audit_log FOR SELECT TO ihss_app USING (current_setting('app.role') IN ('PLATFORM_ADMIN','KEMENKES'));-- (Similar policies created for: fault_tickets, distributions,-- downtime_records, maintenance_schedules, trainings, handovers)
+-- V018__create_rls_policies.sql-- RLS enforces data isolation per facility_id and role.-- The application middleware sets these session variables on each request:-- SET app.facility_id = '<uuid>';-- SET app.region_id = '<uuid>';-- SET app.user_id = '<uuid>';-- SET app.role = 'FACILITY_ADMIN';
+-- app.region_id must be derived from verified user jurisdiction (users.region_id for DINAS_KESEHATAN), not client input.-- EQUIPMENT: Facility Admin own facility; FE assigned facilities; DK regional; Platform Admin/Kemenkes global
+CREATE POLICY equipment_access ON equipment FOR ALL TO ihss_app USING (
+  current_setting('app.role', true) IN ('PLATFORM_ADMIN','KEMENKES')
+  OR (current_setting('app.role', true) = 'FACILITY_ADMIN' AND facility_id = current_setting('app.facility_id', true)::UUID)
+  OR (current_setting('app.role', true) = 'DINAS_KESEHATAN' AND facility_id IN (
+      SELECT id FROM facilities WHERE region_id = current_setting('app.region_id', true)::UUID))
+  OR (current_setting('app.role', true) = 'FIELD_ENGINEER' AND facility_id IN (
+      SELECT facility_id FROM engineer_facility_assignments
+      WHERE user_id = current_setting('app.user_id', true)::UUID AND is_active = true))
+);-- NOTIFICATIONS: Each user sees only their ownCREATE POLICY notifications_own ON notifications FOR ALL TO ihss_app USING (user_id = current_setting('app.user_id')::UUID);-- AUDIT LOG: Read-only for Platform Admin and Kemenkes; no one else
+ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
+REVOKE UPDATE, DELETE ON audit_log FROM ihss_app;
+CREATE POLICY audit_admin_only ON audit_log FOR SELECT TO ihss_app
+  USING (current_setting('app.role') IN ('PLATFORM_ADMIN','KEMENKES'));
+-- (Similar policies created for: fault_tickets, distributions,
+-- downtime_records, maintenance_schedules, trainings, handovers)
 ```
 
 ## **V019 — Triggers**
 
 ```
--- V019__create_triggers.sql-- 1. Auto-update updated_at on any row mutationCREATE OR REPLACE FUNCTION set_updated_at()RETURNS TRIGGER AS $$BEGIN NEW.updated_at = now(); RETURN NEW;END;$$ LANGUAGE plpgsql;-- Apply to all mutable tablesDO $$ DECLARE t TEXT;BEGIN FOR t IN SELECT unnest(ARRAY[ 'facilities','users','equipment','distributions', 'functional_tests','trainings','handovers', 'fault_tickets','downtime_records','maintenance_schedules']) LOOP EXECUTE format('CREATE TRIGGER trg_updated_at BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION set_updated_at()', t);END LOOP; END $$;-- 2. Audit log trigger — fires on INSERT/UPDATE/DELETE on tracked tablesCREATE OR REPLACE FUNCTION write_audit_log()RETURNS TRIGGER AS $$BEGIN INSERT INTO audit_log(user_id, action, table_name, record_id, before_data, after_data) VALUES ( current_setting('app.user_id', true)::UUID, TG_OP::audit_action, TG_TABLE_NAME, COALESCE(NEW.id, OLD.id), CASE WHEN TG_OP != 'INSERT' THEN to_jsonb(OLD) END, CASE WHEN TG_OP != 'DELETE' THEN to_jsonb(NEW) END ); RETURN COALESCE(NEW, OLD);END;$$ LANGUAGE plpgsql SECURITY DEFINER;-- Apply audit trigger to critical tablesDO $$ DECLARE t TEXT;BEGIN FOR t IN SELECT unnest(ARRAY[ 'equipment','fault_tickets','distributions','handovers','maintenance_schedules']) LOOP EXECUTE format('CREATE TRIGGER trg_audit AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION write_audit_log()', t);END LOOP; END $$;
+-- V019__create_triggers.sql-- 1. Auto-update updated_at on any row mutationCREATE OR REPLACE FUNCTION set_updated_at()RETURNS TRIGGER AS $$BEGIN NEW.updated_at = now(); RETURN NEW;END;$$ LANGUAGE plpgsql;-- Apply to all mutable tablesDO $$ DECLARE t TEXT;BEGIN FOR t IN SELECT unnest(ARRAY[ 'facilities','users','equipment','distributions', 'functional_tests','trainings','handovers', 'fault_tickets','downtime_records','maintenance_schedules']) LOOP EXECUTE format('CREATE TRIGGER trg_updated_at BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION set_updated_at()', t);END LOOP; END $$;-- 2. Audit log trigger — fires on INSERT/UPDATE/DELETE on tracked tablesCREATE OR REPLACE FUNCTION write_audit_log()RETURNS TRIGGER AS $$BEGIN INSERT INTO audit_log(user_id, action, table_name, record_id, before_data, after_data) VALUES ( current_setting('app.user_id', true)::UUID, (CASE TG_OP WHEN 'INSERT' THEN 'CREATE' ELSE TG_OP END)::audit_action, TG_TABLE_NAME, COALESCE(NEW.id, OLD.id), CASE WHEN TG_OP != 'INSERT' THEN to_jsonb(OLD) END, CASE WHEN TG_OP != 'DELETE' THEN to_jsonb(NEW) END ); RETURN COALESCE(NEW, OLD);END;$$ LANGUAGE plpgsql SECURITY DEFINER;-- Apply audit trigger to critical tablesDO $$ DECLARE t TEXT;BEGIN FOR t IN SELECT unnest(ARRAY[ 'equipment','fault_tickets','distributions','handovers','maintenance_schedules']) LOOP EXECUTE format('CREATE TRIGGER trg_audit AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION write_audit_log()', t);END LOOP; END $$;
 ```
 
 # **6\. Seed Data Management**
@@ -346,11 +374,11 @@ This pattern allows backward-compatible schema changes across multiple deploymen
 | **Step** | **Action** | **Command / Tool** | **Environment** |
 | ------------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------- |
 | 1\. Write | Create new migration SQL file following naming convention | Text editor → git commit to feature branch | Local dev |
-| 2\. Test Dev | Apply migration to local dev database | flyway migrate (dev config) | Dev |
-| 3\. Test Staging | Apply migration to staging database in CI pipeline | flyway migrate (staging config) — auto on PR merge to staging branch | Staging |
+| 2\. Test Dev | Apply migration to local dev database | supabase db push (dev/staging project) | Dev |
+| 3\. Test Staging | Apply migration to staging database in CI pipeline | supabase db push (staging) — auto on PR merge to staging branch | Staging |
 | 4\. UAT Verification | QA team validates no regressions introduced by schema change; affected test cases re-run | UAT Defect Log | Staging |
-| 5\. Production Deploy | Apply migration to production database — CI/CD pipeline applies migration BEFORE deploying new app code | flyway migrate (prod config) in GitHub Actions 'deploy-prod' workflow | Production |
-| 6\. Verify | Confirm migration applied: flyway info shows new version as Success | flyway info | Production |
+| 5\. Production Deploy | Apply migration to production database — CI/CD pipeline applies migration BEFORE deploying new app code | supabase db push / migration apply in GitHub Actions deploy workflow | Production |
+| 6\. Verify | Confirm migration applied: supabase migration list shows migration applied | supabase migration list | Production |
 | 7\. Rollback (if needed) | Execute paired rollback script if critical issue found post-deploy (see Section 9) | psql \$DATABASE_URL -f db/rollbacks/U0{N}\__rollback.sql | Production |
 
 ## **8.5 CI/CD Pipeline Integration**
@@ -359,14 +387,29 @@ This pattern allows backward-compatible schema changes across multiple deploymen
 ## CI/CD Deploy Workflow (Reference)
 
 ```yaml
-.github/workflows/deploy-prod.yml (excerpt)jobs: deploy: runs-on: ubuntu-latest steps: - name: Checkout uses: actions/checkout@v4 - name: Validate migrations run: flyway -configFiles=db/supabase/config.toml (or migration config) validate env: DB_HOST: ${{ secrets.PROD_DB_HOST }} DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }} - name: Apply database migrations run: flyway -configFiles=db/supabase/config.toml (or migration config) migrate env: DB_HOST: ${{ secrets.PROD_DB_HOST }} DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }} # Migrations applied BEFORE deploying new app code. # Old app code must remain compatible with new schema (expand phase). - name: Deploy application to Cloudflare Workers run: | wrangler deploy ihss-api \ --image gcr.io/ihss-prod/ihss-api:${{ github.sha }} \ \ --platform managed
+```yaml
+# .github/workflows/deploy-prod.yml (excerpt - validate for your project)
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+      - name: Apply database migrations
+        run: supabase db push
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+      - name: Deploy app to Cloudflare
+        run: npx wrangler deploy
+```
 ```
 
 ```
 
 # **9\. Rollback Procedures**
 
-**CRITICAL:** Database rollbacks are HIGH-RISK operations. They should only be executed by the TI Database Admin with explicit approval from the TI CTO. Always take a snapshot backup immediately before executing a rollback.
+**CRITICAL:** Database rollbacks are HIGH-RISK operations. They should only be executed by the Database Admin with explicit approval from the Technical Lead. Always take a snapshot backup immediately before executing a rollback.
 
 ## **9.1 Rollback Decision Tree**
 
@@ -374,7 +417,7 @@ This pattern allows backward-compatible schema changes across multiple deploymen
 | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | New app code deployed with bug; schema unchanged | Roll back ONLY the application code via Cloudflare Workers rollback. No DB action needed. | Low — standard app rollback |
 | Schema migration applied; old app code incompatible; data not yet written to new column | Execute U{NNN} undo script; then redeploy old app version. | Medium — coordinate with PM |
-| Schema migration applied; data written to new schema; cannot undo cleanly | DO NOT rollback schema. Fix-forward with a new corrective migration. Engage TI CTO. | High — no rollback possible |
+| Schema migration applied; data written to new schema; cannot undo cleanly | DO NOT rollback schema. Fix-forward with a new corrective migration. Engage Technical Lead. | High — no rollback possible |
 | Corruption or data loss detected in production | Restore from point-in-time backup (PITR). Accept data loss since last backup if no other option. Engage Kemenkes immediately. | Critical — incident response |
 
 ## **9.2 Application Rollback (Cloudflare Workers)**
@@ -394,7 +437,7 @@ Roll back application to previous revision (no DB changes needed)wrangler rollba
 ## Schema Rollback Commands
 
 ```bash
-Step 1: Take an immediate backup before rollback# Use Supabase dashboard/API for backups (project backup/PITR)# Step 2: Verify the undo script exists and review itcat db/rollbacks/U021__rollback_aspak_sync_log.sql# Step 3: Execute undo script in a transactionpsql $DATABASE_URL << 'EOF'BEGIN;-- Paste contents of undo script here for review before committing\i db/rollbacks/U021__rollback_aspak_sync_log.sql-- Review output; if all correct:COMMIT;-- If anything wrong: ROLLBACK;EOF# Step 4: Manually update Supabase CLI migrations history to remove the reverted migrationpsql $DATABASE_URL -c " DELETE FROM supabase_migrations.schema_migrations WHERE version = '21' AND success = true;"# Step 5: Verify Supabase CLI migrations state is consistentflyway -configFiles=db/supabase/config.toml (or migration config) info
+Step 1: Take an immediate backup before rollback# Use Supabase dashboard/API for backups (project backup/PITR)# Step 2: Verify the undo script exists and review itcat db/rollbacks/U021__rollback_aspak_sync_log.sql# Step 3: Execute undo script in a transactionpsql $DATABASE_URL << 'EOF'BEGIN;-- Paste contents of undo script here for review before committing\i db/rollbacks/U021__rollback_aspak_sync_log.sql-- Review output; if all correct:COMMIT;-- If anything wrong: ROLLBACK;EOF# Step 4: Manually update Supabase CLI migrations history to remove the reverted migration# Update migration history only with the approved Supabase recovery procedure for your CLI version; verify with `supabase migration list`.
 ```
 
 ```
@@ -423,7 +466,7 @@ For catastrophic data loss — Supabase point-in-time recovery (PITR)# WARNING: 
 
 ## **10.1 Backup Verification (Monthly)**
 
-The following verification procedure must be run monthly by the TI Database Admin to confirm backup integrity:
+The following verification procedure must be run monthly by the Database Admin to confirm backup integrity:
 
 5. Trigger a PITR clone to a test instance using a timestamp from 24 hours ago
 6. Run the post-onboarding validation queries (Section 7.5) against the clone
@@ -434,7 +477,7 @@ The following verification procedure must be run monthly by the TI Database Admi
 
 # **11\. Database Performance Monitoring**
 
-At national scale (10,000+ facilities, 100,000+ assets), proactive query performance monitoring is essential. The following queries support the TI Database Admin in identifying issues before they affect users.
+At national scale (10,000+ facilities, 100,000+ assets), proactive query performance monitoring is essential. The following queries support the Database Admin in identifying issues before they affect users.
 
 ## **11.1 Slow Query Detection**
 
@@ -445,7 +488,7 @@ At national scale (10,000+ facilities, 100,000+ assets), proactive query perform
 ## **11.2 Index Usage Analysis**
 
 ```
--- Find indexes that are defined but rarely or never used-- (candidates for removal to reduce write overhead)SELECT schemaname, tablename, indexname, idx_scan AS index_scans, pg_size_pretty(pg_relation_size(indexrelid)) AS index_sizeFROM pg_stat_user_indexesWHERE idx_scan < 100 -- fewer than 100 scans since last stats reset AND tablename NOT LIKE 'flyway%'ORDER BY idx_scan ASC, pg_relation_size(indexrelid) DESC;
+-- Find indexes that are defined but rarely or never used-- (candidates for removal to reduce write overhead)SELECT schemaname, tablename, indexname, idx_scan AS index_scans, pg_size_pretty(pg_relation_size(indexrelid)) AS index_sizeFROM pg_stat_user_indexesWHERE idx_scan < 100 -- fewer than 100 scans since last stats reset -- exclude migration tooling tables if presentORDER BY idx_scan ASC, pg_relation_size(indexrelid) DESC;
 ```
 
 ## **11.3 Table Bloat Check**
