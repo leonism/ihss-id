@@ -1,0 +1,621 @@
+# INDONESIA HEALTH SYSTEMS STRENGTHENING
+
+> **Canonical source for:** database schema, entity relationships, indexes, RLS, audit log table, and SQL patterns.
+
+
+# (IHSS)
+
+Entity Relationship Diagram (ERD)
+
+_Database Schema, Relationships & Indexing Strategy_
+
+Prepared by:
+
+IHSS Contributors
+
+ihss.example.org
+
+Version 1.0 | April 2026
+
+_Prepared for Kementerian Kesehatan Republik Indonesia_
+
+## Table of Contents
+
+- [INDONESIA HEALTH SYSTEMS STRENGTHENING](#indonesia-health-systems-strengthening)
+- [(IHSS)](#ihss)
+- [Overview](#overview)
+- [Entity Relationship Diagram](#entity-relationship-diagram)
+- [Entity Definitions](#entity-definitions)
+  - [1. regions](#1-regions)
+  - [2. facilities](#2-facilities)
+  - [3. roles](#3-roles)
+  - [4. users](#4-users)
+  - [5. equipment_categories](#5-equipment_categories)
+  - [6. equipment ⭐ Core Entity](#6-equipment-core-entity)
+  - [7. distributions](#7-distributions)
+  - [8. distribution_items](#8-distribution_items)
+  - [9. functional_tests (Uji Fungsi)](#9-functional_tests-uji-fungsi)
+  - [10. trainings (Pelatihan)](#10-trainings-pelatihan)
+  - [11. handovers (Serah Terima)](#11-handovers-serah-terima)
+  - [12. fault_tickets (Laporan Kendala)](#12-fault_tickets-laporan-kendala)
+  - [13. ticket_messages (Histori Tanggapan)](#13-ticket_messages-histori-tanggapan)
+  - [14. downtime_records (Monitoring Downtime)](#14-downtime_records-monitoring-downtime)
+  - [15. maintenance_schedules (Preventive Maintenance)](#15-maintenance_schedules-preventive-maintenance)
+  - [16. notifications](#16-notifications)
+  - [17. audit_log](#17-audit_log)
+- [Entity Relationship Summary](#entity-relationship-summary)
+- [Indexing Strategy](#indexing-strategy)
+- [Row-Level Security (RLS) Policy Design](#row-level-security-rls-policy-design)
+- [Event-Driven Architecture](#event-driven-architecture)
+- [Key SQL Patterns](#key-sql-patterns)
+  - [Equipment Status Dashboard (Facility Level)](#equipment-status-dashboard-facility-level)
+  - [Uptime Calculation (Per Facility, Last 30 Days)](#uptime-calculation-per-facility-last-30-days)
+  - [SLA Breach Detection (Background Job)](#sla-breach-detection-background-job)
+
+# Overview
+
+Database: Supabase (PostgreSQL). Schema normalized to Third Normal Form (3NF). All tables include standard audit fields (created_at, updated_at). Row-Level Security (RLS) policies are enforced at the database level to implement multi-tenancy — each facility's data is isolated and accessible only to authorized roles.
+
+Naming convention: snake_case for all tables and columns. UUIDs as primary keys (gen_random_uuid()). Foreign keys use the pattern &lt;referenced_table_singular&gt;\_id. Enum types are defined as Supabase (PostgreSQL) ENUM types.
+
+| Entity | Table Name | Purpose |
+| -------------------- | --------------------- | ------------------------------------------------------- |
+| Region | regions | `Geographic hierarchy: province → kab/kota → kecamatan` |
+| Facility | facilities | Health facility master registry (Puskesmas, RSUD, etc.) |
+| Role | roles | System roles with JSON permission maps |
+| User | users | All platform users across roles and facilities |
+| Equipment Category | equipment_categories | Device type groupings with PM intervals |
+| Equipment | equipment | Master medical device asset registry (core entity) |
+| Distribution | distributions | Shipment batches from central warehouse to facilities |
+| Distribution Item | distribution_items | Individual devices within a distribution batch |
+| Functional Test | functional_tests | Uji Fungsi records per device |
+| Training | trainings | Pelatihan records per device per facility |
+| Handover | handovers | Serah Terima formal transfer records |
+| Fault Ticket | fault_tickets | Laporan Kendala ticketing records |
+| Ticket Message | ticket_messages | Histori Tanggapan — threaded messages per ticket |
+| Downtime Record | downtime_records | Monitoring Downtime — device downtime events |
+| Maintenance Schedule | maintenance_schedules | Preventive Maintenance schedule and log records |
+| Notification | notifications | In-app notification records per user |
+| Audit Log | audit_log | Immutable change log for all critical mutations |
+
+## Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    REGIONS ||--o{ FACILITIES : contains
+    FACILITIES ||--o{ USERS : employs
+    ROLES ||--o{ USERS : assigns
+    FACILITIES ||--o{ EQUIPMENT : holds
+    EQUIPMENT_CATEGORIES ||--o{ EQUIPMENT : classifies
+    FACILITIES ||--o{ DISTRIBUTIONS : receives
+    DISTRIBUTIONS ||--o{ DISTRIBUTION_ITEMS : includes
+    EQUIPMENT ||--o| DISTRIBUTION_ITEMS : shipped_as
+    EQUIPMENT ||--o| FUNCTIONAL_TESTS : tested_by
+    EQUIPMENT ||--o{ TRAININGS : trained_for
+    EQUIPMENT ||--o| HANDOVERS : handed_over_by
+    EQUIPMENT ||--o{ FAULT_TICKETS : reported_in
+    FAULT_TICKETS ||--o{ TICKET_MESSAGES : has
+    FAULT_TICKETS ||--o{ DOWNTIME_RECORDS : triggers
+    EQUIPMENT ||--o{ DOWNTIME_RECORDS : experiences
+    EQUIPMENT ||--o{ MAINTENANCE_SCHEDULES : scheduled_for
+    USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ AUDIT_LOG : performs
+
+    REGIONS {
+        uuid id PK
+        string province_name
+        string city_name
+    }
+    FACILITIES {
+        uuid id PK
+        uuid region_id FK
+        string facility_code
+        string name
+        enum facility_type
+    }
+    ROLES {
+        uuid id PK
+        string name
+        jsonb permissions
+    }
+    USERS {
+        uuid id PK
+        uuid facility_id FK
+        uuid role_id FK
+        string username
+        string email
+    }
+    EQUIPMENT_CATEGORIES {
+        uuid id PK
+        string name
+        int maintenance_interval_days
+    }
+    EQUIPMENT {
+        uuid id PK
+        uuid category_id FK
+        uuid facility_id FK
+        string serial_number
+        enum status
+    }
+    DISTRIBUTIONS {
+        uuid id PK
+        uuid facility_id FK
+        string resi_number
+        enum status
+    }
+    DISTRIBUTION_ITEMS {
+        uuid id PK
+        uuid distribution_id FK
+        uuid equipment_id FK
+    }
+    FUNCTIONAL_TESTS {
+        uuid id PK
+        uuid equipment_id FK
+        enum result
+    }
+    TRAININGS {
+        uuid id PK
+        uuid equipment_id FK
+        enum result
+    }
+    HANDOVERS {
+        uuid id PK
+        uuid equipment_id FK
+        enum status
+    }
+    FAULT_TICKETS {
+        uuid id PK
+        uuid equipment_id FK
+        uuid facility_id FK
+        enum status
+        timestamptz sla_deadline
+    }
+    TICKET_MESSAGES {
+        uuid id PK
+        uuid ticket_id FK
+        uuid user_id FK
+    }
+    DOWNTIME_RECORDS {
+        uuid id PK
+        uuid equipment_id FK
+        uuid ticket_id FK
+        enum status
+    }
+    MAINTENANCE_SCHEDULES {
+        uuid id PK
+        uuid equipment_id FK
+        date due_date
+        enum status
+    }
+    NOTIFICATIONS {
+        uuid id PK
+        uuid user_id FK
+        bool is_read
+    }
+    AUDIT_LOG {
+        uuid id PK
+        uuid user_id FK
+        string action
+        string table_name
+        jsonb before_data
+        jsonb after_data
+    }
+```
+
+# Entity Definitions
+
+## 1. regions
+
+Geographic reference table aligned with BPS (Badan Pusat Statistik) Wilayah codes. Used to assign facilities to provinces, kabupaten/kota, and kecamatan.
+
+| Column | Data Type | Constraints | Description |
+| ------------- | ------------ | -------------------------------------- | --------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique region identifier |
+| province_name | VARCHAR(100) | NOT NULL | Province name, e.g., JAWA BARAT, PAPUA |
+| province_code | VARCHAR(10) | NOT NULL | BPS 2-digit province code (e.g., 32 for Jawa Barat) |
+| city_name | VARCHAR(100) | NOT NULL | Kabupaten/Kota name, e.g., KAB. BANDUNG |
+| city_code | VARCHAR(10) | | BPS 4-digit kab/kota code |
+| district_name | VARCHAR(100) | | Kecamatan name (optional subdivision) |
+| district_code | VARCHAR(10) | | BPS 6-digit kecamatan code |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit: record creation timestamp |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit: last modification timestamp |
+
+## 2. facilities
+
+Master registry of all health facilities participating in IHSS programs. Each facility is the fundamental data ownership unit for multi-tenancy.
+
+| Column | Data Type | Constraints | Description |
+| ------------- | ------------ | -------------------------------------- | ------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique facility identifier |
+| facility_code | VARCHAR(50) | UNIQUE, NOT NULL, INDEX | Human-readable code, e.g., PSKMS-BDG-001 |
+| name | VARCHAR(200) | NOT NULL | Facility name, e.g., Puskesmas 1 |
+| facility_type | ENUM | NOT NULL | Values: PUSKESMAS, RSUD, RSIA, RS_RUJUKAN, KLINIK |
+| region_id | UUID | `FK → regions.id, NOT NULL, INDEX` | Geographic region assignment |
+| address | TEXT | | Full street address |
+| phone | VARCHAR(20) | | Facility contact phone (Indonesian format) |
+| email | VARCHAR(200) | | Facility contact email |
+| aspak_code | VARCHAR(50) | | ASPAK registration code from Kemenkes portal |
+| is_active | BOOLEAN | NOT NULL, DEFAULT true | Soft-delete / deactivation flag |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 3. roles
+
+Defines the five system roles. The permissions field is a JSONB object mapping module names to allowed actions, consumed by the API middleware for authorization checks.
+
+| Column | Data Type | Constraints | Description |
+| ------------ | ------------ | -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique role identifier |
+| role_name | VARCHAR(50) | UNIQUE, NOT NULL | Machine name: FACILITY_ADMIN, FIELD_ENGINEER, PLATFORM_ADMIN, DINAS_KESEHATAN, KEMENKES |
+| display_name | VARCHAR(100) | NOT NULL | Human-readable label for UI display |
+| permissions | JSONB | NOT NULL, DEFAULT '{}' | JSON: { "distribusi": \["read","confirm_receipt"\], "laporan_kendala": \["create","read"\] } |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 4. users
+
+All platform users. facility_id is NULL for central roles (Platform Admin, Kemenkes) who have cross-facility visibility governed by role-level RLS policies.
+
+| Column | Data Type | Constraints | Description |
+| -------------- | ------------ | -------------------------------------- | ----------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique user identifier |
+| facility_id | UUID | `FK → facilities.id, NULLABLE, INDEX` | NULL for Platform Admin and government roles |
+| role_id | UUID | `FK → roles.id, NOT NULL` | Assigned system role |
+| username | VARCHAR(100) | UNIQUE, NOT NULL, INDEX | Login identifier (facility code or custom username) |
+| full_name | VARCHAR(200) | NOT NULL | Display name |
+| email | VARCHAR(200) | UNIQUE | Contact email (optional for facility admins) |
+| phone | VARCHAR(20) | | Contact phone (+62 format) |
+| password_hash | TEXT | NOT NULL | bcrypt hash (cost factor 12) |
+| is_first_login | BOOLEAN | NOT NULL, DEFAULT true | Forces password change on first login |
+| is_active | BOOLEAN | NOT NULL, DEFAULT true | Account active flag; set false to deactivate without delete |
+| last_login_at | TIMESTAMPTZ | | Last successful authentication timestamp |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 5. equipment_categories
+
+Device type groupings. The maintenance_interval_days drives automatic PM schedule creation upon device activation.
+
+| Column | Data Type | Constraints | Description |
+| ------------------------- | ------------ | -------------------------------------- | -------------------------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Category identifier |
+| category_name | VARCHAR(100) | NOT NULL | e.g., Diagnostik, Life Support, Ibu dan Anak, Sterilisasi |
+| description | TEXT | | Category description |
+| maintenance_interval_days | INTEGER | NOT NULL, DEFAULT 180 | Days between PM cycles (e.g., 180 = semi-annual Overhaul) |
+| default_maintenance_type | VARCHAR(100) | NOT NULL, DEFAULT 'Overhaul' | Default PM type for this category (e.g., Kalibrasi, Overhaul, Pembersihan) |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 6. equipment ⭐ Core Entity
+
+The central master asset registry. Every physical medical device has exactly one record here. Status transitions drive the full lifecycle workflow.
+
+| Column | Data Type | Constraints | Description |
+| ------------------- | ------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique asset identifier |
+| product_code | VARCHAR(50) | NOT NULL, INDEX | Product SKU, e.g., IHSS-MP-001234 |
+| serial_number | VARCHAR(100) | UNIQUE, NOT NULL, INDEX | Manufacturer serial number — primary physical identifier |
+| product_name | VARCHAR(200) | NOT NULL | Full product name, e.g., Neonatal Straight Blade Laryngoscopes |
+| category_id | UUID | `FK → equipment_categories.id, NOT NULL` | Device category for PM intervals |
+| facility_id | UUID | `FK → facilities.id, NULLABLE, INDEX` | Current assigned facility (NULL if in transit or unassigned) |
+| status | ENUM | NOT NULL, DEFAULT 'PENDING_DELIVERY' | PENDING_DELIVERY \| ON_DELIVERY \| DELIVERED \| INSTALLATION \| FUNCTIONAL_TEST \| TRAINING \| HANDOVER \| ACTIVE \| UNDER_MAINTENANCE \| DOWNTIME \| DECOMMISSIONED |
+| manufacturer | VARCHAR(100) | | Device manufacturer name |
+| manufacture_date | DATE | | Manufacturing date |
+| warranty_expiry | DATE | | Warranty expiration date |
+| aspak_registered | BOOLEAN | NOT NULL, DEFAULT false | True once Berita Acara ASPAK is uploaded and verified |
+| qr_code_url | TEXT | | Supabase Storage URL to generated QR code PNG for field scanning |
+| last_maintenance_at | TIMESTAMPTZ | | Timestamp of most recently completed PM checklist |
+| notes | TEXT | | General notes on the device |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 7. distributions
+
+Represents a shipment batch dispatched by the platform team to a health facility. One distribution can contain multiple equipment items (via distribution_items). Resi number is the carrier tracking ID.
+
+| Column | Data Type | Constraints | Description |
+| -------------------- | ------------ | -------------------------------------- | ------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Distribution batch identifier |
+| batch_code | VARCHAR(50) | UNIQUE, NOT NULL | Internal batch code, e.g., PSKMS-BDG-001 |
+| resi_number | VARCHAR(100) | NOT NULL | Carrier receipt/tracking number, e.g., TI19122025 |
+| carrier | VARCHAR(100) | | Logistics carrier name |
+| facility_id | UUID | `FK → facilities.id, NOT NULL, INDEX` | Destination facility |
+| dispatch_date | DATE | NOT NULL | Date shipment dispatched from central warehouse |
+| actual_delivery_date | DATE | | Date equipment physically received at facility |
+| status | ENUM | NOT NULL, DEFAULT 'ON_DELIVERY' | ON_DELIVERY \| SELESAI |
+| receiver_name | VARCHAR(200) | | Name of recipient who signed for delivery |
+| receiver_jabatan | VARCHAR(100) | | Job title/position of receiver |
+| receiver_phone | VARCHAR(20) | | Receiver contact phone |
+| receiver_email | VARCHAR(200) | | Receiver contact email |
+| receiver_notes | TEXT | | Notes entered at time of receipt |
+| receipt_file_url | TEXT | | Supabase Storage URL of uploaded signed receipt document |
+| created_by | UUID | `FK → users.id, NOT NULL` | Platform Admin who created this distribution record |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 8. distribution_items
+
+Junction table linking individual equipment units to their distribution batch. Each device can only belong to one shipment (UNIQUE on equipment_id).
+
+| Column | Data Type | Constraints | Description |
+| --------------- | ----------- | ---------------------------------------- | ----------------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Line item identifier |
+| distribution_id | UUID | `FK → distributions.id, NOT NULL, INDEX` | Parent distribution batch |
+| equipment_id | UUID | `FK → equipment.id, NOT NULL, UNIQUE` | Device in this shipment — UNIQUE enforces one shipment per device |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 9. functional_tests (Uji Fungsi)
+
+Records the installation and functional testing workflow for each device post-delivery. Each device has exactly one functional_test record (one-to-one with equipment).
+
+| Column | Data Type | Constraints | Description |
+| ------------------------ | ----------- | -------------------------------------- | ------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Test record identifier |
+| reference_code | VARCHAR(50) | UNIQUE, NOT NULL | e.g., IHSS-MP-001234 (matches product_code) |
+| equipment_id | UUID | `FK → equipment.id, NOT NULL, UNIQUE` | Device under test — UNIQUE enforces 1 record per device |
+| facility_id | UUID | `FK → facilities.id, NOT NULL` | Facility where testing is performed |
+| technician_id | UUID | `FK → users.id` | Field Engineer performing installation/testing |
+| target_installation_date | DATE | | Planned date for installation |
+| target_test_date | DATE | | Planned date for functional test |
+| actual_installation_date | DATE | | Actual installation date (logged by engineer) |
+| installation_result | ENUM | | LULUS \| GAGAL \| PENDING |
+| installation_doc_url | TEXT | | Supabase Storage URL of BA Instalasi document |
+| actual_test_date | DATE | | Actual functional test date |
+| test_result | ENUM | | LULUS \| GAGAL \| PENDING |
+| test_doc_url | TEXT | | Supabase Storage URL of Berita Acara Uji Fungsi (BAUF) |
+| notes | TEXT | | Additional observations or instructions |
+| verified_by | UUID | `FK → users.id` | Platform Admin who completed verification step |
+| verified_at | TIMESTAMPTZ | | Verification completion timestamp |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 10. trainings (Pelatihan)
+
+Operational training records per device per facility. Multiple training sessions can exist for the same device if retraining is required (one-to-many with equipment).
+
+| Column | Data Type | Constraints | Description |
+| ---------------- | ------------ | -------------------------------------- | -------------------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Training record identifier |
+| reference_code | VARCHAR(50) | UNIQUE | Training reference, e.g., IHSS-MP-001234 |
+| equipment_id | UUID | `FK → equipment.id, NOT NULL, INDEX` | Device for which training is conducted |
+| facility_id | UUID | `FK → facilities.id, NOT NULL` | Facility where training is held |
+| trainer_name | VARCHAR(200) | | Full name of the trainer (Field Engineer or external) |
+| scheduled_date | DATE | | Planned training date |
+| actual_date | DATE | | Actual date training was conducted |
+| status | ENUM | NOT NULL, DEFAULT 'MENUNGGU_JADWAL' | MENUNGGU_JADWAL \| TERJADWAL \| LULUS \| GAGAL \| BELUM_DILAKSANAKAN |
+| training_doc_url | TEXT | | Supabase Storage URL of BA Pelatihan Operasional |
+| notes | TEXT | | Training notes or special conditions |
+| verified_by | UUID | `FK → users.id` | Platform Admin who verified training outcome |
+| verified_at | TIMESTAMPTZ | | Verification timestamp |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 11. handovers (Serah Terima)
+
+Formal custody transfer record from central warehouse to the health facility. One-to-one with equipment. Device cannot enter ACTIVE status until handover is SELESAI.
+
+| Column | Data Type | Constraints | Description |
+| -------------- | ----------- | -------------------------------------- | ----------------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Handover record identifier |
+| reference_code | VARCHAR(50) | UNIQUE, NOT NULL | e.g., IHSS-MP-001234 |
+| equipment_id | UUID | `FK → equipment.id, NOT NULL, UNIQUE` | Device being handed over — one handover per device |
+| facility_id | UUID | `FK → facilities.id, NOT NULL` | Receiving facility |
+| status | ENUM | NOT NULL, DEFAULT 'PENDING' | PENDING \| SELESAI |
+| sttb_url | TEXT | | Supabase Storage URL of Surat Tanda Terima Barang |
+| basto_url | TEXT | | Supabase Storage URL of Berita Acara Serah Terima dan Operasionalisasi (BASTO) |
+| ba_aspak_url | TEXT | | Supabase Storage URL of Berita Acara ASPAK |
+| completed_at | TIMESTAMPTZ | | Timestamp when status set to SELESAI |
+| verified_by | UUID | `FK → users.id` | Platform Admin who completed the handover |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 12. fault_tickets (Laporan Kendala)
+
+Core ticketing entity for fault reporting. Each ticket has a unique sequential ticket_number, a 24hr SLA deadline, and a full lifecycle from PENDING through to SELESAI.
+
+| Column | Data Type | Constraints | Description |
+| ------------------- | ------------ | -------------------------------------- | ------------------------------------------------------------ |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Ticket identifier |
+| ticket_number | VARCHAR(20) | UNIQUE, NOT NULL, INDEX | Sequential display number, e.g., #20260113 |
+| equipment_id | UUID | `FK → equipment.id, NOT NULL, INDEX` | Affected device |
+| facility_id | UUID | `FK → facilities.id, NOT NULL, INDEX` | Facility that filed the report |
+| reported_by | UUID | `FK → users.id, NOT NULL` | Facility Admin user who created the ticket |
+| fault_type | ENUM | NOT NULL | HARDWARE \| SOFTWARE \| POWER_BATTERY \| OTHER |
+| description | TEXT | NOT NULL | Detailed fault description entered by admin |
+| admin_name | VARCHAR(200) | NOT NULL | Admin name entered in the ticket form |
+| admin_phone | VARCHAR(20) | NOT NULL | Admin phone entered in the ticket form |
+| evidence_file_url | TEXT | | Supabase Storage URL of uploaded evidence (photo/video/PDF) |
+| status | ENUM | NOT NULL, DEFAULT 'PENDING' | PENDING \| ON_PROGRESS \| SELESAI |
+| follow_up_action | ENUM | | SERVICE \| RETURN \| DISKUSI (set by Platform Admin) |
+| follow_up_note | TEXT | | Platform Admin's follow-up commentary |
+| ba_penyelesaian_url | TEXT | | Supabase Storage URL of BA Penyelesaian Keluhan — required before Selesai |
+| assigned_to | UUID | `FK → users.id` | Platform Admin user handling this ticket |
+| sla_deadline | TIMESTAMPTZ | NOT NULL | created_at + 24 hours; used for SLA breach detection |
+| responded_at | TIMESTAMPTZ | | Timestamp when Platform Admin first responded to ticket |
+| resolved_at | TIMESTAMPTZ | | Timestamp when ticket marked SELESAI |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit — also SLA countdown reference |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 13. ticket_messages (Histori Tanggapan)
+
+Threaded messaging log within each fault ticket. Supports the bidirectional communication between Facility Admin and Platform Admin that replaces WhatsApp.
+
+| Column | Data Type | Constraints | Description |
+| -------------- | ----------- | ---------------------------------------- | -------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Message identifier |
+| ticket_id | UUID | `FK → fault_tickets.id, NOT NULL, INDEX` | Parent ticket (foreign key with CASCADE DELETE) |
+| sender_id | UUID | `FK → users.id, NOT NULL` | Message author (Facility Admin or Platform Admin) |
+| message | TEXT | NOT NULL | Message body text |
+| attachment_url | TEXT | | Supabase Storage URL of optional file attachment |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Message timestamp — used for thread ordering (ASC) |
+
+## 14. downtime_records (Monitoring Downtime)
+
+Records each period of device downtime. Created automatically when: (a) Platform Admin assigns a follow-up action on a ticket, OR (b) SLA breach job runs and finds unresponded tickets older than 24 hours.
+
+| Column | Data Type | Constraints | Description |
+| ---------------- | ------------- | -------------------------------------- | ------------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Downtime record identifier |
+| record_code | VARCHAR(20) | UNIQUE, NOT NULL | Sequential code, e.g., 2026010001 |
+| equipment_id | UUID | `FK → equipment.id, NOT NULL, INDEX` | Device in downtime state |
+| facility_id | UUID | `FK → facilities.id, NOT NULL` | Facility with the downtime device |
+| ticket_id | UUID | `FK → fault_tickets.id, NOT NULL` | Originating fault ticket |
+| status | ENUM | NOT NULL, DEFAULT 'ON_PROGRESS' | ON_PROGRESS \| RESOLVED |
+| problem_type | TEXT | NOT NULL | Copied from fault_tickets.fault_type at creation |
+| follow_up_action | TEXT | | Copied from fault_tickets.follow_up_action |
+| follow_up_note | TEXT | | Platform Admin's follow-up note |
+| trigger_type | ENUM | NOT NULL | MANUAL (TI assigned follow-up) \| AUTO_SLA (24hr breach) |
+| resolve_date | DATE | | Calendar date downtime was resolved |
+| resolved_hours | NUMERIC(10,2) | | `Total downtime duration in hours (resolved_at − created_at)` |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Downtime start timestamp |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 15. maintenance_schedules (Preventive Maintenance)
+
+Each record represents one PM cycle for a device. On completion, the system auto-creates the next record with counter + 1. Counter is a zero-padded integer tracking the lifetime number of PM events for the device.
+
+| Column | Data Type | Constraints | Description |
+| ---------------- | ------------ | -------------------------------------- | ----------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | PM schedule identifier |
+| equipment_id | UUID | `FK → equipment.id, NOT NULL, INDEX` | Device requiring maintenance |
+| facility_id | UUID | `FK → facilities.id, NOT NULL` | Facility where device is located |
+| maintenance_type | VARCHAR(100) | NOT NULL | e.g., Overhaul, Kalibrasi, Pembersihan, Inspeksi |
+| counter | INTEGER | NOT NULL, DEFAULT 1 | PM cycle number (increments with each completion) |
+| due_date | DATE | NOT NULL, INDEX | Deadline for this PM cycle |
+| status | ENUM | NOT NULL, DEFAULT 'BELUM_SELESAI' | BELUM_SELESAI \| SELESAI |
+| actual_date | DATE | | Date maintenance was actually performed |
+| proof_doc_url | TEXT | | Supabase Storage URL of uploaded maintenance proof document |
+| completed_by | UUID | `FK → users.id` | User who logged the PM completion |
+| notes | TEXT | | Maintenance notes (condition, issues found, parts replaced) |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+## 16. notifications
+
+Persistent store for all in-app notifications. The WebSocket layer pushes new records to connected clients in real time. The bell icon badge count = COUNT WHERE user_id = current AND is_read = false.
+
+| Column | Data Type | Constraints | Description |
+| -------------- | ------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Notification identifier |
+| user_id | UUID | `FK → users.id, NOT NULL, INDEX` | Target user for this notification |
+| type | ENUM | NOT NULL | PM_DUE \| TICKET_CREATED \| TICKET_RESPONDED \| TICKET_RESOLVED \| SLA_BREACH \| DELIVERY_ARRIVED \| HANDOVER_COMPLETE |
+| title | VARCHAR(200) | NOT NULL | Short notification title shown in bell dropdown |
+| body | TEXT | NOT NULL | Full notification message body |
+| reference_id | UUID | | ID of the related entity (ticket_id, pm_id, distribution_id, etc.) |
+| reference_type | VARCHAR(50) | | Entity type: TICKET \| PM \| DISTRIBUTION \| HANDOVER \| TRAINING |
+| is_read | BOOLEAN | NOT NULL, DEFAULT false | Read status — updated when user opens notification |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Notification generation timestamp |
+
+## 17. audit_log
+
+Immutable append-only log of all critical data mutations across the platform. Never updated or deleted. Provides a full accountability trail for government audits and compliance reviews.
+
+| Column | Data Type | Constraints | Description |
+| ----------- | ------------ | -------------------------------------- | -------------------------------------------------------------------------------- |
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Log entry identifier |
+| user_id | UUID | `FK → users.id, NOT NULL` | User who performed the action |
+| action | VARCHAR(50) | NOT NULL | Action type: CREATE \| UPDATE \| DELETE \| STATUS_CHANGE \| LOGIN \| FILE_UPLOAD |
+| table_name | VARCHAR(100) | NOT NULL | Target database table name |
+| record_id | UUID | NOT NULL | ID of the affected record |
+| before_data | JSONB | | State of record before change (NULL for CREATE) |
+| after_data | JSONB | | State of record after change (NULL for DELETE) |
+| ip_address | INET | | Client IP address at time of action |
+| user_agent | TEXT | | Browser/client user agent string |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Immutable action timestamp — partition key for archiving |
+
+# Entity Relationship Summary
+
+| Parent Table | Child Table | Cardinality | Foreign Key | Business Rule |
+| -------------------- | --------------------- | ----------- | ---------------------------------------- | ---------------------------------------------------------------------------------- |
+| regions | facilities | `1 → N` | facilities.region_id | Each facility belongs to exactly one region |
+| facilities | users | `1 → N` | users.facility_id (nullable) | A facility has many users; central roles (Platform Admin, Gov) have NULL facility_id |
+| roles | users | `1 → N` | users.role_id | Each user has exactly one role |
+| equipment_categories | equipment | `1 → N` | equipment.category_id | A category groups many device types; drives PM interval |
+| facilities | equipment | `1 → N` | equipment.facility_id (nullable) | A facility holds many devices; NULL while in transit |
+| facilities | distributions | `1 → N` | distributions.facility_id | A facility receives many distribution batches over time |
+| distributions | distribution_items | `1 → N` | distribution_items.distribution_id | A batch contains 1+ device items |
+| equipment | distribution_items | `1 → 1` | distribution_items.equipment_id (UNIQUE) | Each device appears in exactly one distribution (enforced by UNIQUE) |
+| equipment | functional_tests | `1 → 1` | functional_tests.equipment_id (UNIQUE) | Each device has exactly one Uji Fungsi record |
+| equipment | trainings | `1 → N` | trainings.equipment_id | A device may have multiple training sessions (e.g., retraining after staff change) |
+| equipment | handovers | `1 → 1` | handovers.equipment_id (UNIQUE) | Each device has exactly one formal handover event |
+| equipment | fault_tickets | `1 → N` | fault_tickets.equipment_id | A device can accumulate many fault tickets over its lifetime |
+| fault_tickets | ticket_messages | `1 → N` | ticket_messages.ticket_id | A ticket has a threaded message history; CASCADE DELETE |
+| fault_tickets | downtime_records | `1 → N` | downtime_records.ticket_id | One ticket can trigger one downtime record (in practice 1:1, but schema allows N) |
+| equipment | downtime_records | `1 → N` | downtime_records.equipment_id | A device may have multiple downtime events across its lifetime |
+| equipment | maintenance_schedules | `1 → N` | maintenance_schedules.equipment_id | Each device has a chain of recurring PM schedule records |
+| users | notifications | `1 → N` | notifications.user_id | A user receives many notifications; RLS ensures user sees only own |
+| users | audit_log | `1 → N` | audit_log.user_id | All user actions are logged; immutable; never deleted |
+
+# Indexing Strategy
+
+Indexes are designed to optimize the four most common query patterns: (1) facility-scoped data retrieval, (2) status filtering for dashboards, (3) SLA and due-date breach detection by background jobs, and (4) full-text search on product names and serial numbers.
+
+| Index Name | Table | Columns | Type | Query Pattern Optimized |
+| ----------------------------- | --------------------- | ----------------------------------------------------- | ---------------- | --------------------------------------------------------------------- |
+| idx_equipment_serial | equipment | serial_number | UNIQUE B-TREE | QR scan lookup; uniqueness enforcement |
+| idx_equipment_facility_status | equipment | (facility_id, status) | COMPOSITE B-TREE | Dashboard: list devices by facility and filter by status |
+| idx_equipment_status | equipment | status | B-TREE | Aggregate status counts for national/regional dashboards |
+| idx_dist_facility_status | distributions | (facility_id, status) | COMPOSITE B-TREE | List distributions for a facility filtered by status |
+| idx_ticket_facility_status | fault_tickets | (facility_id, status) | COMPOSITE B-TREE | Facility admin view: own tickets by status |
+| idx_ticket_sla | fault_tickets | (sla_deadline, status) | COMPOSITE B-TREE | SLA breach job: find PENDING tickets past deadline (runs every 15min) |
+| idx_ticket_assigned | fault_tickets | (assigned_to, status) | COMPOSITE B-TREE | Platform Admin view: tickets assigned to them |
+| idx_downtime_equipment | downtime_records | (equipment_id, status) | COMPOSITE B-TREE | Check if device is currently in downtime |
+| idx_downtime_facility | downtime_records | (facility_id, status) | COMPOSITE B-TREE | Facility-level downtime dashboard |
+| idx_pm_due_date | maintenance_schedules | (due_date, status) | COMPOSITE B-TREE | PM due-alert job: find BELUM_SELESAI schedules near due_date |
+| idx_pm_equipment_counter | maintenance_schedules | (equipment_id, counter DESC) | COMPOSITE B-TREE | Fetch latest PM record per device |
+| idx_pm_facility | maintenance_schedules | (facility_id, status, due_date ASC) | COMPOSITE B-TREE | Facility PM list ordered by urgency |
+| idx_notifications_user | notifications | (user_id, is_read, created_at DESC) | COMPOSITE B-TREE | Notification feed and unread badge count per user |
+| idx_messages_ticket | ticket_messages | (ticket_id, created_at ASC) | COMPOSITE B-TREE | Thread retrieval in chronological order |
+| idx_audit_table_record | audit_log | (table_name, record_id, created_at) | COMPOSITE B-TREE | Audit history lookup for any specific record |
+| idx_facility_code | facilities | facility_code | UNIQUE B-TREE | Login by facility code; cross-reference with ASPAK |
+| idx_user_username | users | username | UNIQUE B-TREE | Authentication lookup |
+| idx_fts_equipment | equipment | to_tsvector(product_name \|\| ' ' \|\| serial_number) | GIN (Full-Text) | Search bar: find devices by name or serial across facility |
+
+# Row-Level Security (RLS) Policy Design
+
+Supabase (PostgreSQL) RLS policies are enabled on all tables containing facility-scoped data. The application sets a session variable current_user_facility_id and current_user_role on each database connection, which the policies reference. This ensures data isolation even if application-level authorization is bypassed.
+
+| Table | Policy Name | Role(s) Affected | Policy Logic (Simplified) |
+| --------------------- | ---------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| equipment | equipment_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
+| equipment | equipment_regional_view | DINAS_KESEHATAN | facility_id IN (SELECT id FROM facilities WHERE region_id = current_setting('app.region_id')::UUID) |
+| equipment | equipment_global_view | PLATFORM_ADMIN, FIELD_ENGINEER, KEMENKES | true (no restriction — all rows visible) |
+| distributions | dist_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
+| fault_tickets | ticket_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
+| fault_tickets | ticket_assigned_view | FIELD_ENGINEER | assigned_to = current_setting('app.user_id')::UUID |
+| ticket_messages | messages_ticket_scope | FACILITY_ADMIN, PLATFORM_ADMIN | ticket_id IN (SELECT id FROM fault_tickets WHERE \[facility_id policy\]) |
+| notifications | notifications_own_only | ALL ROLES | user_id = current_setting('app.user_id')::UUID |
+| maintenance_schedules | pm_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
+| audit_log | audit_admin_only | PLATFORM_ADMIN, KEMENKES | true (visible only to admin roles; others get 0 rows) |
+
+# Event-Driven Architecture
+
+Time-sensitive operations (SLA enforcement, PM reminders, notification dispatch) are handled by an event bus (Redis Pub/Sub or Supabase Realtime) and background worker processes running on Cloudflare Queues. This decouples the API from long-running side effects.
+
+| Event Name | Triggered By | Consuming Worker | Database Mutations & Side Effects |
+| ------------------ | ------------------------------------------------------------------------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| ticket.created | POST /laporan-kendala — fault ticket inserted | NotificationWorker, SLATimer | Insert notifications for Platform Admin users; start 24hr countdown timer via Cloud Tasks delay |
+| ticket.responded | PATCH /laporan-kendala/:id/followup — follow_up_action set | DowntimeWorker, NotificationWorker | `Insert downtime_records; update fault_tickets.status → ON_PROGRESS; update equipment.status → DOWNTIME; notify Facility Admin` |
+| sla.breached | Cloudflare Cron Triggers every 15min — scan fault_tickets WHERE sla_deadline < now() AND status = PENDING | DowntimeWorker, NotificationWorker | Insert downtime_records (trigger_type=AUTO_SLA); flag ticket; notify Platform Admin manager escalation |
+| ticket.resolved | `PATCH ticket status → SELESAI — ba_penyelesaian_url required` | DowntimeWorker, NotificationWorker | `Update downtime_records: status → RESOLVED, resolve_date, resolved_hours; update equipment.status → ACTIVE; notify Facility Admin` |
+| pm.due_soon | Cloudflare Cron Triggers daily 06:00 WIB — scan pm WHERE due_date = today+14 AND status=BELUM_SELESAI | NotificationWorker | Insert notifications for Facility Admin and assigned engineer per facility |
+| pm.completed | POST /preventive-maintenance/:id/checklist — checklist saved | PMSchedulerWorker | Insert new maintenance_schedules record: counter+1, due_date = now + interval, status=BELUM_SELESAI; update equipment.last_maintenance_at |
+| delivery.arrived | PATCH /distributions/:id/receipt — actual_delivery_date set | EquipmentWorker, NotificationWorker | `Update equipment.status → DELIVERED for all items in batch; notify Facility Admin; insert audit_log entry` |
+| handover.completed | PATCH /serah-terima/:id/complete — status set to SELESAI | AspakWorker, NotificationWorker | `Update equipment.status → ACTIVE; update equipment.aspak_registered = true; queue ASPAK export job; notify Dinas Kesehatan` |
+
+# Key SQL Patterns
+
+## Equipment Status Dashboard (Facility Level)
+
+\-- Count equipment by status for a specific facilitySELECT status, COUNT(\*) AS device_countFROM equipmentWHERE facility_id = \$1 AND status != 'DECOMMISSIONED'GROUP BY statusORDER BY status;
+
+## Uptime Calculation (Per Facility, Last 30 Days)
+
+\-- Calculate equipment uptime % for a facility over the last 30 daysSELECT e.id, e.serial_number, e.product_name, 30 AS total_days, COALESCE(SUM( EXTRACT(EPOCH FROM (COALESCE(d.resolve_date, CURRENT_DATE) - d.created_at::date)) / 86400 ), 0) AS downtime_days, ROUND( 100.0 - ( COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(d.resolve_date, CURRENT_DATE) - d.created_at::date)) / 86400), 0) / 30 \* 100 ), 2 ) AS uptime_pctFROM equipment eLEFT JOIN downtime_records d ON d.equipment_id = e.id AND d.created_at >= NOW() - INTERVAL '30 days'WHERE e.facility_id = \$1 AND e.status = 'ACTIVE'GROUP BY e.id, e.serial_number, e.product_name;
+
+## SLA Breach Detection (Background Job)
+
+\-- Find tickets past SLA deadline with no response (runs every 15 min)SELECT ft.id AS ticket_id, ft.ticket_number, ft.equipment_id, ft.facility_id, ft.sla_deadline, ft.created_at, EXTRACT(EPOCH FROM (NOW() - ft.sla_deadline)) / 3600 AS hours_past_slaFROM fault_tickets ftWHERE ft.status = 'PENDING' AND ft.responded_at IS NULL AND ft.sla_deadline < NOW() AND NOT EXISTS ( SELECT 1 FROM downtime_records dr WHERE dr.ticket_id = ft.id AND dr.trigger_type = 'AUTO_SLA' )ORDER BY ft.sla_deadline ASC;
+
+End of Entity Relationship Diagram (ERD)
+
+_IHSS Contributors | ihss.example.org | Version 1.0 — April 2026_
