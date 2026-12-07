@@ -1,0 +1,16 @@
+-- Seed 004: ten UAT facilities across the five seeded regions.
+-- Codes are test codes, never real facility codes.
+
+INSERT INTO facilities (id, facility_code, name, facility_type, region_id, address, phone, email, aspak_code)
+VALUES
+  ('20000000-0000-0000-0000-000000000001', 'PSKMS-UAT-001', 'Puskesmas Bandung 1', 'PUSKESMAS', '10000000-0000-0000-0000-000000000001', 'Jl. Uji 1, Bandung', '0220000001', 'pskm1@ihss.test', 'ASPAK-UAT-001'),
+  ('20000000-0000-0000-0000-000000000002', 'PSKMS-UAT-002', 'Puskesmas Bandung 2', 'PUSKESMAS', '10000000-0000-0000-0000-000000000001', 'Jl. Uji 2, Bandung', '0220000002', 'pskm2@ihss.test', 'ASPAK-UAT-002'),
+  ('20000000-0000-0000-0000-000000000003', 'PSKMS-UAT-003', 'Puskesmas Bogor 1', 'PUSKESMAS', '10000000-0000-0000-0000-000000000002', 'Jl. Uji 3, Bogor', '0251000003', 'pskm3@ihss.test', 'ASPAK-UAT-003'),
+  ('20000000-0000-0000-0000-000000000004', 'PSKMS-UAT-004', 'Puskesmas Bogor 2', 'PUSKESMAS', '10000000-0000-0000-0000-000000000002', 'Jl. Uji 4, Bogor', '0251000004', 'pskm4@ihss.test', 'ASPAK-UAT-004'),
+  ('20000000-0000-0000-0000-000000000005', 'PSKMS-UAT-005', 'Puskesmas Semarang 1', 'PUSKESMAS', '10000000-0000-0000-0000-000000000004', 'Jl. Uji 5, Semarang', '0240000005', 'pskm5@ihss.test', 'ASPAK-UAT-005'),
+  ('20000000-0000-0000-0000-000000000006', 'PSKMS-UAT-006', 'Puskesmas Jakarta 1', 'PUSKESMAS', '10000000-0000-0000-0000-000000000003', 'Jl. Uji 6, Jakarta', '0210000006', 'pskm6@ihss.test', 'ASPAK-UAT-006'),
+  ('20000000-0000-0000-0000-000000000007', 'RSUD-UAT-001', 'RSUD Bandung', 'RSUD', '10000000-0000-0000-0000-000000000001', 'Jl. Uji 7, Bandung', '0220000007', 'rsud1@ihss.test', 'ASPAK-UAT-007'),
+  ('20000000-0000-0000-0000-000000000008', 'RSUD-UAT-002', 'RSUD Jakarta', 'RSUD', '10000000-0000-0000-0000-000000000003', 'Jl. Uji 8, Jakarta', '0210000008', 'rsud2@ihss.test', 'ASPAK-UAT-008'),
+  ('20000000-0000-0000-0000-000000000009', 'PSKMS-3T-001', 'Puskesmas 3T Makassar 1', 'PUSKESMAS', '10000000-0000-0000-0000-000000000005', 'Jl. Uji 9, Makassar', '0411000009', 'pskm3t1@ihss.test', 'ASPAK-UAT-009'),
+  ('20000000-0000-0000-0000-000000000010', 'PSKMS-3T-002', 'Puskesmas 3T Makassar 2', 'PUSKESMAS', '10000000-0000-0000-0000-000000000005', 'Jl. Uji 10, Makassar', '0411000010', 'pskm3t2@ihss.test', 'ASPAK-UAT-010')
+ON CONFLICT (id) DO NOTHING;
