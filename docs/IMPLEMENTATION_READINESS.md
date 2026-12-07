@@ -15,7 +15,7 @@ The documentation, schema baseline, and application shell are internally consist
 | Schema baseline (executed) | **Blocked** |
 | RLS/audit/trigger regression tests | **Blocked** (authored, not run) |
 | Nuxt application shell | Ready |
-| CI pipeline | Ready (app job runnable; DB job blocked until Docker is available in CI) |
+| CI pipeline | Authored; app job verified locally; DB job unverified |
 | Deployment target | **Blocked** (open decision OD-01) |
 
 ## 2. Verification Evidence
@@ -91,7 +91,7 @@ No claim is made that these pass. They must run before any schema change is cons
 | B-02 | **P0** | Database migrations, pgTAP tests, and RLS policies have not been executed on any environment. | Install Docker + Supabase CLI; run `supabase db reset`, `supabase db lint`, `supabase test db`; attach output here. |
 | B-03 | P1 | Data residency: project region is `ap-northeast-1`, while `TECH_STACK` describes Indonesian locality requirements. | Close OD-02 with a written requirement or accepted exception. |
 | B-04 | P1 | National BPS geography dataset, service-utilization source, and UAT schedule are unresolved. | Close OD-03, OD-04, OD-10. |
-| B-05 | P1 | CI database job will fail until the runner provides Docker and the Supabase CLI; it is written but unvalidated. | Run the workflow once on GitHub Actions and record the result. |
+| B-05 | P1 | The CI database job has never run. GitHub-hosted runners normally include Docker, but the workflow is unverified until the first push. | Run the workflow once on GitHub Actions and record the result. |
 
 ## 6. Known Gaps (Intentional)
 
