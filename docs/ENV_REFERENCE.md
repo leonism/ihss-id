@@ -21,13 +21,15 @@
 | Variable | Scope | Required | Notes |
 |---|---|---:|---|
 | `NUXT_PUBLIC_SUPABASE_URL` | public | yes | Supabase project URL |
-| `NUXT_PUBLIC_SUPABASE_ANON_KEY` | public | yes | Anon key; RLS must enforce access |
-| `SUPABASE_SERVICE_ROLE_KEY` | server | yes | Server-only; never expose to client |
+| `NUXT_PUBLIC_SUPABASE_ANON_KEY` | public | yes | Publishable/anon key; RLS must enforce access. Newer Supabase projects issue `sb_publishable_...` keys for the same purpose. |
+| `SUPABASE_SERVICE_ROLE_KEY` | server | yes | Server-only; never expose to client. Used only by trusted jobs that must bypass RLS. |
 | `SUPABASE_DB_URL` | server | for migrations/admin | Direct/Postgres connection string; CI/migrations only |
 | `SUPABASE_JWT_SECRET` | server | if verifying JWT locally | Prefer Supabase JWKS/JWT verification config |
 | `SUPABASE_STORAGE_BUCKET_EVIDENCE` | server | yes | Private bucket name for evidence |
 | `SUPABASE_STORAGE_BUCKET_PM_PROOFS` | server | yes | Private bucket for PM proofs |
 | `SUPABASE_STORAGE_BUCKET_HANDOVER_DOCS` | server | yes | Private bucket for handover docs |
+| `SUPABASE_STORAGE_BUCKET_TRAINING_DOCS` | server | yes | Private bucket for training documents |
+| `SUPABASE_STORAGE_BUCKET_SERVICE_REPORTS` | server | yes | Private bucket for BA Penyelesaian Keluhan |
 | `SUPABASE_STORAGE_BUCKET_QR_CODES` | server | yes | Private bucket for QR codes |
 | `SIGNED_URL_TTL_SECONDS` | server | no | Default 3600 |
 

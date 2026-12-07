@@ -166,7 +166,7 @@ flowchart LR
 | Decision | Why it matters | Recommended direction |
 |---|---|---|
 | Facility-code/username login mapping | PRD UX vs Supabase Auth identity model | **Accepted baseline (ADR 0004):** Provision Supabase Auth users with email; allow facility code/username lookup server-side, then sign in via Supabase Auth. Do not implement custom password store. |
-| RLS identity propagation | Current docs include `app.*` session vars; unsafe if client-set | **Accepted baseline (ADR 0005):** derive identity/role/facility/region from verified Supabase JWT/auth.uid() mapping in RLS policies. `app.*` only transitional trusted-server mechanism. |
+| RLS identity propagation | Docs previously used `app.*` session vars; unsafe if client-set | **Accepted (ADR 0005):** derive identity/role/facility/region only from the verified Supabase JWT via `auth.uid()`. No `app.*` session variables are used. |
 | Equipment lifecycle transition matrix | Prevent invalid status changes | **Accepted baseline:** PRD D.4 is canonical; enforce in app service + DB constraints/triggers. |
 | Downtime trigger rules | BRD/PRD wording differs | **Accepted baseline:** PRD D.5 is canonical; idempotent jobs; no duplicate active downtime. |
 | Supabase CLI migration naming | MIGRATION uses V001-style labels | **Accepted baseline:** Supabase timestamped SQL migrations; V### logical IDs in docs only. |
@@ -192,7 +192,7 @@ flowchart LR
 | Decision | Current Choice | Notes |
 | --- | --- | --- |
 | Auth | Supabase Auth (built-in) | Baseline accepted: Supabase Auth identities; login identifier may be email or facility code/username resolved server-side (ADR 0004). No custom password store. |
-| RLS identity | Supabase JWT / `auth.uid()` | Target baseline: derive identity from verified JWT/auth.uid() mapping; no client-set `app.*` vars (ADR 0005). |
+| RLS identity | Supabase JWT / `auth.uid()` | Implemented: derive identity from verified JWT/auth.uid() mapping; no client-set `app.*` vars (ADR 0005). |
 | Database | Supabase (managed PostgreSQL) | Canonical data store; use RLS, migrations, and seed scripts via Supabase CLI. |
 | File storage | Supabase Storage (built-in) | Private buckets, signed URLs issued by trusted Nitro routes, bucket policies aligned to RBAC. |
 | Realtime | Supabase Realtime | Use for in-app notifications/status updates; use Cloudflare Queues/Cron for async jobs. |

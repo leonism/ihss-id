@@ -14,7 +14,9 @@
 | UX guidance | [`UXDS.md`](UXDS.md) | UX principles, accessibility, PWA/offline, implementation guidance |
 | Migrations & DB ops | [`MIGRATION.md`](MIGRATION.md) | Supabase CLI migrations, seeding, RLS/triggers, deployment procedures |
 | Testing / acceptance | [`UAT.md`](UAT.md) | UAT scope, test cases, RBAC/Audit Log coverage, sign-off |
-| User journeys | [`USER_JOURNEY.md`](USER_JOURNEY.md) | Narrative flows, lifecycle, architecture interaction context |
+| User journeys | [`USER_JOURNEY.md`](USER_JOURNEY.md) | Narrative flows, lifecycle, architecture interaction context (subordinate to PRD) |
+| Open decisions | [`OPEN_DECISIONS.md`](OPEN_DECISIONS.md) | Unresolved decisions, owner, impact, evidence needed |
+| Implementation readiness | [`IMPLEMENTATION_READINESS.md`](IMPLEMENTATION_READINESS.md) | Verification evidence, blockers, readiness verdict, traceability |
 
 ## System Snapshot
 
@@ -58,7 +60,7 @@ For detailed diagrams and requirements, use the canonical docs linked above.
 
 ## Open Decisions
 
-See [`TECH_STACK.md`](TECH_STACK.md#open-decisions-resolve-before-implementation) for architecture decisions that must be resolved before implementation (auth mapping, RLS identity propagation, lifecycle enforcement, downtime rules, migration naming).
+Architecture decisions that are not yet closed are tracked in [`OPEN_DECISIONS.md`](OPEN_DECISIONS.md). Accepted decisions are recorded in [`adr/`](adr/README.md).
 
 ## Canonical Boundaries
 

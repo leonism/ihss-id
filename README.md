@@ -1,45 +1,64 @@
 # IHSS - Indonesia Health Systems Strengthening
 
-Open-source documentation and planning baseline for the IHSS platform: a medical equipment lifecycle and service utilization management system for public health facilities.
+Medical equipment lifecycle and service-utilization management for Indonesian public health facilities. This repository contains the engineering foundation: canonical documentation, a Supabase/Postgres schema baseline, and a minimal Nuxt application shell. Business modules are not implemented yet.
 
 ## Target Stack
 
-- **Frontend**: Nuxt.js (latest, Vue 3, Nitro), Tailwind CSS v4, shadcn-vue, @nuxtjs/i18n, @nuxtjs/color-mode
-- **Backend/Platform**: Supabase (PostgreSQL, Auth, built-in Email, Storage, Realtime)
+- **Frontend**: Nuxt 4 (Vue 3, Nitro), Tailwind CSS v4, shadcn-vue
+- **Backend/Platform**: Supabase (PostgreSQL, Auth, Storage, Realtime)
 - **Deployment**: Cloudflare Workers/Pages, Cloudflare Queues/Cron Triggers
 - **Tooling**: GitHub Actions, Sentry, Cloudflare Observability
 
-See [`docs/TECH_STACK.md`](docs/TECH_STACK.md) for the distilled stack and decisions.
-
-## Key Platform Capabilities
-
-- **RBAC (Role-Based Access Control)**: role-scoped access enforced at application middleware and Supabase PostgreSQL RLS layers.
-- **Audit Log**: immutable, insert-only activity trail for critical data mutations (who, when, action, entity, before/after), with restricted read access and compliance retention.
-- **Bilingual UI**: Bahasa Indonesia (default) and English, with persisted language preference.
-- **Dark Mode**: light default, optional dark theme, respects system preference and persists user choice.
+See [`docs/TECH_STACK.md`](docs/TECH_STACK.md) for the distilled stack and [`docs/adr/`](docs/adr/README.md) for accepted decisions.
 
 ## Repository Contents
 
-- `docs/` - BRD, PRD, ERD, design system, UX, migration, UAT, user journey, and tech stack docs.
+- `app/`, `server/` - Nuxt application shell and health endpoint.
+- `supabase/migrations/` - ordered schema, RLS, trigger, storage, and hardening migrations.
+- `supabase/tests/` - pgTAP database contract tests.
+- `supabase/seeds/` - local/UAT seed data.
+- `docs/` - BRD, PRD, ERD, design, UX, migration, UAT, readiness, and decision records.
+
+## Prerequisites
+
+- Node.js 22 (`.nvmrc`) and npm 10+
+- Supabase CLI and Docker for local database work
+- A Supabase project for shared environments
 
 ## Getting Started
 
-This repository currently contains documentation. When application code is added, use:
+```bash
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Health check: `GET /api/health` returns `{"status":"ok","service":"ihss","timestamp":"..."}`.
+
+## Database
 
 ```bash
-# install
-npm install
+supabase start
+supabase db reset        # migrations + local seed
+supabase db lint
+supabase test db
+```
 
-# configure environment
-cp .env.example .env
+`supabase db reset` is required before merging schema changes. Do not apply migrations to a shared project until the decision in [`docs/OPEN_DECISIONS.md`](docs/OPEN_DECISIONS.md) OD-01 is closed.
 
-# run dev
-npm run dev
+## Verification
+
+```bash
+npm run typecheck
+npm run test
+npm run build
 ```
 
 ## Documentation
 
-- [Tech Stack](docs/TECH_STACK.md)
+- [Documentation index](docs/DOCUMENTATION.md)
+- [Implementation readiness](docs/IMPLEMENTATION_READINESS.md)
+- [Open decisions](docs/OPEN_DECISIONS.md)
 - [Business Requirements](docs/BRD.md)
 - [Product Requirements](docs/PRD.md)
 - [ERD](docs/ERD.md)
@@ -47,15 +66,3 @@ npm run dev
 - [UX Design System](docs/UXDS.md)
 - [Migration & Seeding](docs/MIGRATION.md)
 - [UAT Plan](docs/UAT.md)
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Security
-
-See [SECURITY.md](SECURITY.md).
-
-## License
-
-See [LICENSE](LICENSE).

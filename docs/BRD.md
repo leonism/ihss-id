@@ -40,7 +40,7 @@ _Equipment Lifecycle & Service Utilization Management_
 
 ## A.1 Problem Statement
 
-Indonesia's public health infrastructure faces a critical dual crisis: significant gaps in functional medical equipment availability at the point of care, and chronic underutilization of public health services. According to Kementerian Kesehatan data, up to 40% of medical devices in Puskesmas and district hospitals (RSUD) are non-functional at any given time due to deferred maintenance, inadequate tracking, and fragmented procurement cycles.
+Indonesia's public health infrastructure faces a critical dual crisis: significant gaps in functional medical equipment availability at the point of care, and chronic underutilization of public health services. Kementerian Kesehatan reporting is often cited for an estimate that up to 40% of medical devices in Puskesmas and district hospitals (RSUD) are non-functional at any given time due to deferred maintenance, inadequate tracking, and fragmented procurement cycles. That figure is an unverified planning estimate until a source, period, scope, and denominator are recorded (see A.3).
 
 The existing system relies on manual Excel-based inventories, paper work orders, and periodic phone-based reporting — all of which introduce delays, data loss, and an inability to act proactively. The IHSS platform (ihss.example.org), developed by IHSS Contributors, addresses this systemic failure through a centralized, real-time digital lifecycle management platform.
 
@@ -48,7 +48,7 @@ The existing system relies on manual Excel-based inventories, paper work orders,
 
 | Strategic Framework | IHSS Alignment |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RPJMN 2020–2024 / 2025–2029 | Strengthening primary health services and equitable distribution of health resources across all 34 provinces. IHSS directly supports Pilar Transformasi Layanan Primer. |
+| RPJMN 2025–2029 | Current national planning framework (RPJMN 2020–2024 is retained only as historical context). Strengthening primary health services and equitable distribution across all 38 provinces. IHSS supports Pilar Transformasi Layanan Primer. |
 | SDG Goal 3 (Good Health & Well-being) | Ensure healthy lives and promote well-being for all. IHSS improves service availability (SDG 3.8) and facility functionality. |
 | JKN / BPJS Kesehatan | Improved equipment uptime directly increases JKN claim eligibility and facility accreditation (FKTP) scores under BPJS. |
 | Transformasi Kesehatan Kemenkes | Pillar 3: Strengthening primary care (Puskesmas); Pillar 5: Health technology transformation and digital health ecosystem. |
@@ -68,6 +68,8 @@ The existing system relies on manual Excel-based inventories, paper work orders,
 | Formal Handover Completion Rate | <60% | 100% | 100% |
 | User Adoption (weekly active facilities) | Baseline TBD | `≥ 80%` | `≥ 95%` |
 | Patient Visit Growth (Puskesmas) | Baseline TBD | +15% | +35% |
+
+> **Evidence status:** The 40% non-functional baseline and every KPI baseline in this table are planning estimates, not measured IHSS data. Each must be replaced with an authoritative source before it is used for programme accountability. Record at minimum: source document, publication period, geographic scope, population/denominator, and measurement method. Patient-visit growth is a downstream service-utilization indicator; it cannot be attributed to IHSS without a controlled comparison. Do not present these numbers to Kemenkes as measured outcomes until that evidence exists.
 
 # B. Stakeholder Analysis
 
@@ -225,7 +227,9 @@ Official government documents — BASTO, STTB, BA Instalasi, BA Uji Fungsi, BA P
 | Training Compliance | % facilities with Lulus training status | Lulus / Total trained | `≥ 95%` |
 | Handover Completion | % formal handovers with all documents uploaded | Selesai with BASTO+STTB+BA ASPAK / Total | 100% |
 | User Adoption | % facilities logging in at least once per week | Active facility logins / Total registered facilities | `≥ 80%` |
-| Service Utilization | Patient visit growth at equipped Puskesmas | Visits post-IHSS vs baseline (Kemenkes data) | +15% |
+| Service Utilization | Patient visit growth at equipped Puskesmas | Aggregated facility reports/imports; visits post-IHSS vs baseline. No patient-identifiable data. | +15% (planning estimate) |
+
+> **Measurement gate:** Service utilization is measured from facility-level aggregate reports, not from patient records. Phase 2 uses manual/CSV import; Phase 3 may use ASPAK or Kemenkes reporting. The +15% target is an estimate and must be re-baselined once a verified source and measurement period exist.
 
 # G. Constraints & Risk Register
 

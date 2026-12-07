@@ -122,24 +122,26 @@ The UAT process pursues the following objectives, each aligned to a correspondin
 
 | **Entity** | **Test Records** | **Details** |
 | ------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Regions | 5 | JAWA BARAT (KAB. BANDUNG, KAB. BOGOR), DKI JAKARTA, JAWA TENGAH, SULAWESI SELATAN |
-| Facilities | 10 | 6 Puskesmas (PSKMS-UAT-001 to 006), 2 RSUD (RSUD-UAT-001, 002), 2 Puskesmas in 3T region |
+| Regions | 5 | KAB. BANDUNG, KAB. BOGOR (JAWA BARAT), KOTA ADM. JAKARTA PUSAT (DKI JAKARTA), KOTA SEMARANG (JAWA TENGAH), KOTA MAKASSAR (SULAWESI SELATAN) |
+| Facilities | 10 | 6 Puskesmas (PSKMS-UAT-001 to 006), 2 RSUD (RSUD-UAT-001, 002), 2 Puskesmas in 3T region (PSKMS-3T-001, 002) |
 | Users | 9 accounts | 2 Facility Admins, 2 Field Engineers, 2 Platform Admins, 2 Dinas Kesehatan, 1 Kemenkes |
 | Equipment | 20 | Neonatal Straight Blade Laryngoscopes (8 units), Infusion Pump (6 units), Pulse Oximeter (6 units) — across various lifecycle stages |
 | Distributions | 6 | 2 completed (Selesai), 2 in delivery (On Delivery), 2 pending receipt — pre-assigned to test facilities |
 | Fault Tickets | 5 | 1 Pending, 1 On Progress (with messages), 1 Selesai (with BA Penyelesaian), 2 Pending SLA breach simulation |
-| PM Schedules | 10 | 5 upcoming (due in 14 days — for alert testing), 3 overdue, 2 completed with next-cycle generated |
+| PM Schedules | 10 base rows | 5 upcoming (due in 14 days — for alert testing), 3 overdue, 2 completed. Completion generates the next cycle, so the table holds 12 rows after seeding. |
 
 ## **4.3 Test User Credentials**
 
 | **Test Role** | **Username** | **Default Password** | **Facility / Scope** |
 | --------------- | ------------- | -------------------- | --------------------------------------- |
 | Facility Admin | UAT-FA-001 | UATtest@2026 | PSKMS-UAT-001 (Puskesmas Bandung 1) |
-| Facility Admin | UAT-FA-002 | UATtest@2026 | PSKMS-UAT-003 (Puskesmas 3T Region) |
+| Facility Admin | UAT-FA-002 | UATtest@2026 | PSKMS-3T-001 (Puskesmas 3T Region) |
 | Field Engineer | UAT-ENG-001 | UATtest@2026 | Assigned to KAB. BANDUNG facilities |
 | Field Engineer | UAT-ENG-002 | UATtest@2026 | Assigned to SULAWESI SELATAN facilities |
 | Platform Admin | UAT-ADMIN-001 | UATtest@2026 | All facilities (national scope) |
+| Platform Admin | UAT-ADMIN-002 | UATtest@2026 | All facilities (national scope; backup operator) |
 | Dinas Kesehatan | UAT-DK-001 | UATtest@2026 | JAWA BARAT regional scope |
+| Dinas Kesehatan | UAT-DK-002 | UATtest@2026 | SULAWESI SELATAN regional scope |
 | Kemenkes | UAT-KMK-001 | UATtest@2026 | National scope — read-only dashboard |
 
 # **5\. Entry & Exit Criteria**
@@ -278,7 +280,7 @@ Each test case follows the format: TC-ID | Test Case Name | Step-by-step test pr
 | **TC-LK-07** | Ticket closure — requires BA Penyelesaian Keluhan | 1\. Login as Platform Admin2. Open On Progress ticket3. Attempt to click 'Selesai' WITHOUT uploading BA Penyelesaian Keluhan | 'Selesai' button is disabled or system displays validation error: 'BA Penyelesaian Keluhan harus diunggah sebelum menutup tiket.' | Platform Admin | **Critical** | **Pending** |
 | **TC-LK-08** | Ticket closure — with BA Penyelesaian Keluhan | 1\. Upload BA Penyelesaian Keluhan PDF into ticket2. Click 'Selesai' | Ticket status → Selesai. resolved_at timestamp set. Downtime record closed (status → RESOLVED, resolved_hours calculated). Equipment status → ACTIVE. Facility Admin notified. | Platform Admin | **Critical** | **Pending** |
 | **TC-LK-09** | SLA auto-breach — Downtime auto-created after 24 hours | 1\. Simulate: set a Pending ticket's sla_deadline to 1 minute in the past2. Wait for the SLA background job to run (or trigger manually in staging)3. Check Monitoring Downtime | New Downtime record created automatically with trigger_type = AUTO_SLA. Platform Admin receives escalation notification. Ticket flagged in admin view. | Platform Admin (observe) | **Critical** | **Pending** |
-| **TC-LK-10** | Facility Admin cannot see tickets from other facilities | 1\. Login as Facility Admin (UAT-FA-002 — different facility)2. Navigate to Laporan Kendala | Only tickets created by PSKMS-UAT-003 visible. Tickets from PSKMS-UAT-001 (UAT-FA-001's facility) are NOT accessible. | Facility Admin | **Critical** | **Pending** |
+| **TC-LK-10** | Facility Admin cannot see tickets from other facilities | 1\. Login as Facility Admin (UAT-FA-002 — different facility)2. Navigate to Laporan Kendala | Only tickets created by PSKMS-3T-001 are visible. Tickets from PSKMS-UAT-001 (UAT-FA-001's facility) are NOT accessible. | Facility Admin | **Critical** | **Pending** |
 
 ## **8.8 Module: Monitoring Downtime**
 

@@ -75,11 +75,11 @@
     - [13.1 What Each Role Sees (UI-Level Enforcement)](#131-what-each-role-sees-ui-level-enforcement)
     - [13.2 Dashboard Layout per Role](#132-dashboard-layout-per-role)
   - [14. PWA & Offline UI Implementation](#14-pwa-offline-ui-implementation)
-    - [14.1 Offline Detection Hook](#141-offline-detection-hook)
+    - [14.1 Offline Detection Composable](#141-offline-detection-composable)
     - [14.2 Offline Banner](#142-offline-banner)
     - [14.3 Offline Queue Badge](#143-offline-queue-badge)
   - [15. Notification Bell — Full Spec](#15-notification-bell-full-spec)
-  - [16. Tailwind Config (Complete)](#16-tailwind-config-complete)
+  - [16. Tailwind CSS v4 Configuration](#16-tailwind-css-v4-configuration)
   - [17. Component Installation Checklist](#17-component-installation-checklist)
   - [18. File Naming Conventions](#18-file-naming-conventions)
   - [19. Anti-Patterns — Never Do These](#19-anti-patterns-never-do-these)
@@ -88,7 +88,7 @@
 
 ## 0. Context Snapshot
 
-You are building the UI for **IHSS — Indonesia Health Systems Strengthening**, a government-grade SaaS platform operated by **IHSS Contributors**. The platform manages the full lifecycle of medical devices (Alat Kesehatan) distributed to Indonesia's public health facilities — Puskesmas and RSUD — across all 34 provinces.
+You are building the UI for **IHSS — Indonesia Health Systems Strengthening**, a government-grade SaaS platform operated by **IHSS Contributors**. The platform manages the full lifecycle of medical devices (Alat Kesehatan) distributed to Indonesia's public health facilities — Puskesmas and RSUD — across all 38 provinces.
 
 ### What the platform does (modules)
 
@@ -610,61 +610,50 @@ Every page must use one of these canonical content grid patterns. Do not invent 
 
 ### 6.3 Page Header Component
 
-Every module page starts with a consistent PageHeader. Generate it as:
+Every module page starts with a consistent `PageHeader`. Nuxt auto-imports components in `components/`, so the file is used as `<IhssPageHeader>`.
 
-// components/ihss/page-header.tsx
-
-interface PageHeaderProps {
-
-title: string;
-
-description?: string;
-
-actions?: Vue.VueNode; // buttons top-right
-
-breadcrumb?: BreadcrumbItem\[\];
-
+```vue
+<!-- components/ihss/PageHeader.vue -->
+<script setup lang="ts">
+interface BreadcrumbItem {
+  label: string
+  href?: string
 }
 
-// Renders:
+const props = defineProps<{
+  title: string
+  description?: string
+  breadcrumb?: BreadcrumbItem[]
+}>()
+</script>
 
-// \[Breadcrumb trail\]
+<template>
+  <div class="space-y-1 mb-6">
+    <Breadcrumb v-if="props.breadcrumb?.length">
+      <BreadcrumbList>
+        <template v-for="(item, index) in props.breadcrumb" :key="item.label">
+          <BreadcrumbItem>
+            <BreadcrumbLink v-if="item.href" :href="item.href">{{ item.label }}</BreadcrumbLink>
+            <BreadcrumbPage v-else>{{ item.label }}</BreadcrumbPage>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator v-if="index < props.breadcrumb.length - 1" />
+        </template>
+      </BreadcrumbList>
+    </Breadcrumb>
 
-// \[Title\] \[Actions\]
+    <div class="flex items-center justify-between gap-4">
+      <h1 class="text-2xl font-bold text-foreground">{{ props.title }}</h1>
+      <div class="flex items-center gap-2">
+        <slot name="actions" />
+      </div>
+    </div>
 
-// \[Description — optional\]
-
-// ───────────────────────────────────── (Separator)
-
-// Example output:
-
-&lt;div class="space-y-1 mb-6"&gt;
-
-&lt;Breadcrumb&gt;
-
-&lt;BreadcrumbList&gt;
-
-&lt;BreadcrumbItem&gt;&lt;BreadcrumbLink href="/dashboard"&gt;Dashboard&lt;/BreadcrumbLink&gt;&lt;/BreadcrumbItem&gt;
-
-&lt;BreadcrumbSeparator /&gt;
-
-&lt;BreadcrumbItem&gt;&lt;BreadcrumbPage&gt;Distribusi&lt;/BreadcrumbPage&gt;&lt;/BreadcrumbItem&gt;
-
-&lt;/BreadcrumbList&gt;
-
-&lt;/Breadcrumb&gt;
-
-&lt;div class="flex items-center justify-between"&gt;
-
-&lt;h1 class="text-2xl font-bold text-foreground"&gt;Distribusi&lt;/h1&gt;
-
-{actions}
-
-&lt;/div&gt;
-
-{description && &lt;p class="text-sm text-muted-foreground"&gt;{description}&lt;/p&gt;}
-
-&lt;/div&gt;
+    <p v-if="props.description" class="text-sm text-muted-foreground">
+      {{ props.description }}
+    </p>
+  </div>
+</template>
+```
 
 ## 7. Component Specifications
 
@@ -672,280 +661,186 @@ breadcrumb?: BreadcrumbItem\[\];
 
 This is the most frequently rendered component. Every instance must be consistent.
 
-// components/ihss/status-badge.tsx
-
-import { cn } from '@/lib/utils';
+```vue
+<!-- components/ihss/StatusBadge.vue -->
+<script setup lang="ts">
+import { computed } from 'vue'
+import { cn } from '~/lib/utils'
 
 type StatusKey =
+  | 'ACTIVE' | 'DOWNTIME' | 'UNDER_MAINTENANCE' | 'PENDING_DELIVERY'
+  | 'ON_DELIVERY' | 'DELIVERED' | 'INSTALLATION' | 'FUNCTIONAL_TEST'
+  | 'TRAINING' | 'HANDOVER' | 'DECOMMISSIONED'
+  | 'PENDING' | 'ON_PROGRESS' | 'SELESAI'
+  | 'LULUS' | 'GAGAL' | 'BELUM_SELESAI' | 'MENUNGGU_JADWAL'
+  | 'TERJADWAL' | 'BELUM_DILAKSANAKAN' | 'RESOLVED'
 
-| 'ACTIVE' | 'DOWNTIME' | 'UNDER_MAINTENANCE' | 'PENDING_DELIVERY'
+const props = defineProps<{
+  status: string
+  class?: string
+}>()
 
-| 'ON_DELIVERY' | 'DELIVERED' | 'INSTALLATION' | 'FUNCTIONAL_TEST'
-
-| 'TRAINING' | 'HANDOVER' | 'DECOMMISSIONED'
-
-| 'PENDING' | 'ON_PROGRESS' | 'SELESAI'
-
-| 'LULUS' | 'GAGAL' | 'BELUM_SELESAI' | 'MENUNGGU_JADWAL'
-
-| 'TERJADWAL' | 'BELUM_DILAKSANAKAN' | 'RESOLVED';
-
-const CONFIG: Record&lt;StatusKey, { label: string; bg: string; text: string; dot: string }&gt; = {
-
-ACTIVE: { label: 'Aktif', bg: 'bg-green-50', text: 'text-green-800', dot: 'bg-green-500' },
-
-DOWNTIME: { label: 'Downtime', bg: 'bg-red-50', text: 'text-red-800', dot: 'bg-red-500' },
-
-UNDER_MAINTENANCE: { label: 'Maintenance', bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500' },
-
-PENDING_DELIVERY: { label: 'Menunggu Kirim', bg: 'bg-zinc-100', text: 'text-zinc-600', dot: 'bg-zinc-400' },
-
-ON_DELIVERY: { label: 'On Delivery', bg: 'bg-amber-50', text: 'text-amber-800', dot: 'bg-amber-500' },
-
-DELIVERED: { label: 'Terkirim', bg: 'bg-sky-50', text: 'text-sky-800', dot: 'bg-sky-500' },
-
-INSTALLATION: { label: 'Instalasi', bg: 'bg-purple-50', text: 'text-purple-800', dot: 'bg-purple-500' },
-
-FUNCTIONAL_TEST: { label: 'Uji Fungsi', bg: 'bg-indigo-50', text: 'text-indigo-800', dot: 'bg-indigo-500' },
-
-TRAINING: { label: 'Pelatihan', bg: 'bg-sky-50', text: 'text-sky-800', dot: 'bg-sky-500' },
-
-HANDOVER: { label: 'Serah Terima', bg: 'bg-teal-50', text: 'text-teal-800', dot: 'bg-teal-500' },
-
-DECOMMISSIONED: { label: 'Dinonaktifkan', bg: 'bg-zinc-100', text: 'text-zinc-500', dot: 'bg-zinc-300' },
-
-PENDING: { label: 'Pending', bg: 'bg-amber-50', text: 'text-amber-800', dot: 'bg-amber-500' },
-
-ON_PROGRESS: { label: 'On Progress', bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500' },
-DOWNTIME_ON_PROGRESS: { label: 'On Progress', bg: 'bg-amber-50', text: 'text-amber-800', dot: 'bg-amber-500' },
-
-SELESAI: { label: 'Selesai', bg: 'bg-green-50', text: 'text-green-800', dot: 'bg-green-500' },
-
-LULUS: { label: 'Lulus', bg: 'bg-green-50', text: 'text-green-800', dot: 'bg-green-500' },
-
-GAGAL: { label: 'Gagal', bg: 'bg-red-50', text: 'text-red-800', dot: 'bg-red-500' },
-
-BELUM_SELESAI: { label: 'Belum Selesai', bg: 'bg-zinc-100', text: 'text-zinc-600', dot: 'bg-zinc-400' },
-
-MENUNGGU_JADWAL: { label: 'Menunggu Jadwal', bg: 'bg-purple-50', text: 'text-purple-800', dot: 'bg-purple-500' },
-
-TERJADWAL: { label: 'Terjadwal', bg: 'bg-sky-50', text: 'text-sky-800', dot: 'bg-sky-500' },
-
-BELUM_DILAKSANAKAN: { label: 'Belum Dilaksanakan', bg: 'bg-zinc-100', text: 'text-zinc-500', dot: 'bg-zinc-300' },
-
-RESOLVED: { label: 'Resolved', bg: 'bg-green-50', text: 'text-green-800', dot: 'bg-green-500' },
-
-};
-
-export function StatusBadge({ status, className }: { status: string; className?: string }) {
-
-const config = CONFIG\[status as StatusKey\] ?? CONFIG.BELUM_SELESAI;
-
-return (
-
-<span class={cn(
-
-'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap',
-
-config.bg, config.text, className
-
-)}>
-
-&lt;span class={cn('h-1.5 w-1.5 rounded-full shrink-0', config.dot)} /&gt;
-
-{config.label}
-
-&lt;/span&gt;
-
-);
-
+const CONFIG: Record<StatusKey, { label: string, bg: string, text: string, dot: string }> = {
+  ACTIVE: { label: 'Aktif', bg: 'bg-green-50', text: 'text-green-800', dot: 'bg-green-500' },
+  DOWNTIME: { label: 'Downtime', bg: 'bg-red-50', text: 'text-red-800', dot: 'bg-red-500' },
+  UNDER_MAINTENANCE: { label: 'Maintenance', bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500' },
+  PENDING_DELIVERY: { label: 'Menunggu Kirim', bg: 'bg-zinc-100', text: 'text-zinc-600', dot: 'bg-zinc-400' },
+  ON_DELIVERY: { label: 'On Delivery', bg: 'bg-amber-50', text: 'text-amber-800', dot: 'bg-amber-500' },
+  DELIVERED: { label: 'Terkirim', bg: 'bg-sky-50', text: 'text-sky-800', dot: 'bg-sky-500' },
+  INSTALLATION: { label: 'Instalasi', bg: 'bg-purple-50', text: 'text-purple-800', dot: 'bg-purple-500' },
+  FUNCTIONAL_TEST: { label: 'Uji Fungsi', bg: 'bg-indigo-50', text: 'text-indigo-800', dot: 'bg-indigo-500' },
+  TRAINING: { label: 'Pelatihan', bg: 'bg-sky-50', text: 'text-sky-800', dot: 'bg-sky-500' },
+  HANDOVER: { label: 'Serah Terima', bg: 'bg-teal-50', text: 'text-teal-800', dot: 'bg-teal-500' },
+  DECOMMISSIONED: { label: 'Dinonaktifkan', bg: 'bg-zinc-100', text: 'text-zinc-500', dot: 'bg-zinc-300' },
+  PENDING: { label: 'Pending', bg: 'bg-amber-50', text: 'text-amber-800', dot: 'bg-amber-500' },
+  ON_PROGRESS: { label: 'On Progress', bg: 'bg-blue-50', text: 'text-blue-800', dot: 'bg-blue-500' },
+  SELESAI: { label: 'Selesai', bg: 'bg-green-50', text: 'text-green-800', dot: 'bg-green-500' },
+  LULUS: { label: 'Lulus', bg: 'bg-green-50', text: 'text-green-800', dot: 'bg-green-500' },
+  GAGAL: { label: 'Gagal', bg: 'bg-red-50', text: 'text-red-800', dot: 'bg-red-500' },
+  BELUM_SELESAI: { label: 'Belum Selesai', bg: 'bg-zinc-100', text: 'text-zinc-600', dot: 'bg-zinc-400' },
+  MENUNGGU_JADWAL: { label: 'Menunggu Jadwal', bg: 'bg-purple-50', text: 'text-purple-800', dot: 'bg-purple-500' },
+  TERJADWAL: { label: 'Terjadwal', bg: 'bg-sky-50', text: 'text-sky-800', dot: 'bg-sky-500' },
+  BELUM_DILAKSANAKAN: { label: 'Belum Dilaksanakan', bg: 'bg-zinc-100', text: 'text-zinc-500', dot: 'bg-zinc-300' },
+  RESOLVED: { label: 'Resolved', bg: 'bg-green-50', text: 'text-green-800', dot: 'bg-green-500' },
 }
+
+const config = computed(() => CONFIG[props.status as StatusKey] ?? CONFIG.BELUM_SELESAI)
+</script>
+
+<template>
+  <span
+    :class="cn(
+      'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap',
+      config.bg, config.text, props.class,
+    )"
+  >
+    <span :class="cn('h-1.5 w-1.5 rounded-full shrink-0', config.dot)" />
+    {{ config.label }}
+  </span>
+</template>
+```
 
 ### 7.2 KPI Card — Full Implementation
 
-// components/ihss/kpi-card.tsx
+```vue
+<!-- components/ihss/KPICard.vue -->
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { Component } from 'vue'
+import { Card, CardContent } from '~/components/ui/card'
+import { cn } from '~/lib/utils'
 
-import { type LucideIcon } from 'lucide-vue-next';
-
-import { Card, CardContent } from '@/components/ui/card';
-
-import { cn } from '@/lib/utils';
-
-interface KPICardProps {
-
-title: string;
-
-value: number | string;
-
-icon: LucideIcon;
-
-variant?: 'default' | 'success' | 'warning' | 'destructive' | 'info';
-
-delta?: { value: number; label: string };
-
-loading?: boolean;
-
-}
+const props = defineProps<{
+  title: string
+  value: number | string
+  icon: Component
+  variant?: 'default' | 'success' | 'warning' | 'destructive' | 'info'
+  delta?: { value: number, label: string }
+  loading?: boolean
+}>()
 
 const VARIANTS = {
-
-default: { card: '', icon: 'bg-zinc-100 text-zinc-500', value: 'text-foreground' },
-
-success: { card: 'border-green-200', icon: 'bg-green-100 text-green-600', value: 'text-green-700' },
-
-warning: { card: 'border-amber-200', icon: 'bg-amber-100 text-amber-600', value: 'text-amber-700' },
-
-destructive: { card: 'border-red-200', icon: 'bg-red-100 text-red-600', value: 'text-red-700' },
-
-info: { card: 'border-blue-200', icon: 'bg-blue-100 text-blue-600', value: 'text-blue-700' },
-
-};
-
-export function KPICard({ title, value, icon: Icon, variant = 'default', delta, loading }: KPICardProps) {
-
-const v = VARIANTS\[variant\];
-
-if (loading) {
-
-return (
-
-&lt;Card class="animate-pulse"&gt;
-
-&lt;CardContent class="pt-6 pb-4 px-6"&gt;
-
-&lt;div class="h-4 bg-zinc-200 rounded w-24 mb-3" /&gt;
-
-&lt;div class="h-8 bg-zinc-200 rounded w-16" /&gt;
-
-&lt;/CardContent&gt;
-
-&lt;/Card&gt;
-
-);
-
+  default: { card: '', icon: 'bg-zinc-100 text-zinc-500', value: 'text-foreground' },
+  success: { card: 'border-green-200', icon: 'bg-green-100 text-green-600', value: 'text-green-700' },
+  warning: { card: 'border-amber-200', icon: 'bg-amber-100 text-amber-600', value: 'text-amber-700' },
+  destructive: { card: 'border-red-200', icon: 'bg-red-100 text-red-600', value: 'text-red-700' },
+  info: { card: 'border-blue-200', icon: 'bg-blue-100 text-blue-600', value: 'text-blue-700' },
 }
 
-return (
+const v = computed(() => VARIANTS[props.variant ?? 'default'])
+</script>
 
-&lt;Card class={cn('shadow-sm transition-shadow hover:shadow-md', v.card)}&gt;
+<template>
+  <Card v-if="props.loading" class="animate-pulse">
+    <CardContent class="pt-6 pb-4 px-6">
+      <div class="h-4 bg-zinc-200 rounded w-24 mb-3" />
+      <div class="h-8 bg-zinc-200 rounded w-16" />
+    </CardContent>
+  </Card>
 
-&lt;CardContent class="pt-6 pb-4 px-6"&gt;
-
-&lt;div class="flex items-start justify-between gap-4"&gt;
-
-&lt;div class="min-w-0"&gt;
-
-&lt;p class="text-sm font-medium text-muted-foreground truncate"&gt;{title}&lt;/p&gt;
-
-&lt;p class={cn('text-3xl font-bold mt-1 tabular-nums', v.value)}&gt;{value}&lt;/p&gt;
-
-{delta && (
-
-&lt;p class="text-xs text-muted-foreground mt-1 flex items-center gap-1"&gt;
-
-&lt;span&gt;{delta.value >= 0 ? '↑' : '↓'}&lt;/span&gt;
-
-&lt;span&gt;{Math.abs(delta.value)}% {delta.label}&lt;/span&gt;
-
-&lt;/p&gt;
-
-)}
-
-&lt;/div&gt;
-
-&lt;div class={cn('h-12 w-12 rounded-xl flex items-center justify-center shrink-0', v.icon)}&gt;
-
-&lt;Icon class="h-6 w-6" /&gt;
-
-&lt;/div&gt;
-
-&lt;/div&gt;
-
-&lt;/CardContent&gt;
-
-&lt;/Card&gt;
-
-);
-
-}
+  <Card v-else :class="cn('shadow-sm transition-shadow hover:shadow-md', v.card)">
+    <CardContent class="pt-6 pb-4 px-6">
+      <div class="flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          <p class="text-sm font-medium text-muted-foreground truncate">{{ props.title }}</p>
+          <p :class="cn('text-3xl font-bold mt-1 tabular-nums', v.value)">{{ props.value }}</p>
+          <p v-if="props.delta" class="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+            <span>{{ props.delta.value >= 0 ? '↑' : '↓' }}</span>
+            <span>{{ Math.abs(props.delta.value) }}% {{ props.delta.label }}</span>
+          </p>
+        </div>
+        <div :class="cn('h-12 w-12 rounded-xl flex items-center justify-center shrink-0', v.icon)">
+          <component :is="props.icon" class="h-6 w-6" />
+        </div>
+      </div>
+    </CardContent>
+  </Card>
+</template>
+```
 
 ### 7.3 DataTable Toolbar — Standard Pattern
 
 Every list-view toolbar must follow this exact structure. Do not add or remove elements without documented reason.
 
-// Standard DataTable Toolbar
+```vue
+<!-- components/ihss/DataTableToolbar.vue -->
+<script setup lang="ts">
+import { Filter, Plus, RefreshCw, Search, X } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
+import { Input } from '~/components/ui/input'
 
-&lt;div class="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between"&gt;
+const props = defineProps<{
+  modelValue: string
+  placeholder: string
+  isRefreshing?: boolean
+  createLabel?: string
+}>()
 
-{/\* Left: Search \*/}
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+  filter: []
+  refresh: []
+  create: []
+}>()
+</script>
 
-&lt;div class="relative w-full sm:w-72"&gt;
+<template>
+  <div class="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
+    <div class="relative w-full sm:w-72">
+      <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <Input
+        :model-value="props.modelValue"
+        :placeholder="props.placeholder"
+        class="pl-9 h-9"
+        @update:model-value="emit('update:modelValue', $event)"
+      />
+      <button
+        v-if="props.modelValue"
+        class="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+        aria-label="Hapus pencarian"
+        @click="emit('update:modelValue', '')"
+      >
+        <X class="h-4 w-4" />
+      </button>
+    </div>
 
-&lt;Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" /&gt;
-
-<Input
-
-placeholder={placeholder} // Module-specific placeholder
-
-value={searchQuery}
-
-onChange={(e) => setSearchQuery(e.target.value)}
-
-class="pl-9 h-9"
-
-/>
-
-{searchQuery && (
-
-&lt;button onClick={() =&gt; setSearchQuery('')}
-
-class="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-
-&lt;X class="h-4 w-4" /&gt;
-
-&lt;/button&gt;
-
-)}
-
-&lt;/div&gt;
-
-{/\* Right: Actions \*/}
-
-&lt;div class="flex items-center gap-2 shrink-0"&gt;
-
-&lt;Button variant="outline" size="sm" onClick={onFilter} class="h-9"&gt;
-
-&lt;Filter class="h-4 w-4 mr-2" /&gt;
-
-&lt;span class="hidden sm:inline"&gt;Filter&lt;/span&gt;
-
-&lt;/Button&gt;
-
-&lt;Button variant="outline" size="sm" onClick={onRefresh} disabled={isRefreshing} class="h-9"&gt;
-
-&lt;RefreshCw class={cn("h-4 w-4", isRefreshing && "animate-spin")} /&gt;
-
-&lt;span class="sr-only"&gt;Refresh&lt;/span&gt;
-
-&lt;/Button&gt;
-
-{/\* Primary CTA — only on modules that support creation \*/}
-
-{onCreate && (
-
-&lt;Button size="sm" onClick={onCreate} class="h-9"&gt;
-
-&lt;Plus class="h-4 w-4 mr-2" /&gt;
-
-{createLabel}
-
-&lt;/Button&gt;
-
-)}
-
-&lt;/div&gt;
-
-&lt;/div&gt;
+    <div class="flex items-center gap-2 shrink-0">
+      <Button variant="outline" size="sm" class="h-9" @click="emit('filter')">
+        <Filter class="h-4 w-4 mr-2" />
+        <span class="hidden sm:inline">Filter</span>
+      </Button>
+      <Button variant="outline" size="sm" class="h-9" :disabled="props.isRefreshing" @click="emit('refresh')">
+        <RefreshCw :class="['h-4 w-4', props.isRefreshing && 'animate-spin']" />
+        <span class="sr-only">Refresh</span>
+      </Button>
+      <Button v-if="props.createLabel" size="sm" class="h-9" @click="emit('create')">
+        <Plus class="h-4 w-4 mr-2" />
+        {{ props.createLabel }}
+      </Button>
+    </div>
+  </div>
+</template>
+```
 
 // ── Search placeholders by module ──────────────────────────────
 
@@ -1011,45 +906,33 @@ Status (StatusBadge) | Aksi (⋮)
 
 Every module list has a dedicated empty state. Render when data.length === 0 AND loading is complete.
 
-// components/ihss/empty-state.tsx
+```vue
+<!-- components/ihss/EmptyState.vue -->
+<script setup lang="ts">
+import type { Component } from 'vue'
+import { Button } from '~/components/ui/button'
 
-interface EmptyStateProps {
+const props = defineProps<{
+  icon: Component
+  title: string
+  description: string
+  action?: { label: string, onClick: () => void }
+}>()
+</script>
 
-icon: LucideIcon;
-
-title: string; // Short heading
-
-description: string; // Explanatory sentence
-
-action?: { label: string; onClick: () => void }; // Optional CTA
-
-}
-
-// Render:
-
-&lt;div class="flex flex-col items-center justify-center py-16 px-4 text-center"&gt;
-
-&lt;div class="h-16 w-16 rounded-2xl bg-zinc-100 flex items-center justify-center mb-4"&gt;
-
-&lt;Icon class="h-8 w-8 text-zinc-400" /&gt;
-
-&lt;/div&gt;
-
-&lt;h3 class="text-base font-semibold text-foreground mb-1"&gt;{title}&lt;/h3&gt;
-
-&lt;p class="text-sm text-muted-foreground max-w-sm"&gt;{description}&lt;/p&gt;
-
-{action && (
-
-&lt;Button variant="outline" class="mt-4" onClick={action.onClick}&gt;
-
-{action.label}
-
-&lt;/Button&gt;
-
-)}
-
-&lt;/div&gt;
+<template>
+  <div class="flex flex-col items-center justify-center py-16 px-4 text-center">
+    <div class="h-16 w-16 rounded-2xl bg-zinc-100 flex items-center justify-center mb-4">
+      <component :is="props.icon" class="h-8 w-8 text-zinc-400" />
+    </div>
+    <h3 class="text-base font-semibold text-foreground mb-1">{{ props.title }}</h3>
+    <p class="text-sm text-muted-foreground max-w-sm">{{ props.description }}</p>
+    <Button v-if="props.action" variant="outline" class="mt-4" @click="props.action.onClick()">
+      {{ props.action.label }}
+    </Button>
+  </div>
+</template>
+```
 
 // ── Empty state text by module and context ─────────────────────────
 
@@ -1335,7 +1218,7 @@ Maximum file size {maxSizeMB} MB
 
 &lt;/div&gt;
 
-&lt;button onClick={onRemove} class="text-muted-foreground hover:text-destructive"&gt;
+&lt;button @click="onRemove" class="text-muted-foreground hover:text-destructive"&gt;
 
 &lt;X class="h-4 w-4" /&gt;
 
@@ -1923,97 +1806,60 @@ Row 3: RPJMN Progress tracker — card per KPI with target vs actual progress ba
 
 ## 14. PWA & Offline UI Implementation
 
-### 14.1 Offline Detection Hook
+### 14.1 Offline Detection Composable
 
-// hooks/use-offline.ts
+```ts
+// composables/useOffline.ts
+export function useOffline() {
+  const isOffline = ref(!navigator.onLine)
 
-import { useEffect, useState } from 'vue';
+  const handleOnline = () => { isOffline.value = false }
+  const handleOffline = () => { isOffline.value = true }
 
-export function useIsOffline(): boolean {
+  onMounted(() => {
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+  })
 
-const \[isOffline, setIsOffline\] = ref(!navigator.onLine);
+  onUnmounted(() => {
+    window.removeEventListener('online', handleOnline)
+    window.removeEventListener('offline', handleOffline)
+  })
 
-onMounted(() => {
-
-const handleOnline = () => isOffline.value = false;
-
-const handleOffline = () => isOffline.value = true;
-
-window.addEventListener('online', handleOnline);
-
-window.addEventListener('offline', handleOffline);
-
-return () => {
-
-window.removeEventListener('online', handleOnline);
-
-window.removeEventListener('offline', handleOffline);
-
-};
-
-}, \[\]);
-
-return isOffline;
-
+  return { isOffline }
 }
+```
 
 ### 14.2 Offline Banner
 
-// components/ihss/offline-banner.tsx
+```vue
+<!-- components/ihss/OfflineBanner.vue -->
+<script setup lang="ts">
+import { X, WifiOff } from 'lucide-vue-next'
 
-// Position: sticky below TopBar, above page content
+const { isOffline } = useOffline()
+const dismissed = ref(false)
 
-// Does NOT push content down — uses pointer-events: none when hidden
+watch(isOffline, (offline) => {
+  if (!offline) dismissed.value = false
+})
+</script>
 
-export function OfflineBanner() {
-
-const isOffline = useIsOffline();
-
-const \[dismissed, setDismissed\] = useState(false);
-
-// Auto-show when offline, auto-reset dismiss when back online
-
-useEffect(() => {
-
-if (!isOffline) setDismissed(false);
-
-}, \[isOffline\]);
-
-if (!isOffline || dismissed) return null;
-
-return (
-
-<div class="sticky top-14 z-30 flex items-center gap-3 px-4 py-2.5
-
-bg-amber-50 border-b border-amber-200 text-amber-800">
-
-&lt;WifiOff class="h-4 w-4 shrink-0" /&gt;
-
-&lt;p class="text-sm font-medium flex-1"&gt;
-
-Anda sedang offline. Beberapa fitur mungkin tidak tersedia.
-
-&lt;/p&gt;
-
-<button
-
-onClick={() => setDismissed(true)}
-
-class="text-amber-600 hover:text-amber-800"
-
-aria-label="Tutup"
-
-\>
-
-&lt;X class="h-4 w-4" /&gt;
-
-&lt;/button&gt;
-
-&lt;/div&gt;
-
-);
-
-}
+<template>
+  <div
+    v-if="isOffline && !dismissed"
+    class="sticky top-14 z-30 flex items-center gap-3 px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-amber-800"
+  >
+    <WifiOff class="h-4 w-4 shrink-0" />
+    <p class="text-sm font-medium flex-1">
+      Anda sedang offline. Beberapa fitur mungkin tidak tersedia.
+    </p>
+    <button class="text-amber-600 hover:text-amber-800" aria-label="Tutup" @click="dismissed = true">
+      <X class="h-4 w-4" />
+    </button>
+  </div>
+</template>
+```
 
 ### 14.3 Offline Queue Badge
 
@@ -2021,19 +1867,14 @@ aria-label="Tutup"
 
 // Show on mobile bottom nav "Laporan" tab:
 
-{queuedCount > 0 && (
-
-<span class="absolute -top-1 -right-1 h-5 w-5 rounded-full
-
-bg-amber-500 text-white text-xs font-bold
-
-flex items-center justify-center">
-
-{queuedCount > 9 ? '9+' : queuedCount}
-
-&lt;/span&gt;
-
-)}
+```vue
+<span
+  v-if="queuedCount > 0"
+  class="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center"
+>
+  {{ queuedCount > 9 ? '9+' : queuedCount }}
+</span>
+```
 
 ## 15. Notification Bell — Full Spec
 
@@ -2111,207 +1952,82 @@ HANDOVER_COMPLETE: { icon: ClipboardCheck, color: 'text-green-500', bg: 'bg-gree
 
 // Footer: "Lihat semua notifikasi" link → /notifikasi (future full page)
 
-## 16. Tailwind Config (Complete)
-
-// tailwind.config.ts / tailwind.config.js (per project setup) — copy this exactly
-
-import type { Config } from 'tailwindcss';
-
-const config: Config = {
-
-darkMode: \['class'\],
-
-content: \[
-
-'./pages/\*\*/\*.{ts,tsx}',
-
-'./components/\*\*/\*.{ts,tsx}',
-
-'./app/\*\*/\*.{ts,tsx}',
-
-'./src/\*\*/\*.{ts,tsx}',
-
-\],
-
-prefix: '',
-
-theme: {
-
-container: {
-
-center: true,
-
-padding: '2rem',
-
-screens: { '2xl': '1400px' },
-
-},
-
-extend: {
-
-fontFamily: {
-
-sans: \['var(--font-geist-sans)', 'system-ui', 'sans-serif'\],
-
-mono: \['var(--font-geist-mono)', 'monospace'\],
-
-},
-
-colors: {
-
-border: 'hsl(var(--border))',
-
-input: 'hsl(var(--input))',
-
-ring: 'hsl(var(--ring))',
-
-background: 'hsl(var(--background))',
-
-foreground: 'hsl(var(--foreground))',
-
-primary: {
-
-DEFAULT: 'hsl(var(--primary))',
-
-foreground: 'hsl(var(--primary-foreground))',
-
-},
-
-secondary: {
-
-DEFAULT: 'hsl(var(--secondary))',
-
-foreground: 'hsl(var(--secondary-foreground))',
-
-},
-
-destructive: {
-
-DEFAULT: 'hsl(var(--destructive))',
-
-foreground: 'hsl(var(--destructive-foreground))',
-
-},
-
-muted: {
-
-DEFAULT: 'hsl(var(--muted))',
-
-foreground: 'hsl(var(--muted-foreground))',
-
-},
-
-accent: {
-
-DEFAULT: 'hsl(var(--accent))',
-
-foreground: 'hsl(var(--accent-foreground))',
-
-},
-
-popover: {
-
-DEFAULT: 'hsl(var(--popover))',
-
-foreground: 'hsl(var(--popover-foreground))',
-
-},
-
-card: {
-
-DEFAULT: 'hsl(var(--card))',
-
-foreground: 'hsl(var(--card-foreground))',
-
-},
-
-// IHSS brand extensions
-
-brand: {
-
-950: '#1E3A5F',
-
-900: '#1F4E79',
-
-800: '#285E8A',
-
-600: '#2E75B6',
-
-400: '#4A90D9',
-
-200: '#8BBDD9',
-
-100: '#D6E4F0',
-
-50: '#EBF3FB',
-
-},
-
-sidebar: {
-
-bg: 'hsl(var(--sidebar-bg))',
-
-text: 'hsl(var(--sidebar-text))',
-
-'text-muted': 'hsl(var(--sidebar-text-muted))',
-
-'item-hover': 'hsl(var(--sidebar-item-hover))',
-
-'item-active':'hsl(var(--sidebar-item-active-bg))',
-
-border: 'hsl(var(--sidebar-border))',
-
-},
-
-},
-
-borderRadius: {
-
-lg: 'var(--radius)',
-
-md: 'calc(var(--radius) - 2px)',
-
-sm: 'calc(var(--radius) - 4px)',
-
-},
-
-keyframes: {
-
-'accordion-down': {
-
-from: { height: '0' },
-
-to: { height: 'var(--radix-accordion-content-height)' },
-
-},
-
-'accordion-up': {
-
-from: { height: 'var(--radix-accordion-content-height)' },
-
-to: { height: '0' },
-
-},
-
-},
-
-animation: {
-
-'accordion-down': 'accordion-down 0.2s ease-out',
-
-'accordion-up': 'accordion-up 0.2s ease-out',
-
-},
-
-},
-
-},
-
-plugins: \[require('tailwindcss-animate')\],
-
-};
-
-export default config;
+## 16. Tailwind CSS v4 Configuration
+
+Tailwind v4 is CSS-first. There is no `tailwind.config.js`. Design tokens live in `app/assets/css/main.css` and are exposed as utilities through `@theme`.
+
+```css
+/* app/assets/css/main.css */
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --primary: oklch(0.42 0.09 249);
+  --primary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --border: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+  --sidebar-bg: #1F4E79;
+  --sidebar-item-active-bg: #2E6DA4;
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --primary: oklch(0.65 0.12 249);
+  --primary-foreground: oklch(0.2 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --border: oklch(1 0 0 / 12%);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-sidebar-bg: var(--sidebar-bg);
+  --color-sidebar-active: var(--sidebar-item-active-bg);
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono", monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+```
+
+`nuxt.config.ts`:
+
+```ts
+export default defineNuxtConfig({
+  modules: ['@nuxt/fonts', '@vite-pwa/nuxt'],
+  css: ['~/assets/css/main.css'],
+})
+```
+
+Rules:
+
+- Never reintroduce `tailwind.config.js` or `content` globs. Tailwind v4 detects content automatically.
+- Use semantic tokens (`bg-background`, `text-muted-foreground`, `border-border`), never raw hex values in components.
+- shadcn-vue components are generated against these variables; changing a variable updates every component.
 
 ## 17. Component Installation Checklist
 
@@ -2373,35 +2089,15 @@ npm install lucide-vue-next # Icons (likely already installed)
 
 ## 18. File Naming Conventions
 
-Component files: PascalCase.tsx → StatusBadge.tsx, KPICard.tsx
-
-Hook files: camelCase with use prefix → use-offline.ts, use-mobile.ts
-
-Utility files: camelCase → format-date.ts, cn.ts
-
-Pages follow Nuxt file-based routing (`pages/` or `app/`)
-
-Layout files: app.vue / layouts/default.vue
-
-API route files: route.ts
-
-Type definition: types.ts (per domain) → equipment.types.ts, ticket.types.ts
-
-Component locations:
-
-/components/ui/ → shadcn-vue generated components (do not modify directly)
-
-/components/ihss/ → IHSS-specific custom components
-
-/app/(dashboard)/ → Protected route group
-
-/app/(auth)/ → Auth route group (login, change-password)
-
-/lib/ → Utilities, API client, auth helpers
-
-/hooks/ → Custom Vue hooks
-
-/types/ → TypeScript type definitions
+- Components: PascalCase `.vue` files → `StatusBadge.vue`, `KPICard.vue`, `PageHeader.vue`.
+- Pages: Nuxt file-based routing in `app/pages/` → `app/pages/distribusi/index.vue`, `app/pages/distribusi/[id].vue`.
+- Layouts: `app/layouts/default.vue`, `app/layouts/auth.vue`.
+- Composables: camelCase with `use` prefix → `composables/useOffline.ts`, `composables/useAuth.ts`.
+- Utilities: camelCase → `lib/formatDate.ts`, `lib/utils.ts`.
+- Server API routes: `server/api/<module>/<action>.<method>.ts` → `server/api/tickets/create.post.ts`.
+- Type definitions: `types/equipment.ts`, `types/ticket.ts`.
+- shadcn-vue components: `app/components/ui/` (generated; do not edit by hand).
+- IHSS components: `app/components/ihss/` (PascalCase).
 
 ## 19. Anti-Patterns — Never Do These
 

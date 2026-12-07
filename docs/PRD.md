@@ -48,7 +48,7 @@ Vision: _"No medical device in Indonesia's public health system goes untracked, 
 | Dimension | Description |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | **Target Users** | Facility Admins (Puskesmas/RSUD), Biomedical Engineers, Platform Admins, Dinas Kesehatan (DinKes) Officers, Kemenkes Policy Makers. |
-| **Geographic Scope** | National — all 34 provinces, prioritizing 3T regions under the RPJMN (Rencana Pembangunan Jangka Menengah Nasional) mandate. |
+| **Geographic Scope** | National — all 38 provinces (current official count; verify against BPS/Kemendagri reference data before seeding), prioritizing 3T regions under the RPJMN (Rencana Pembangunan Jangka Menengah Nasional) mandate. Province count is reference data, not a code constant. |
 | **Deployment Model** | Cloud-hosted SaaS (Cloudflare global network); PWA with offline-first capability for remote areas |
 | **Integration Targets** | ASPAK (Kemenkes), BPJS Kesehatan, IoT device feeds (Phase 3), FHIR R4 (Phase 4) |
 | **Core Value Proposition** | Single platform replacing WhatsApp, Excel, paper BAST (Berita Acara Serah Terima) — from delivery tracking to downtime resolution |
@@ -75,11 +75,11 @@ Role-based authentication with facility code or username login. First-time users
 | **First-Login Password Change** | `Mandatory prompt on first login; form validation; success → redirect to dashboard; profile menu accessible anytime for subsequent changes` |
 | **Session Management** | JWT token with role payload; auto-logout on inactivity (configurable per role); refresh token rotation |
 | **Multi-Tenancy** | Each facility is an isolated data tenant; cross-facility data accessible only to Platform Admin, Dinas Kesehatan (regional scope), and Kemenkes (national scope) |
-| **Auth Identity Mapping (Decision Required)** | UX may allow facility code/username login. Canonical identity provider is Supabase Auth. Before implementation, define mapping: provisioned email identity + server-side facility-code/username alias lookup, or equivalent. Do not store separate password hashes outside Supabase Auth. |
+| **Auth Identity Mapping (Accepted — ADR 0004)** | Login accepts facility code or username. The server resolves `users.username` to the provisioned email identity, then calls Supabase Auth. No custom password store, no client-side identity lookup. First-login password change uses Supabase Auth's password update flow. See [`adr/0004-auth-identity-mapping.md`](adr/0004-auth-identity-mapping.md). |
 
 ## C.2 Panduan — Guidance & Documentation Hub
 
-A self-service knowledge center with three tabs, accessible from the main navigation:
+A self-service knowledge center with four tabs, accessible from the main navigation:
 
 | Tab | Contents | Actions Available |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
@@ -425,7 +425,7 @@ The platform provides an immutable audit log for accountability, compliance, and
 | **Phase 1 MVP** | Month 1–3 | • Facility login, RBAC, profile management• Equipment master registry• Distribution tracking (Distribusi) with Tanda Terima• Basic facility-level dashboard• Panduan module (videos + templates)• Laporan Kendala (basic ticketing + messaging)• Preventive Maintenance scheduling• In-app notifications (bell) | 100% pilot facilities onboarded; distribution tracking live; fault tickets operational; PM schedules generated |
 | **Phase 2 Core Operations** | Month 4–6 | • Uji Fungsi full workflow (4-step wizard)• Pelatihan scheduling & outcome tracking• Serah Terima with document upload/generation support (STTB, BASTO handover, BA ASPAK)• Monitoring Downtime (full SLA auto-logic)• Regional dashboard (Dinas Kesehatan view)• Offline PWA capability (Service Worker + IndexedDB)• Mobile-optimized UX testing | All lifecycle stages tracked digitally; 24hr SLA enforced; 80% facilities actively reporting; offline forms working in 3T pilot |
 | **Phase 3 Analytics & Integration** | Month 7–9 | • National KPI dashboard (Kemenkes view)• Equipment gap heatmaps by region• ASPAK export automation• Predictive maintenance alerts (rule-based: age + maintenance_counter + downtime frequency)• Supabase Email transactional notifications (baseline) and optional SMS/external campaign provider• OpenAPI 3.0 specification published• Anomaly detection for unusual downtime patterns | National dashboard live; ASPAK exports automated weekly; predictive alerts reducing PM overdue by 30%; Transactional email delivery working reliably |
-| **Phase 4 AI & National Scale** | Month 10–18 | • ML-based predictive maintenance (Random Forest on failure history)• Spare parts demand forecasting (Prophet time-series)• IoT device feed integration (connected devices)• FHIR R4 interoperability layer• Bahasa Indonesia AI chatbot for Panduan (RAG)• Full national rollout (all 34 provinces)• SLA reporting dashboard for Kemenkes accountability | AI alerts operational; full national scale achieved; RPJMN KPI reporting fully automated; Kemenkes formal acceptance |
+| **Phase 4 AI & National Scale** | Month 10–18 | • ML-based predictive maintenance (Random Forest on failure history)• Spare parts demand forecasting (Prophet time-series)• IoT device feed integration (connected devices)• FHIR R4 interoperability layer• Bahasa Indonesia AI chatbot for Panduan (RAG)• Full national rollout (all 38 provinces)• SLA reporting dashboard for Kemenkes accountability | AI alerts operational; full national scale achieved; RPJMN KPI reporting fully automated; Kemenkes formal acceptance |
 
 # K. API Design — REST Endpoints
 
@@ -469,7 +469,7 @@ Base URL: <https://ihss.example.org/api/v1>. All endpoints require Authorization
 
 ## L.1 Create Fault Ticket — Request
 
-POST /api/v1/laporan-kendalaAuthorization: Bearer &lt;jwt&gt;{ "equipment_id": "eq_IHSS-MP-001234", "serial_number": "TESTING-123456", "facility_id": "fac_PSKMS-BDG-001", "fault_type": "HARDWARE", "description": "Hardware rusak. Layar tidak menyala saat dihidupkan.", "admin_name": "Santi", "admin_phone": "08123456789", "evidence_file_url": "<https://<project-ref>.supabase.co/storage/v1/object/sign/evidence/6c894fd1.pdf?token=<signed-token>"}>
+POST /api/v1/laporan-kendalaAuthorization: Bearer &lt;jwt&gt;{ "equipment_id": "eq_IHSS-MP-001234", "serial_number": "TESTING-123456", "facility_id": "fac_PSKMS-BDG-001", "fault_type": "HARDWARE", "description": "Hardware rusak. Layar tidak menyala saat dihidupkan.", "admin_name": "Santi", "admin_phone": "08123456789", "evidence_object_path": "<https://<project-ref>.supabase.co/storage/v1/object/sign/evidence/6c894fd1.pdf?token=<signed-token>"}>
 
 ## L.2 Create Fault Ticket — Response
 

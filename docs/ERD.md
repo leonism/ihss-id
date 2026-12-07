@@ -353,7 +353,7 @@ The central master asset registry. Every physical medical device has exactly one
 | manufacture_date | DATE | | Manufacturing date |
 | warranty_expiry | DATE | | Warranty expiration date |
 | aspak_registered | BOOLEAN | NOT NULL, DEFAULT false | True once Berita Acara ASPAK is uploaded and verified |
-| qr_code_url | TEXT | | Supabase Storage URL to generated QR code PNG for field scanning |
+| qr_code_object_path | TEXT | | Stable Storage object path to the generated QR PNG (signed URL on access) |
 | last_maintenance_at | TIMESTAMPTZ | | Timestamp of most recently completed PM checklist |
 | notes | TEXT | | General notes on the device |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
@@ -378,7 +378,7 @@ Represents a shipment batch dispatched by the platform team to a health facility
 | receiver_phone | VARCHAR(20) | | Receiver contact phone |
 | receiver_email | VARCHAR(200) | | Receiver contact email |
 | receiver_notes | TEXT | | Notes entered at time of receipt |
-| receipt_file_url | TEXT | | Supabase Storage URL of uploaded signed receipt document |
+| receipt_object_path | TEXT | | Stable Storage object path of the signed receipt document (signed URL on access) |
 | created_by | UUID | `FK → users.id, NOT NULL` | Platform Admin who created this distribution record |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
 | updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
@@ -409,10 +409,10 @@ Records the installation and functional testing workflow for each device post-de
 | target_test_date | DATE | | Planned date for functional test |
 | actual_installation_date | DATE | | Actual installation date (logged by engineer) |
 | installation_result | ENUM | | LULUS \| GAGAL \| PENDING |
-| installation_doc_url | TEXT | | Supabase Storage URL of BA Instalasi document |
+| installation_doc_object_path | TEXT | | Stable Storage object path of BA Instalasi (signed URL on access) |
 | actual_test_date | DATE | | Actual functional test date |
 | test_result | ENUM | | LULUS \| GAGAL \| PENDING |
-| test_doc_url | TEXT | | Supabase Storage URL of Berita Acara Uji Fungsi (BAUF) |
+| test_doc_object_path | TEXT | | Stable Storage object path of BAUF (signed URL on access) |
 | notes | TEXT | | Additional observations or instructions |
 | verified_by | UUID | `FK → users.id` | Platform Admin who completed verification step |
 | verified_at | TIMESTAMPTZ | | Verification completion timestamp |
@@ -433,7 +433,7 @@ Operational training records per device per facility. Multiple training sessions
 | scheduled_date | DATE | | Planned training date |
 | actual_date | DATE | | Actual date training was conducted |
 | status | ENUM | NOT NULL, DEFAULT 'MENUNGGU_JADWAL' | MENUNGGU_JADWAL \| TERJADWAL \| LULUS \| GAGAL \| BELUM_DILAKSANAKAN |
-| training_doc_url | TEXT | | Supabase Storage URL of BA Pelatihan Operasional |
+| training_doc_object_path | TEXT | | Stable Storage object path of BA Pelatihan Operasional (signed URL on access) |
 | notes | TEXT | | Training notes or special conditions |
 | verified_by | UUID | `FK → users.id` | Platform Admin who verified training outcome |
 | verified_at | TIMESTAMPTZ | | Verification timestamp |
@@ -451,9 +451,9 @@ Formal custody transfer record from central warehouse to the health facility. On
 | equipment_id | UUID | `FK → equipment.id, NOT NULL, UNIQUE` | Device being handed over — one handover per device |
 | facility_id | UUID | `FK → facilities.id, NOT NULL` | Receiving facility |
 | status | ENUM | NOT NULL, DEFAULT 'PENDING' | PENDING \| SELESAI |
-| sttb_url | TEXT | | Supabase Storage URL of Surat Tanda Terima Barang |
-| basto_url | TEXT | | Supabase Storage URL of Berita Acara Serah Terima dan Operasionalisasi (BASTO) |
-| ba_aspak_url | TEXT | | Supabase Storage URL of Berita Acara ASPAK |
+| sttb_object_path | TEXT | | Stable Storage object path for Surat Tanda Terima Barang (signed URL generated on access) |
+| basto_object_path | TEXT | | Stable Storage object path for BASTO (signed URL generated on access) |
+| ba_aspak_object_path | TEXT | | Stable Storage object path for Berita Acara ASPAK (signed URL generated on access) |
 | completed_at | TIMESTAMPTZ | | Timestamp when status set to SELESAI |
 | verified_by | UUID | `FK → users.id` | Platform Admin who completed the handover |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
@@ -474,11 +474,11 @@ Core ticketing entity for fault reporting. Each ticket has a unique sequential t
 | description | TEXT | NOT NULL | Detailed fault description entered by admin |
 | admin_name | VARCHAR(200) | NOT NULL | Admin name entered in the ticket form |
 | admin_phone | VARCHAR(20) | NOT NULL | Admin phone entered in the ticket form |
-| evidence_file_url | TEXT | | Supabase Storage URL of uploaded evidence (photo/video/PDF) |
+| evidence_object_path | TEXT | | Stable Storage object path of evidence (photo/video/PDF); signed URL on access |
 | status | ENUM | NOT NULL, DEFAULT 'PENDING' | PENDING \| ON_PROGRESS \| SELESAI |
 | follow_up_action | ENUM | | SERVICE \| RETURN \| DISKUSI (set by Platform Admin) |
 | follow_up_note | TEXT | | Platform Admin's follow-up commentary |
-| ba_penyelesaian_url | TEXT | | Supabase Storage URL of BA Penyelesaian Keluhan — required before Selesai |
+| ba_penyelesaian_object_path | TEXT | | Stable Storage object path of BA Penyelesaian Keluhan — required before Selesai |
 | assigned_to | UUID | `FK → users.id` | Platform Admin user handling this ticket |
 | sla_deadline | TIMESTAMPTZ | NOT NULL | created_at + 24 hours; used for SLA breach detection |
 | responded_at | TIMESTAMPTZ | | Timestamp when Platform Admin first responded to ticket |
@@ -496,7 +496,7 @@ Threaded messaging log within each fault ticket. Supports the bidirectional comm
 | ticket_id | UUID | `FK → fault_tickets.id, NOT NULL, INDEX` | Parent ticket (foreign key with CASCADE DELETE) |
 | sender_id | UUID | `FK → users.id, NOT NULL` | Message author (Facility Admin or Platform Admin) |
 | message | TEXT | NOT NULL | Message body text |
-| attachment_url | TEXT | | Supabase Storage URL of optional file attachment |
+| attachment_object_path | TEXT | | Stable Storage object path for optional file attachment (signed URL generated on access) |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Message timestamp — used for thread ordering (ASC) |
 
 ## 14. downtime_records (Monitoring Downtime)
@@ -534,7 +534,7 @@ Each record represents one PM cycle for a device. On completion, the system auto
 | due_date | DATE | NOT NULL, INDEX | Deadline for this PM cycle |
 | status | ENUM | NOT NULL, DEFAULT 'BELUM_SELESAI' | BELUM_SELESAI \| SELESAI |
 | actual_date | DATE | | Date maintenance was actually performed |
-| proof_doc_url | TEXT | | Supabase Storage URL of uploaded maintenance proof document |
+| proof_doc_object_path | TEXT | | Stable Storage object path of the maintenance proof document |
 | completed_by | UUID | `FK → users.id` | User who logged the PM completion |
 | notes | TEXT | | Maintenance notes (condition, issues found, parts replaced) |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
@@ -663,43 +663,63 @@ Indexes are designed to optimize the four most common query patterns: (1) facili
 
 # Row-Level Security (RLS) Policy Design
 
-Supabase (PostgreSQL) RLS policies are enabled on all tables containing facility-scoped data. The application sets session variables `app.facility_id`, `app.region_id`, `app.user_id`, and `app.role` on each database connection, which RLS policies reference. This provides defense-in-depth when session variables are set from trusted, verified server-side identity. It is **not** sufficient on its own if untrusted SQL clients can set `app.*` session variables; derive identity from verified JWT/Supabase auth claims where possible.
+RLS is enabled on every `public` table. Identity is derived only from the verified Supabase JWT through `auth.uid()` (ADR 0005). Policies call `SECURITY DEFINER` helper functions that resolve the app user, role, facility, and Dinas jurisdiction server-side. No policy reads `app.*` session variables, and no client can influence the identity used by a policy.
 
-| Table | Policy Name | Role(s) Affected | Policy Logic (Simplified) |
-| --------------------- | ---------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| equipment | equipment_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
-| equipment | equipment_regional_view | DINAS_KESEHATAN | facility_id IN (SELECT id FROM facilities WHERE region_id = current_setting('app.region_id')::UUID) |
-| equipment | equipment_global_view | PLATFORM_ADMIN, KEMENKES | true (no restriction — all rows visible) |
-| equipment | equipment_engineer_assigned | FIELD_ENGINEER | facility_id IN (SELECT facility_id FROM engineer_facility_assignments WHERE user_id = current_setting('app.user_id')::UUID) _(assignment table required; interim: restrict by assigned work orders/tickets)_ |
-| distributions | dist_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
-| fault_tickets | ticket_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
-| fault_tickets | ticket_assigned_view | FIELD_ENGINEER | assigned_to = current_setting('app.user_id')::UUID |
-| ticket_messages | messages_ticket_scope | FACILITY_ADMIN, PLATFORM_ADMIN | ticket_id IN (SELECT id FROM fault_tickets WHERE \[facility_id policy\]) |
-| notifications | notifications_own_only | ALL ROLES | user_id = current_setting('app.user_id')::UUID |
-| maintenance_schedules | pm_facility_isolation | FACILITY_ADMIN | facility_id = current_setting('app.facility_id')::UUID |
-| audit_log | audit_admin_only | PLATFORM_ADMIN, KEMENKES | SELECT only for Platform Admin and Kemenkes; RLS enabled; explicit REVOKE UPDATE/DELETE on app role is enforcement |
+| Helper | Returns | Scope |
+|---|---|---|
+| `current_app_user_id()` | `users.id` for `auth.uid()` | Identity |
+| `current_role_name()` | one of the five roles | Role gate |
+| `is_national_scope()` | `PLATFORM_ADMIN` or `KEMENKES` | National read |
+| `is_platform_admin()` | `PLATFORM_ADMIN` | Administrative write |
+| `can_access_facility(facility_id)` | own facility, engineer assignment, Dinas jurisdiction, or national scope | Facility isolation |
+| `has_region_access(region_id)` | Dinas province/kab-kota jurisdiction | Regional scope |
+| `can_view_ticket(ticket_id)` | national, own facility (Facility Admin), or regional (Dinas) | Ticket read |
+| `can_access_attachment(entity_type, entity_id)` | delegates to the owning entity scope | File metadata and Storage |
 
-> **RLS note:** Field Engineer scope must be limited to assigned facilities. The `engineer_facility_assignments` model/policy is required before implementation; do not grant FE global read in production.
-> **Target RLS identity:** derive role/facility/region/user from verified Supabase JWT claims in trusted policies/server context. `current_setting('app.*')` examples below are transitional and must only be set by trusted server-side code, never by client SQL.
+## Write matrix (summary)
+
+| Table group | SELECT | INSERT/UPDATE | DELETE |
+|---|---|---|---|
+| Reference: `regions`, `facilities`, `roles`, `equipment_categories` | any active app user | Platform Admin | Platform Admin |
+| `users`, `user_jurisdictions`, `engineer_facility_assignments` | own profile or Platform Admin | Platform Admin | Platform Admin |
+| `equipment` | facility/assignment/jurisdiction scope | Platform Admin (lifecycle transitions gated by trigger) | Platform Admin |
+| `distributions`, `distribution_items` | facility scope | Platform Admin create; Facility Admin confirms own receipt | Platform Admin |
+| `functional_tests`, `trainings` | facility scope | Platform Admin or assigned Field Engineer (verified records locked) | none |
+| `handovers` | facility scope | Platform Admin only | none |
+| `fault_tickets` | `can_view_ticket` | Facility Admin creates own-facility ticket; Platform Admin progresses/closes | none |
+| `ticket_messages` | ticket scope | ticket scope, sender must be the caller | none |
+| `downtime_records` | facility scope | system triggers only; app role has no DML | none |
+| `maintenance_schedules` | facility scope | Platform Admin, own-facility Facility Admin, assigned Field Engineer | none |
+| `notifications` | own rows | caller may mark own rows read | none |
+| `audit_log`, `equipment_status_history` | Platform Admin/Kemenkes, or equipment scope | append-only, no app-role DML | none |
+| `file_attachments` | uploader or owning entity scope | uploader or Platform Admin | Platform Admin |
+
+Full policy SQL is in `supabase/migrations/20261207091000_rls_policies.sql`; regression coverage is in `supabase/tests/database_contracts.test.sql`.
+
+> **Field Engineer scope:** restricted to active `engineer_facility_assignments`. Field Engineers do not receive the Laporan Kendala module.
 
 ## Enum/Glossary Notes
 
 - `equipment_status.TRAINING` is the equipment lifecycle stage; `training_status` (`MENUNGGU_JADWAL/TERJADWAL/LULUS/GAGAL/BELUM_DILAKSANAKAN`) is the training record outcome. Same word, different enums.
+- `distribution_status` (`ON_DELIVERY/SELESAI`) is the shipment state. It is not `equipment_status`.
+- `handover_status` (`PENDING/SELESAI`) is the handover record state.
 - Equipment lifecycle is not strictly linear: see [`USER_JOURNEY.md`](USER_JOURNEY.md) state diagram and PRD D.4 for allowed transitions.
-- `functional_tests` is 1:1 current record per equipment (latest commissioning test state); retests/updates are audited in `audit_log` and document versions in `file_attachments`.
+- `functional_tests` is 1:N per equipment. Every attempt is kept as history; a failed attempt is never overwritten. Lifecycle gates read the latest verified `LULUS` attempt. `handovers` is 1:1 per equipment.
 - `trainings` is 1:N per equipment to support retraining/history.
-- Files are stored in Supabase Storage; DB stores metadata/versioning in `file_attachments`.
+- Files are stored in Supabase Storage; DB stores stable object references and metadata in `file_attachments`. Signed URLs are generated on authorized access and never stored.
 
 ## Supabase Storage Policies
 
 | Bucket | Access | Policy |
 |---|---|---|
-| `evidence` | Private | Authenticated upload via `/uploads`; read by ticket facility scope + Platform Admin; signed URLs (1h) |
+| `evidence` | Private | Authenticated upload by permitted ticket/facility scope; read by ticket facility scope + Platform Admin; signed URLs (1h) |
 | `pm-proofs` | Private | Facility Admin/Field Engineer for assigned facility; Platform Admin; signed URLs |
 | `handover-docs` | Private | Platform Admin upload; role-scoped read by facility/region/national per RBAC; signed URLs |
+| `training-docs` | Private | Field Engineer/Platform Admin upload for facility scope; signed URLs |
+| `service-reports` | Private | Platform Admin upload for ticket scope; signed URLs |
 | `qr-codes` | Private | Platform Admin generate; authenticated role-scoped read; signed URLs |
 
-All storage access must be mediated by server-side signed URLs/policies; never expose service-role keys to clients.
+Object paths follow `<entity_type>/<entity_id>/<filename>`. Storage policies call `can_access_attachment()` for the first two path segments, so bucket access inherits the same row scope as the metadata table. All storage access is mediated by server-side signed URLs; service-role keys never reach the client.
 
 # Canonical Behavior References
 
@@ -715,7 +735,7 @@ Time-sensitive operations (SLA enforcement, PM reminders, notification dispatch)
 | ticket.created | POST /laporan-kendala — fault ticket inserted | NotificationWorker, SLATimer | Insert notifications for Platform Admin users; schedule 24hr SLA check via Cloudflare Queues/Cron |
 | ticket.responded | PATCH /laporan-kendala/:id/followup — follow_up_action set | DowntimeWorker, NotificationWorker | `Insert downtime_records; update fault_tickets.status → ON_PROGRESS; update equipment.status → DOWNTIME; notify Facility Admin` |
 | sla.breached | Cloudflare Cron Triggers every 15min — scan fault_tickets WHERE sla_deadline < now() AND status = PENDING | DowntimeWorker, NotificationWorker | Insert downtime_records (trigger_type=AUTO_SLA); flag ticket; notify Platform Admin manager escalation |
-| ticket.resolved | `PATCH ticket status → SELESAI — ba_penyelesaian_url required` | DowntimeWorker, NotificationWorker | `Update downtime_records: status → RESOLVED, resolve_date, resolved_hours; update equipment.status → ACTIVE; notify Facility Admin` |
+| ticket.resolved | `PATCH ticket status → SELESAI — ba_penyelesaian_object_path required` | DowntimeWorker, NotificationWorker | `Update downtime_records: status → RESOLVED, resolve_date, resolved_hours; update equipment.status → ACTIVE; notify Facility Admin` |
 | pm.due_soon | Cloudflare Cron Triggers daily 06:00 WIB (23:00 UTC previous day) — scan pm WHERE due_date = today+14 AND status=BELUM_SELESAI | NotificationWorker | Insert notifications for Facility Admin and assigned engineer per facility |
 | pm.completed | POST /preventive-maintenance/:id/checklist — checklist saved | PMSchedulerWorker | Insert new maintenance_schedules record: counter+1, due_date = now + interval, status=BELUM_SELESAI; update equipment.last_maintenance_at |
 | delivery.arrived | PATCH /distributions/:id/receipt — actual_delivery_date set | EquipmentWorker, NotificationWorker | `Update equipment.status → DELIVERED for all items in batch; notify Facility Admin; insert audit_log entry (actor_type SYSTEM for worker-triggered writes)` |
