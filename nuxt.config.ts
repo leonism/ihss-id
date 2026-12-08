@@ -15,6 +15,8 @@ export default defineNuxtConfig({
     // Private values can be supplied as NUXT_SUPABASE_SERVICE_ROLE_KEY or,
     // on Cloudflare Workers, through the request-scoped secret binding.
     supabaseServiceRoleKey: '',
+    // Local Node development only; Cloudflare uses the request-scoped Worker secret.
+    ihssRateLimitHmacSecret: '',
     public: {
       appEnv: 'development',
       appUrl: 'http://localhost:3000',

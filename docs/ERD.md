@@ -587,7 +587,7 @@ Immutable append-only log of all critical data mutations across the platform. Ne
 | actor_type | ENUM | NOT NULL, DEFAULT `USER` | `USER` or `SYSTEM` |
 | action | ENUM `audit_action` | NOT NULL | CREATE \| UPDATE \| DELETE \| STATUS_CHANGE \| LOGIN \| FILE_UPLOAD |
 | table_name | VARCHAR(100) | NOT NULL | Target database table name |
-| record_id | UUID | NOT NULL | ID of the affected record |
+| record_id | UUID | NULLABLE only under the constrained anonymous LOGIN_FAILURE exception | ID of the affected record; otherwise required |
 | before_data | JSONB | | State of record before change (NULL for CREATE) |
 | after_data | JSONB | | State of record after change (NULL for DELETE) |
 | request_id | UUID | | Correlation id; **not populated by row triggers yet** (see AUDIT.md §2.1) |
@@ -712,7 +712,7 @@ RLS is enabled on every `public` table. Identity is derived only from the verifi
 | `downtime_records` | facility scope | system triggers only; app role has no DML | none |
 | `maintenance_schedules` | facility scope | Platform Admin, own-facility Facility Admin, assigned Field Engineer | none |
 | `notifications` | own rows | caller may mark own rows read | none |
-| `audit_log`, `equipment_status_history` | Platform Admin/Kemenkes, or equipment scope | append-only, no app-role DML | none |
+| `audit_log` | Super-admin full; ordinary PLATFORM_ADMIN/KEMENKES own auth events + approved shared-reference rows only; all other roles denied | append-only, no app-role DML | none |\n| `equipment_status_history` | Equipment facility/assignment scope | append-only, no app-role DML | none |
 | `file_attachments` | uploader or owning entity scope | uploader or Platform Admin | Platform Admin |
 
 Full policy SQL is in `supabase/migrations/20261207091000_rls_policies.sql`; regression coverage is in `supabase/tests/database_contracts.test.sql`.

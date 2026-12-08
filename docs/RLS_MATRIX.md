@@ -67,7 +67,7 @@ Legend: **R** = read policy exists; **I/U/D** = insert/update/delete policy; **�
 | `downtime_records` | R | — | — | — | `can_access_facility(facility_id)`; triggers write as definer |
 | `maintenance_schedules` | R | admin | admin + FA own + FE assigned | — | `can_access_facility(facility_id)` |
 | `notifications` | R | — | own rows | — | `user_id = current_app_user_id()` |
-| `audit_log` | R | — | — | — | `PLATFORM_ADMIN`, `KEMENKES` |
+| `audit_log` | R | — | — | — | super-admin: full; KEMENKES/ordinary PLATFORM_ADMIN: own `auth` rows + approved shared reference (`regions`,`equipment_categories`,`roles`) |
 | `file_attachments` | R | uploader or entity scope | uploader or admin | admin | `can_access_attachment` |
 | `equipment_status_history` | R | — | — | — | `can_access_equipment(equipment_id)` |
 
@@ -114,9 +114,9 @@ Findings:
 - Trigger functions remain in `public` but are revoked from `PUBLIC`; they are only reachable as triggers. Their `search_path` is `public`, which is acceptable only because they qualify referenced objects. A later hardening pass can pin `search_path = ''` and qualify every reference.
 - No definer function accepts a caller-supplied role or user id as authority.
 
-### 4.1 Outstanding policy conflict: full audit access
+### 4.1 Audit read scope (reconciled)
 
-The current `audit_log_read` policy delegates to `private.is_national_scope()`, which includes both `PLATFORM_ADMIN` and `KEMENKES`. ADR 0009 reserves full cross-tenant audit access for the super-admin subset of Platform Admin. This is an unresolved specification/database conflict. Do not treat the application permission map alone as a fix; a reviewed forward migration and pgTAP negative tests are required.
+`audit_log_read` is enforced by forward migrations (`20261208011000`, `20261208013000`, `20261208014000`). Super-admin (`PLATFORM_ADMIN` + `users.is_super_admin=true`) has full cross-tenant read. Ordinary PLATFORM_ADMIN and KEMENKES have read-only access to own `auth` rows (`table_name='auth' AND user_id = private.current_app_user_id()`) and approved global shared-reference rows (`regions`, `equipment_categories`, `roles`). Facility audit rows are not shared-reference readable. Dinas/Facility Admin/Field Engineer/inactive/anonymous have no direct audit_log read. Authenticated direct INSERT/UPDATE/DELETE remain denied.
 
 ## 5. Service-Role Boundary
 

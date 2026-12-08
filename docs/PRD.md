@@ -705,7 +705,7 @@ Each module below specifies its screens, operations, validation, permissions, no
 | Screens | Audit list, audit detail with before/after diff, filters, export |
 | Operations | Search by date, actor, role, facility, table, record, action, request id; export CSV |
 | Validation | Date range ≤366 days; export ≤50,000 rows; filters validated |
-| Rules | Append-only rows; Platform Admin sees all, Kemenkes read-only national, super-admin same as Platform Admin; no other role reaches the viewer; before/after shown as a redacted diff; passwords and tokens are never stored |
+| Rules | Append-only rows; super-admin alone receives the application audit viewer/export permissions and sees full cross-tenant audit; database RLS separately restricts ordinary PLATFORM_ADMIN and Kemenkes to their own auth events plus approved shared-reference rows; Dinas, Facility Admin, Field Engineer, inactive and anonymous identities have no direct audit-log access; before/after shown as a redacted diff; passwords/tokens/raw identifiers never stored |
 | Permissions | `audit.read`, `audit.export` |
 | Notifications | Export ready |
 | Audit | `AUDIT_EXPORTED` |
@@ -960,8 +960,8 @@ Permission keys are the contract between the UI, the service, and the tests. A k
 | `pm.complete` | own facility | assigned | yes | no | no |
 | `notification.read` | own | own | own | own | own |
 | `notification.update` | own | own | own | own | own |
-| `audit.read` | no | no | yes | no | yes (read-only) |
-| `audit.export` | no | no | yes | no | no |
+| `audit.read` | no | no | super-admin only | no | no |
+| `audit.export` | no | no | super-admin only | no | no |
 | `user.read` | no | no | yes | no | no |
 | `user.create` | no | no | yes | no | no |
 | `user.update` | no | no | yes | no | no |

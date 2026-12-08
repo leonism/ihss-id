@@ -1,7 +1,7 @@
 # IHSS Audit Log Specification
 
 > **Canonical source for:** audit events, record structure, capture mechanism, immutability, access, UI, retention, and testing.
-> **Schema:** `audit_log` in [`ERD.md`](ERD.md). **Access rules:** [`PRD.md` H](PRD.md#h-role-based-access-control-rbac). **Migration:** `supabase/migrations/20261207090800_audit_log.sql`, `20261207091100_triggers.sql`, `20261207091300_security_hardening.sql`.
+> **Schema:** `audit_log` in [`ERD.md`](ERD.md). **Access rules:** [`PRD.md`](PRD.md#n13-audit-log-viewer) and [`RLS_MATRIX.md`](RLS_MATRIX.md). **Migrations:** baseline audit schema plus forward authentication-audit and RLS hardening migrations `20261208010000` through `20261208015000`.
 
 ## 1. Purpose
 
@@ -23,7 +23,7 @@ It is evidence, not a debugging log. Application logs remain the place for stack
 | `actor_type` | enum | `USER` or `SYSTEM` | Derived: null user → `SYSTEM` |
 | `action` | enum | `CREATE`, `UPDATE`, `DELETE`, `STATUS_CHANGE`, `LOGIN`, `FILE_UPLOAD` | Trigger derives row actions; service supplies non-row actions |
 | `table_name` | varchar | Affected table or logical source | `TG_TABLE_NAME` or service constant |
-| `record_id` | uuid NOT NULL | Affected record; for non-row events, the subject id | Trigger `NEW.id` / `OLD.id`; service events require a real subject row |
+| `record_id` | uuid nullable only by constraint | Affected record; null is permitted only for the fully validated anonymous `LOGIN_FAILURE` event | Trigger `NEW.id` / `OLD.id`; ordinary service events require a real subject row |
 | `before_data` | jsonb null | Prior row, null on insert | `to_jsonb(OLD)` |
 | `after_data` | jsonb null | New row, null on delete | `to_jsonb(NEW)` |
 | `request_id` | uuid null | Correlates with HTTP request or job | **Gap:** trigger does not populate it today |
@@ -33,16 +33,17 @@ It is evidence, not a debugging log. Application logs remain the place for stack
 
 ### 2.1 Known gap: correlation fields
 
-The current trigger inserts `user_id`, `actor_type`, `action`, `table_name`, `record_id`, `before_data`, `after_data`, and `created_at`. It does **not** populate `request_id`, `ip_address`, or `user_agent`.
+The current row trigger inserts `user_id`, `actor_type`, `action`, `table_name`, `record_id`, `before_data`, `after_data`, and `created_at`. It does **not** populate `request_id`, `ip_address`, or `user_agent`; this remains a row-trigger correlation gap.
 
-Closing the gap (first audit hardening slice):
+The authentication service does populate `request_id`, trusted Cloudflare client IP when present, and user agent on service-level authentication events. It does not trust arbitrary forwarding headers.
 
-1. The service sets a transaction-local value: `select set_config('ihss.request_id', $1, true)` before the mutation.
-2. `public.write_audit_log()` reads `current_setting('ihss.request_id', true)` and casts to uuid.
-3. IP and user agent are written only by the service for non-row events; row triggers do not read HTTP headers.
+For row-triggered business mutations, request correlation remains future work:
+1. Set a transaction-local value with `set_config('ihss.request_id', $1, true)` before audited mutations.
+2. Update `public.write_audit_log()` to read and validate the transaction-local UUID.
+3. Never read HTTP headers from database triggers.
 4. `ihss.request_id` is **not** an authorization input. Authorization still comes only from the JWT (ADR 0005).
 
-Until this lands, the audit viewer shows `request_id` as empty for trigger-captured rows. Do not claim end-to-end correlation.
+Do not describe row-trigger events as end-to-end correlated until that separate work is implemented.
 
 ## 3. Capture Mechanism
 
@@ -64,7 +65,7 @@ Until this lands, the audit viewer shows `request_id` as empty for trigger-captu
 |---|---|---|---|---|
 | `LOGIN` | `LOGIN` | `auth` | user id | `LOGIN` |
 | `LOGOUT` | `LOGIN` | `auth` | user id | `LOGOUT` |
-| `LOGIN_FAILURE` | `LOGIN` | `auth` | Unsupported with current `record_id NOT NULL` constraint | `LOGIN_FAILURE` |
+| `LOGIN_FAILURE` | `LOGIN` | `auth` | Narrow exception only: `actor_type='SYSTEM'`, `user_id NULL`, `record_id NULL`, `after_data.event='LOGIN_FAILURE'`; identifier stored only as HMAC-SHA256 fingerprint | `LOGIN_FAILURE` |
 | `PASSWORD_CHANGE` | `UPDATE` | `auth` | user id | `PASSWORD_CHANGE` |
 | `MFA_ENROLLED` | `UPDATE` | `auth` | user id | `MFA_ENROLLED` |
 | `EXPORT_REQUESTED` | `CREATE` | `export` | export id | `EXPORT_REQUESTED` |
@@ -78,9 +79,11 @@ Rows whose logical name is `CREATE`, `UPDATE`, `DELETE`, or `STATUS_CHANGE` carr
 
 #### Current application integration status
 
-The auth service writes `LOGIN`, `LOGOUT`, `PASSWORD_CHANGE`, and `MFA_ENROLLED` events for known, resolved application users using `table_name = 'auth'` and the subject user's real `users.id` as `record_id`. Passwords, tokens, OTPs, and recovery credentials are excluded. The current application helper records the user agent when present; request ID and IP correlation are not yet populated.
+The auth service writes `LOGIN`, `LOGOUT`, `PASSWORD_CHANGE`, and `MFA_ENROLLED` events for known, resolved application users using the subject user's real `users.id` as `user_id` and `record_id`. It also writes anonymous `LOGIN_FAILURE` records for unknown, inactive, invalid-credential, and unresolved-identity attempts.
 
-Anonymous/unknown-user `LOGIN_FAILURE` cannot be faithfully inserted because `audit_log.record_id` is declared `NOT NULL`. Do not fabricate a UUID or assign the attempted user's id as the actor. A forward schema migration permitting a null subject record is required before this event can be implemented safely.
+Service-level authentication events include the validated request ID, trusted Cloudflare client IP when available, and user agent. Passwords, access/refresh tokens, OTPs, recovery credentials, and raw identifiers are excluded.
+
+Anonymous `LOGIN_FAILURE` is supported only by the narrow boolean-safe exception in migration `20261208015000`: `record_id IS NULL`, `user_id IS NULL`, `actor_type='SYSTEM'`, `table_name='auth'`, `action='LOGIN'`, `before_data IS NULL`, `request_id IS NOT NULL`, and `after_data` is a JSON object containing exactly `event`, `reason`, and `identifier_fingerprint`. The event must equal `LOGIN_FAILURE`; reason must be in `unknown_identifier`, `inactive_account`, `invalid_credentials`, or `identity_unresolved`; fingerprint must be 64 lowercase hexadecimal characters. Raw identifiers are never stored. Fingerprints use HMAC-SHA256 with the request-scoped `IHSS_RATE_LIMIT_HMAC_SECRET`. Mandatory audit persistence failure returns generic `503 DEPENDENCY_UNAVAILABLE` without an enumeration leak.
 
 Role and super-admin changes are captured by the existing `users` row trigger. The current trigger stores the changed row, but does not stamp `after_data.event` with the logical alias `ROLE_ASSIGNED`, `ROLE_REVOKED`, or `SUPER_ADMIN_GRANTED`; do not claim those labels are currently persisted.
 
@@ -113,15 +116,19 @@ This keeps the log small enough to stay useful.
 
 ## 5. Access Rules
 
-| Role | Read | Export |
-|---|---|---|
-| Platform Admin | All rows | CSV |
-| Kemenkes | National, read-only | No |
-| Dinas Kesehatan | No direct access; sees module timelines inside jurisdiction | No |
-| Facility Admin | No direct access; sees own-record timeline | No |
-| Field Engineer | No direct access; sees own-record timeline | No |
+| Identity | Direct database RLS visibility | Application audit viewer | Export |
+|---|---|---|---|
+| Super-admin | Full cross-tenant audit | Permitted | Super-admin only |
+| Ordinary PLATFORM_ADMIN | Own `auth` events and approved shared-reference rows only | Denied by application permission map | No |
+| KEMENKES | Own `auth` events and approved shared-reference rows only | Denied by application permission map | No |
+| DINAS_KESEHATAN | No direct access | Denied | No |
+| FACILITY_ADMIN | No direct access | Denied | No |
+| FIELD_ENGINEER | No direct access | Denied | No |
+| Inactive / anonymous | No direct access | Denied | No |
 
-The current SQL policy grants `audit_log` reads to the national-scope predicate (`PLATFORM_ADMIN` and `KEMENKES`). This conflicts with ADR 0009, which reserves full cross-tenant audit access for the protected super-admin subset. The policy and ADR must be reconciled in an approved forward migration before production audit access is considered settled. The viewer is not implemented.
+Approved shared-reference tables are `regions`, `equipment_categories`, and `roles`; tenant-specific `facilities` events are not shared-reference events.
+
+The database policy implements ADR 0009 through the forward migrations. The application permission map reserves `audit.read` and `audit.export` for super-admin. Scoped PLATFORM_ADMIN and KEMENKES row visibility is a database-level restriction, not a grant of the full audit viewer or export capability. The audit viewer and export workflow remain unimplemented.
 
 ## 6. UI
 
@@ -158,17 +165,18 @@ The current SQL policy grants `audit_log` reads to the national-scope predicate 
 | `UPDATE audit_log` | Rejected with `42501` |
 | `DELETE audit_log` | Rejected with `42501` |
 | Facility Admin reads audit | 0 rows / `403` |
-| Kemenkes reads audit | Rows visible, export denied |
+| Kemenkes reads audit | Own auth + approved shared reference rows only; no export; no other users' auth/tenant rows |
 | Failed transaction | No audit row persists |
 
-Current pgTAP suite covers append-only rejection, trigger presence, and the absence of `app.*` identity. Correlation-field tests are added with §2.1.
+The authentication audit/RLS pgTAP suite defines 42 assertions covering the constrained anonymous payload, role visibility, and append-only permissions. The authoritative result is the exact-head clean-room CI run. Row-trigger correlation remains a separate gap described in §2.1.
 
 ## 9. Known Limitations
 
-1. Row triggers do not populate `request_id`, IP, or user agent. Auth service events currently populate user agent only; request ID/IP correlation remains open.
-2. Anonymous `LOGIN_FAILURE` is blocked by the current `audit_log.record_id NOT NULL` schema.
-3. The current national-scope audit RLS policy conflicts with ADR 0009's super-admin-only full audit requirement.
-4. `audit_action` has no dedicated value for logout, login failure, password change, MFA, export, download, or job events. §3.2 gives the stored action and the `after_data.event` that distinguishes each one until the enum is extended.
+1. Row triggers do not populate `request_id`, IP, or user agent; the authentication service does populate those fields for service-level authentication events.
+2. Anonymous `LOGIN_FAILURE` is allowed only for the complete, boolean-safe SYSTEM/auth exception enforced by migration `20261208015000`; all other null `record_id` rows are rejected.
+3. Direct database RLS visibility for ordinary PLATFORM_ADMIN and KEMENKES is intentionally narrower than the super-admin application viewer permission.
+4. `audit_action` has no dedicated value for logout, login failure, password change, MFA, export, download, or job events. §3.2 documents the stored action and `after_data.event` mapping until the enum is extended.
 5. No partition or archive job exists.
-6. The viewer is specified but not implemented.
+6. The viewer and export workflow are specified but not implemented.
 7. Database-owner tampering cannot be prevented inside the database.
+
