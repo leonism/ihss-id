@@ -33,6 +33,9 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Rate limiter worker dry-run
+        run: npm run test:worker
+
   database:
     name: Database (Supabase clean-room)
     runs-on: ubuntu-latest
