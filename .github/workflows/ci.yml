@@ -37,7 +37,7 @@ jobs:
     name: Database (Supabase clean-room)
     runs-on: ubuntu-latest
     env:
-      SUPABASE_CLI_VERSION: "latest"
+      SUPABASE_CLI_VERSION: "2.62.10"
     steps:
       - uses: actions/checkout@v4
 
@@ -51,7 +51,7 @@ jobs:
           docker --version
 
       - name: Start isolated local Supabase (hosted runner Docker)
-        run: supabase start
+        run: supabase start --debug
 
       - name: Install psql client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
