@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { requireSuperAdminMfa } from './mfa'
+import { permissionsForRole } from './permissions'
 
 export type AppIdentity = {
   id: string
@@ -40,9 +41,8 @@ type RequireIdentityOpts = {
   authUserId?: string
 }
 
-import { permissionsForRole } from './permissions'
-
 export function toSessionSummary(identity: AppIdentity, mfaRequired = false): SessionSummary {
+  const restricted = identity.is_first_login || mfaRequired
   return {
     user: {
       id: identity.id,
@@ -54,7 +54,7 @@ export function toSessionSummary(identity: AppIdentity, mfaRequired = false): Se
       region_id: identity.region_id,
       is_super_admin: identity.is_super_admin,
     },
-    permissions: permissionsForRole(identity.role_name),
+    permissions: restricted ? ['auth.session'] : permissionsForRole(identity.role_name, identity.is_super_admin),
     is_first_login: identity.is_first_login,
     mfa_required: mfaRequired,
   }
