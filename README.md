@@ -6,10 +6,15 @@ Medical equipment lifecycle and service-utilization management for Indonesian pu
 
 - **Frontend**: Nuxt 4 (Vue 3, Nitro), Tailwind CSS v4, shadcn-vue
 - **Backend/Platform**: Supabase (PostgreSQL, Auth, Storage, Realtime)
-- **Deployment**: Cloudflare Workers/Pages, Cloudflare Queues/Cron Triggers
+- **ORM**: Drizzle ORM (SQL migrations remain canonical)
+- **Deployment**: Cloudflare Workers, Cloudflare Queues/Cron Triggers
 - **Tooling**: GitHub Actions, Sentry, Cloudflare Observability
 
 See [`docs/TECH_STACK.md`](docs/TECH_STACK.md) for the distilled stack and [`docs/adr/`](docs/adr/README.md) for accepted decisions.
+
+## Status
+
+Specification is complete. The Nuxt shell builds and tests clean. The database baseline is authored but has never executed: no Docker or Supabase CLI is available on the build host. Read [`docs/IMPLEMENTATION_READINESS.md`](docs/IMPLEMENTATION_READINESS.md) before trusting any schema or RLS claim.
 
 ## Repository Contents
 
@@ -17,7 +22,7 @@ See [`docs/TECH_STACK.md`](docs/TECH_STACK.md) for the distilled stack and [`doc
 - `supabase/migrations/` - ordered schema, RLS, trigger, storage, and hardening migrations.
 - `supabase/tests/` - pgTAP database contract tests.
 - `supabase/seeds/` - local/UAT seed data.
-- `docs/` - BRD, PRD, ERD, design, UX, migration, UAT, readiness, and decision records.
+- `docs/` - BRD, PRD, API contract, ERD, design, UX, migration, UAT, readiness, and decision records.
 
 ## Prerequisites
 
@@ -57,7 +62,15 @@ npm run build
 ## Documentation
 
 - [Documentation index](docs/DOCUMENTATION.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [API contract](docs/API.md)
+- [Implementation blueprint](docs/Implementation.md)
+- [Supabase reset runbook](docs/SUPABASE_RESET_RUNBOOK.md)
 - [Implementation readiness](docs/IMPLEMENTATION_READINESS.md)
+- [RLS matrix](docs/RLS_MATRIX.md)
+- [Audit log](docs/AUDIT.md)
+- [Seed data](docs/SEEDS.md)
+- [KPI dictionary](docs/KPI.md)
 - [Open decisions](docs/OPEN_DECISIONS.md)
 - [Business Requirements](docs/BRD.md)
 - [Product Requirements](docs/PRD.md)

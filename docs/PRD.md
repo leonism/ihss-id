@@ -33,11 +33,11 @@ _Equipment Lifecycle & Service Utilization Management_
   - [I.1 Audit Log Requirements](#i1-audit-log-requirements)
 - [J. Product Roadmap (Phased)](#j-product-roadmap-phased)
 - [K. API Design — REST Endpoints](#k-api-design-rest-endpoints)
-- [L. Sample JSON Payload](#l-sample-json-payload)
-  - [L.1 Create Fault Ticket — Request](#l1-create-fault-ticket-request)
-  - [L.2 Create Fault Ticket — Response](#l2-create-fault-ticket-response)
-  - [L.3 Complete Preventive Maintenance — Request & Response](#l3-complete-preventive-maintenance-request-response)
+- [L. Sample JSON Payloads](#l-sample-json-payloads)
 - [M. AI & Predictive Analytics Use Cases](#m-ai-predictive-analytics-use-cases)
+- [N. Module Catalogue](#n-module-catalogue)
+- [O. End-to-End Workflows](#o-end-to-end-workflows)
+- [P. Permission Catalogue](#p-permission-catalogue)
 
 # A. Product Vision
 
@@ -157,7 +157,7 @@ Provides real-time visibility into all devices currently in a downtime state, tr
 | **Informasi Monitoring Downtime** | Product Code, Serial Number, Created At timestamp (e.g., 23 January 2026, 17:51), Follow Up action, Follow Up Note (e.g., 'Alat perlu untuk diservice') |
 | **Detail Masalah** | Problem type (e.g., Kerusakan Hardware), full description copied from ticket |
 | **Resolve Date / Resolved Time** | Date and total hours of downtime (calculated on ticket close) |
-| **Trigger Logic** | AUTO: Platform Admin assigns follow-up action on a ticket; AUTO_SLA: 24 hours pass without response |
+| **Trigger Logic** | MANUAL: Platform Admin assigns follow-up action on a ticket (implemented). AUTO_SLA: 24 hours pass without response (target; no job exists yet). |
 
 ## C.9 Preventive Maintenance
 
@@ -269,7 +269,7 @@ flowchart TD
 | Rule | Behavior |
 |---|---|
 | Trigger A | Platform Admin assigns follow-up action (`SERVICE/RETURN/DISKUSI`) on a PENDING ticket -> ticket becomes `ON_PROGRESS`, downtime record created (if no active downtime for equipment). |
-| Trigger B | SLA job finds PENDING ticket past `sla_deadline` -> create/flag downtime (`AUTO_SLA`), escalate notification; do not create duplicate active downtime record. |
+| Trigger B (target) | SLA job finds PENDING ticket past `sla_deadline` -> create/flag downtime (`AUTO_SLA`), escalate notification; do not create duplicate active downtime record. Not implemented; `AUTO_SLA` is an unused enum value until the job ships. |
 | Resolution | Ticket can be marked `SELESAI` only with BA Penyelesaian. On resolve: downtime `RESOLVED`, `resolved_hours` calculated, equipment returns `ACTIVE` unless separately decommissioned/under maintenance by explicit action. |
 | Idempotency | Background jobs must be idempotent; repeated SLA scans must not duplicate downtime records/notifications. |
 
@@ -402,6 +402,61 @@ RBAC is enforced at two layers: (1) Supabase (PostgreSQL) Row-Level Security (RL
 | **User Management** | No - | No - | Yes - Full | No - | No - |
 | **System Configuration** | No - | No - | Yes - Full | No - | No - |
 
+## H.1 Authorization dimensions
+
+A decision is the combination of:
+
+| Dimension | Source | Example |
+|---|---|---|
+| Role | `roles.role_name` resolved from `users.role_id` | `FACILITY_ADMIN` |
+| Permission | `resource.action` catalogue (section P) | `ticket.create` |
+| Facility scope | `users.facility_id`, `engineer_facility_assignments` | Own Puskesmas |
+| Regional scope | `user_jurisdictions` (province or city) | Province `32` |
+| National scope | Role | `PLATFORM_ADMIN`, `KEMENKES` |
+| Record ownership | Row columns | `reported_by`, `created_by`, `uploader_id` |
+| Lifecycle state | Current row status | Ticket `SELESAI` is not editable |
+| Privileged flag | `users.is_super_admin` (ADR 0009) | Role assignment |
+
+Permission keys use `resource.action` in lowercase snake_case. The five roles are fixed. A permission is granted to a role only through the matrix in section P; `roles.permissions` is a documentation mirror and is never the authorization source.
+
+## H.2 Enforcement points
+
+| Layer | What it enforces | Failure behaviour |
+|---|---|---|
+| Navigation | Hides modules the role cannot use | Item absent |
+| Route middleware | Blocks a page without the permission | Redirect to login or `/403` |
+| API service | Permission + resource scope + lifecycle | `403 FORBIDDEN` or `422` |
+| RLS | Row visibility and mutation | 0 rows or SQLSTATE `42501` |
+| Storage policy | Object path and entity scope | `403` |
+| Job | System actor with a declared bypass | Job fails and records the reason |
+
+Frontend hiding is UX only. A request that bypasses the UI must still fail at the service and at RLS.
+
+## H.3 Administrative safeguards
+
+1. Only a super-admin (`PLATFORM_ADMIN` + `is_super_admin`) may create, deactivate, or change the role of a `PLATFORM_ADMIN` or another super-admin.
+2. A user cannot change their own role or grant themselves `is_super_admin`.
+3. The last active super-admin cannot be deactivated or demoted.
+4. Role changes require a reason and are audited as `ROLE_ASSIGNED` / `ROLE_REVOKED`.
+5. Admin actions on a user are visible on that user's activity timeline to the user.
+6. Impersonation is not supported in v1.
+
+## H.4 Authorization tests
+
+Every table and endpoint requires both directions:
+
+| Test | Expected |
+|---|---|
+| Facility Admin reads own-facility equipment | Visible |
+| Facility Admin reads another facility's equipment | 0 rows |
+| Field Engineer reads an unassigned facility | 0 rows |
+| Dinas reads inside jurisdiction | Visible |
+| Dinas reads outside jurisdiction | 0 rows |
+| Kemenkes attempts a write | `403` |
+| Platform Admin non-super attempts role grant | `403` |
+| Super-admin attempts self-demotion as last super-admin | Rejected |
+| Facility Admin attempts ticket status change | RLS rejects / `403` |
+| Anonymous request | `401` |
 
 # I. Audit Log & Activity Trail
 
@@ -429,55 +484,498 @@ The platform provides an immutable audit log for accountability, compliance, and
 
 # K. API Design — REST Endpoints
 
-Base URL: <https://ihss.example.org/api/v1>. All endpoints require Authorization: Bearer &lt;jwt&gt; unless marked Public. Standard response envelope: { success: bool, data: any, error?: string }.
+The canonical HTTP contract is [`API.md`](API.md). It owns the base path, authentication and session model, headers, success and error envelopes, error codes and trigger mapping, pagination, idempotency, file lifecycle, and one contract per endpoint.
 
-| Method | Endpoint | Description | Access Scope |
-| --------- | ------------------------------------- | ------------------------------------------------------------ | ------------------------ |
-| **POST** | /auth/login | Authenticate; return JWT + role | Public |
-| **POST** | /auth/change-password | Change user password | Authenticated |
-| **GET** | /facilities/:id | Get facility profile | Platform Admin, Dinas Kesehatan, Kemenkes, Facility Admin (own facility) |
-| **GET** | /equipment | List equipment (filters: facility, status, category, search) | Role-scoped (see RBAC) |
-| **POST** | /equipment | Register new equipment asset | Platform Admin |
-| **GET** | /distributions | List distribution batches (paginated) | Role-scoped (see RBAC) |
-| **POST** | /distributions | Create new distribution batch with serial items | Platform Admin |
-| **PATCH** | /distributions/:id/receipt | Confirm delivery receipt (Tanda Terima) | Facility Admin |
-| **GET** | /uji-fungsi | List functional test records | Role-scoped (see RBAC) |
-| **PATCH** | /uji-fungsi/:id/instalasi | Log installation result + document | Field Engineer, Platform Admin |
-| **PATCH** | /uji-fungsi/:id/hasil | Log functional test result + document | Field Engineer, Platform Admin |
-| **PATCH** | /uji-fungsi/:id/verifikasi | Admin verification of test record | Platform Admin |
-| **GET** | /pelatihan | List training records | Role-scoped (see RBAC) |
-| **PATCH** | /pelatihan/:id/hasil | Log training outcome + document | Field Engineer, Platform Admin |
-| **GET** | /serah-terima | List handover records | Role-scoped (see RBAC) |
-| **PATCH** | /serah-terima/:id/complete | Complete handover; upload/generate STTB, BASTO handover, BA ASPAK | Platform Admin |
-| **GET** | /laporan-kendala | List fault tickets (paginated, filtered) | Role-scoped (see RBAC) |
-| **POST** | /laporan-kendala | Create new fault ticket | Facility Admin, Platform Admin |
-| **PATCH** | /laporan-kendala/:id/followup | Assign follow-up action; trigger downtime | Platform Admin |
-| **POST** | /laporan-kendala/:id/messages | Post message to ticket thread | Facility Admin, Platform Admin |
-| **PATCH** | /laporan-kendala/:id/resolve | Mark ticket Selesai (requires BA doc) | Platform Admin |
-| **GET** | /downtime | List downtime records | Role-scoped (see RBAC) |
-| **GET** | /preventive-maintenance | List PM schedules (filters: due, facility, status) | Role-scoped (see RBAC) |
-| **POST** | /preventive-maintenance/:id/checklist | Complete PM; upload proof; auto-create next schedule | Facility Admin, Field Engineer |
-| **GET** | /notifications | List notifications for current user | Authenticated |
-| **POST** | /uploads | Upload file to Supabase Storage; return signed URL | Authenticated (role-scoped bucket policies enforced) |
-| **GET** | /reports/equipment-status | KPI summary: uptime %, MTTR, downtime count | Platform Admin, Dinas Kesehatan, Kemenkes |
-| **GET** | /reports/aspak-export | Generate ASPAK-compatible CSV for facility/region | Facility Admin (own facility), Platform Admin, Dinas Kesehatan, Kemenkes |
-| **POST** | /equipment/import | Bulk import equipment from CSV/Excel | Platform Admin |
-| **GET** | /equipment/:id/qr | Generate/download equipment QR code | Platform Admin, Field Engineer |
-| **PATCH** | /equipment/:id/status | Transition equipment status (maintenance/decommission) with reason | Platform Admin (all); Field Engineer (maintenance only, if policy allows) |
+This section previously carried a second API definition with a JWT-returning login and a per-module payload format. That definition conflicted with the cookie session model and with the canonical envelopes, so it is superseded, not duplicated.
 
-# L. Sample JSON Payload
+Module-to-API-group mapping:
 
-## L.1 Create Fault Ticket — Request
+| Module (section N) | API group (`API.md` §10) |
+|---|---|
+| N.1 Authentication and session | A |
+| N.2 User and access administration | B |
+| N.3 Guidance hub | C — deferred; no schema (OD-12) |
+| N.4 Dashboard and reports | D |
+| N.5 Distribution and receipt | E |
+| N.6 Functional testing | F |
+| N.7 Training | G |
+| N.8 Handover | H |
+| N.9 Fault tickets | I |
+| N.10 Downtime | J |
+| N.11 Preventive maintenance | K |
+| N.12 Notifications | L |
+| N.13 Audit viewer | N |
+| N.14 Reference data | O |
+| Equipment registry (section C) | P |
+| Internal jobs and cron | `API.md` §12 |
 
-POST /api/v1/laporan-kendalaAuthorization: Bearer &lt;jwt&gt;{ "equipment_id": "eq_IHSS-MP-001234", "serial_number": "TESTING-123456", "facility_id": "fac_PSKMS-BDG-001", "fault_type": "HARDWARE", "description": "Hardware rusak. Layar tidak menyala saat dihidupkan.", "admin_name": "Santi", "admin_phone": "08123456789", "evidence_object_path": "<https://<project-ref>.supabase.co/storage/v1/object/sign/evidence/6c894fd1.pdf?token=<signed-token>"}>
+# L. Sample JSON Payloads
 
-## L.2 Create Fault Ticket — Response
+Canonical request and response examples live in [`API.md` §14](API.md#14-worked-examples). They use real column names, real enum labels, and the canonical envelope. Examples in this document that used `Bearer` tokens, signed URLs in request bodies, or non-UUID ids were removed because they contradicted the schema.
 
-{ "success": true, "data": { "ticket_id": "tk_20260113_001", "ticket_number": "#20260113", "status": "PENDING", "sla_deadline": "2026-01-14T09:30:00Z", "equipment": { "product_name": "Neonatal Straight Blade Laryngoscopes", "product_code": "IHSS-MP-001234", "serial_number": "TESTING-123456" }, "facility": { "name": "Puskesmas 1", "code": "PSKMS-BDG-001" }, "created_at": "2026-01-13T09:30:00Z" }}
+# N. Module Catalogue
 
-## L.3 Complete Preventive Maintenance — Request & Response
+Each module below specifies its screens, operations, validation, permissions, notifications, audit events, error behaviour, and acceptance criteria. Error codes refer to [`API.md` §6](API.md#6-error-model). Permission keys refer to section P. Where a rule is enforced by a database trigger, the trigger name is named so the reader can find it in the migration.
 
-// RequestPOST /api/v1/preventive-maintenance/pm_001/checklist{ "execution_date": "2026-01-15", "proof_document_url": "https://<project-ref>.supabase.co/storage/v1/object/sign/pm/6c894fd1-pm.pdf?token=<signed-token>", "notes": "Maintenance Overhaul selesai. Kondisi alat baik."}// Response{ "success": true, "message": "Checklist berhasil diselesaikan. Preventive maintenance telah ditandai sebagai selesai.", "data": { "completed_pm": { "id": "pm_001", "status": "SELESAI", "counter": 2 }, "next_schedule": { "pm_id": "pm_002", "due_date": "2026-07-15", "counter": 3, "status": "BELUM_SELESAI", "maintenance_type": "Overhaul" } }}
+## N.1 Authentication and Session
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Establish identity through Supabase Auth and maintain a server-verified session |
+| Screens | Login, forgot-password (request only), reset-password, forced password change, MFA enrolment, MFA challenge, session-expired |
+| Operations | Login by username or facility code; logout; refresh; change password; enrol/verify MFA |
+| Validation | Identifier required and ≤100 chars; password required; generic failure message; rate limit 5 failures per identifier per 15 minutes and 20 per IP per 15 minutes |
+| Rules | Identifier resolved to the provisioned email server-side; no password is stored in the app schema; inactive or missing profile denies access; first login forces password change; super-admin requires MFA (ADR 0009) |
+| Permissions | Public (login, forgot-password), `auth.session` (authenticated) |
+| Notifications | `LOGIN_FAILURE` security notice after 3 consecutive failures (if email is known); password changed confirmation |
+| Audit | `LOGIN`, `LOGOUT`, `LOGIN_FAILURE`, `PASSWORD_CHANGE`, `MFA_ENROLLED` |
+| Errors | `UNAUTHENTICATED`, `SESSION_EXPIRED`, `RATE_LIMITED`, `VALIDATION_ERROR` |
+| Acceptance | Correct credentials create a session; wrong credentials return one generic message; a deactivated user cannot log in; an expired token is refreshed or returns `SESSION_EXPIRED`; no token appears in a URL or log |
+
+## N.2 User and Access Administration
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Provision users, assign roles and scopes, deactivate leavers |
+| Screens | User list, user detail, invite/create, edit role and scope, deactivate/reactivate, jurisdiction editor, engineer assignment editor, role-change confirmation |
+| Operations | Create user (Auth + profile), edit profile, assign role, assign facility/region/jurisdiction/assignments, deactivate, resend invite |
+| Validation | Unique username and email; email format; role must be one of the five; `FACILITY_ADMIN` requires `facility_id`; `DINAS_KESEHATAN` requires at least one jurisdiction; `FIELD_ENGINEER` requires at least one active assignment or none with a warning; reason required for role change and deactivation |
+| Rules | Only Platform Admin; only super-admin may touch `PLATFORM_ADMIN`; no self-role change; last super-admin protected; deactivation revokes sessions |
+| Permissions | `user.read`, `user.create`, `user.update`, `user.deactivate`, `user.role.assign`, `user.scope.assign` |
+| Notifications | Account created (invite), role changed, account deactivated |
+| Audit | `USER_CREATED`, `USER_UPDATED`, `USER_DEACTIVATED`, `ROLE_ASSIGNED`, `ROLE_REVOKED`, `SCOPE_CHANGED`, `SUPER_ADMIN_GRANTED` |
+| Errors | `DUPLICATE_RECORD`, `FORBIDDEN`, `BUSINESS_RULE_VIOLATION` (last super-admin, missing scope) |
+| Acceptance | Created user receives an invite and can log in; role change takes effect on the next request; deactivated user's next request returns `401`; every change appears in the audit log once |
+
+## N.3 Guidance Hub (Panduan)
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Publish standard operating guidance, templates, and videos |
+| Screens | Guidance list, category filter, detail, search, admin upload/edit form |
+| Operations | Browse, search, download, upload, publish, unpublish, replace version |
+| Validation | Title and category required; file type PDF/MP4/JPG/PNG/DOCX; ≤50 MB for video, ≤5 MB for documents; malware scan result required before publish |
+| Rules | Only Platform Admin publishes; unpublished items are hidden from non-admins; old versions remain downloadable while referenced; downloads use signed URLs with 1-hour TTL |
+| Permissions | `guidance.read`, `guidance.manage` |
+| Notifications | None on browse; publish notice to Facility Admins and Field Engineers (in-app, opt-out by user preference) |
+| Audit | `GUIDANCE_PUBLISHED`, `GUIDANCE_UNPUBLISHED`, `FILE_UPLOAD`, `FILE_DOWNLOAD` (aggregate, not per click) |
+| Errors | `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `FORBIDDEN` |
+| Acceptance | A Facility Admin sees only published items; an unpublished item returns `404`; a 6 MB document is rejected before upload; a signed URL expires after one hour |
+
+## N.4 Dashboard and Reports
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Give each role a scoped operational picture and export capability |
+| Screens | Facility dashboard, regional dashboard, national dashboard, equipment status report, downtime report, PM compliance report, export dialog |
+| Operations | View KPI cards, filter by period/facility/category/status, drill down, export CSV/PDF |
+| Validation | Date range required and ≤366 days; end ≥ start; facility/region filter must be inside the caller's scope; export format in `csv,pdf` |
+| Rules | KPIs follow [`KPI.md`](KPI.md) exactly; no utilization number is shown when the underlying report is absent; exports are generated asynchronously above 5,000 rows |
+| Permissions | `dashboard.read`, `report.read`, `report.export` |
+| Notifications | Export ready (in-app + email link) |
+| Audit | `EXPORT_REQUESTED`, `EXPORT_COMPLETED`, `EXPORT_FAILED` |
+| Errors | `VALIDATION_ERROR`, `FORBIDDEN`, `DEPENDENCY_UNAVAILABLE` |
+| Acceptance | A Facility Admin sees only own-facility data; Dinas sees only jurisdiction; national roles see national; an empty dataset shows an empty state, not zero-filled charts; an export above the threshold is queued and does not block the request |
+
+## N.5 Distribution and Delivery Receipt (Distribusi)
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Track a batch of equipment from central dispatch to facility receipt |
+| Screens | Distribution list, batch detail, create batch, add items, receipt form, evidence upload, receipt confirmation |
+| Operations | Create batch, attach equipment items, edit before dispatch, mark dispatched, confirm receipt with receiver data and evidence, view history |
+| Validation | Batch code unique; resi required; dispatch date required; actual delivery ≥ dispatch date; items must exist and be unassigned to another open batch; receiver name/role/phone required; receipt document required; equipment must belong to the batch facility |
+| Rules | Only Platform Admin creates; only the destination Facility Admin confirms; one equipment item in one open distribution; confirmation is one-way (`ON_DELIVERY → SELESAI`); receipt sets equipment `DELIVERED`; a rejected receipt keeps `ON_DELIVERY` |
+| Permissions | `distribution.read`, `distribution.create`, `distribution.update`, `distribution.receipt.confirm` |
+| Notifications | Dispatch notice to facility; delivery-arrived reminder; receipt confirmation to Platform Admin |
+| Audit | `DISTRIBUTION_CREATED`, `DISTRIBUTION_DISPATCHED`, `DISTRIBUTION_RECEIPT_CONFIRMED`, `FILE_UPLOAD` |
+| Errors | `DUPLICATE_RECORD`, `INVALID_TRANSITION`, `BUSINESS_RULE_VIOLATION` |
+| Acceptance | A Facility Admin cannot create a batch; a receipt without evidence is rejected; confirming twice returns `409`; equipment status becomes `DELIVERED` exactly once |
+
+## N.6 Functional Testing (Uji Fungsi)
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Record installation and functional-test attempts with evidence and verification |
+| Screens | Test queue, test detail, installation step, test-result step, verification step, attempt history |
+| Operations | Start installation, record installation result and document, record functional result (`LULUS`/`GAGAL`), attach evidence, verify result |
+| Validation | One active attempt per equipment at a time; installation document required before a result; result required; failed result requires a note; verification requires Platform Admin; verified attempt is immutable; a new attempt is created after a failure |
+| Rules | Field Engineer must be assigned to the facility; lifecycle `INSTALLATION → FUNCTIONAL_TEST` requires a `LULUS` attempt; `FUNCTIONAL_TEST → TRAINING` requires a verified `LULUS`; failed attempts are kept, never overwritten; verification stamps `verified_at` and `verified_by` |
+| Permissions | `test.read`, `test.record`, `test.verify` |
+| Notifications | Test failed (facility + Platform Admin); test verified (facility); retry required reminder after 3 days |
+| Audit | `FUNCTIONAL_TEST_CREATED`, `FUNCTIONAL_TEST_RESULT_RECORDED`, `FUNCTIONAL_TEST_VERIFIED`, `FILE_UPLOAD` |
+| Errors | `INVALID_TRANSITION`, `BUSINESS_RULE_VIOLATION`, `FORBIDDEN`, `CONFLICT` |
+| Acceptance | A Field Engineer cannot test an unassigned facility; a failed test blocks training; retry creates a new row; a verified test cannot be edited; attempt history shows every try |
+
+## N.7 Training (Pelatihan)
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Schedule and record operator training, including retraining |
+| Screens | Training list, schedule form, outcome form, evidence upload, history |
+| Operations | Schedule, reschedule, record attendance and outcome (`LULUS`/`GAGAL`/`BELUM_DILAKSANAKAN`), attach attendance evidence, verify |
+| Validation | Schedule date required and not in the past for new schedules; participants ≥1; outcome required to complete; failed outcome requires a note; retraining creates a new record |
+| Rules | Only an assigned Field Engineer or Platform Admin records; training can only be recorded after a verified functional test; `LULUS` is required before handover; a failed training does not advance lifecycle |
+| Permissions | `training.read`, `training.schedule`, `training.record`, `training.verify` |
+| Notifications | Training scheduled; training failed and retraining required; training passed |
+| Audit | `TRAINING_SCHEDULED`, `TRAINING_OUTCOME_RECORDED`, `TRAINING_VERIFIED`, `FILE_UPLOAD` |
+| Errors | `VALIDATION_ERROR`, `INVALID_TRANSITION`, `BUSINESS_RULE_VIOLATION` |
+| Acceptance | Training before a verified test is impossible; a failed training keeps the equipment out of handover; retraining preserves the failed record |
+
+## N.8 Handover (Serah Terima)
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Formalise transfer of a working device to the facility |
+| Screens | Handover queue, handover detail, document upload (STTB, BASTO, BA ASPAK), completion confirmation, activation |
+| Operations | Prepare handover, upload three required documents, record signatories and date, complete handover, activate equipment |
+| Validation | All three documents required; signatory names and roles required; handover date required; equipment must be in `HANDOVER`; documents must be PDF or image ≤5 MB; one handover per equipment |
+| Rules | Only Platform Admin completes; completion is `PENDING → SELESAI`; activation requires `SELESAI` plus all three object paths; equipment `HANDOVER → ACTIVE` is gated by the same condition |
+| Permissions | `handover.read`, `handover.manage`, `handover.complete` |
+| Notifications | Handover completed to facility and Dinas; activation confirmation |
+| Audit | `HANDOVER_CREATED`, `HANDOVER_DOCUMENT_UPLOADED`, `HANDOVER_COMPLETED`, `EQUIPMENT_ACTIVATED` |
+| Errors | `BUSINESS_RULE_VIOLATION`, `INVALID_TRANSITION`, `DUPLICATE_RECORD` |
+| Acceptance | Completion without one of the three documents is rejected by service and trigger; a second handover for the same equipment is rejected; activation appears once in status history |
+
+## N.9 Fault Tickets (Laporan Kendala)
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Report a fault, coordinate a response, and close with evidence |
+| Screens | Ticket list, create ticket, ticket detail, message thread, follow-up form, resolution form, evidence upload |
+| Operations | Create ticket, attach evidence, assign follow-up action, post message, progress, resolve with BA Penyelesaian |
+| Validation | Equipment and facility must match; fault type in enum; description 10–2,000 chars; at least one evidence file recommended (required for `OTHER`); follow-up action required to progress; BA document required to close |
+| Rules | Facility Admin creates for own facility; Platform Admin for any; ticket starts `PENDING`; `PENDING → ON_PROGRESS` requires `follow_up_action`; `ON_PROGRESS → SELESAI` requires BA; no reopen in v1; progress opens downtime and sets equipment `DOWNTIME`; resolution closes downtime only when no other open ticket exists |
+| Permissions | `ticket.read`, `ticket.create`, `ticket.message`, `ticket.progress`, `ticket.resolve` |
+| Notifications | Ticket created (Platform Admin), follow-up assigned (facility), new message (counterparty), resolved (facility + Dinas) |
+| Audit | `TICKET_CREATED`, `TICKET_FOLLOWUP_ASSIGNED`, `TICKET_MESSAGE_POSTED`, `TICKET_RESOLVED`, `FILE_UPLOAD` |
+| Errors | `VALIDATION_ERROR`, `INVALID_TRANSITION`, `BUSINESS_RULE_VIOLATION`, `FORBIDDEN` |
+| Acceptance | A ticket for another facility's equipment is rejected; progress without a follow-up action is rejected; resolution without BA is rejected; the thread is chronological and immutable; equipment returns to `ACTIVE` only when no open ticket or downtime remains |
+
+## N.10 Downtime Monitoring
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Measure unavailability from fault response to resolution |
+| Screens | Downtime list, downtime detail, active downtime banner, duration report |
+| Operations | View active and historical downtime; no manual create/edit by application roles |
+| Validation | One active downtime per equipment; resolution requires a resolved ticket; duration is computed server-side |
+| Rules | Downtime starts when a ticket moves to `ON_PROGRESS` (trigger `open_ticket_downtime`); it ends when the ticket is `SELESAI` (trigger `close_ticket_downtime`); overlapping tickets do not create a second row; `resolved_hours` is authoritative |
+| Permissions | `downtime.read` |
+| Notifications | Downtime opened to Dinas; downtime resolved to facility and Dinas; long-downtime alert at 72 hours |
+| Audit | `DOWNTIME_OPENED`, `DOWNTIME_RESOLVED` (system-generated, with ticket reference) |
+| Errors | `CONFLICT` on duplicate active downtime (suppressed, not surfaced to users) |
+| Acceptance | Two tickets for the same equipment produce one active downtime; resolution after the first ticket does not close downtime while a second remains; duration equals resolved minus started, rounded to 2 decimals |
+
+## N.11 Preventive Maintenance (PM)
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Schedule and prove periodic maintenance |
+| Screens | PM calendar/list, PM detail, checklist form, proof upload, completion confirmation, history |
+| Operations | View due and overdue, complete checklist, upload proof, record actual date and notes, generate next cycle |
+| Validation | Checklist required; actual date required and not before the previous completion; proof required; notes required for any flagged item; reason required to defer |
+| Rules | Completion is `BELUM_SELESAI → SELESAI` once; completion increments `maintenance_counter`, stamps `last_maintenance_at`, and creates the next schedule with `counter + 1`; interval comes from the category (default 180 days); duplicate successor generation is suppressed by unique `(equipment_id, counter)`; equipment must be `ACTIVE` or `UNDER_MAINTENANCE` |
+| Permissions | `pm.read`, `pm.complete` |
+| Notifications | Due in 14 days, due today, overdue 7 days; completion confirmation |
+| Audit | `PM_COMPLETED`, `PM_SCHEDULE_GENERATED`, `PM_OVERDUE`, `FILE_UPLOAD` |
+| Errors | `INVALID_TRANSITION`, `BUSINESS_RULE_VIOLATION`, `DUPLICATE_RECORD` |
+| Acceptance | Completing twice does not create two successors; counter increases by one; next due date equals actual date plus category interval; an incomplete checklist cannot complete; overdue appears in the dashboard |
+
+## N.12 Notifications
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Inform the right user about an event without duplicating messages |
+| Screens | Bell menu, notification list, notification detail, preferences |
+| Operations | View, mark read, mark all read, follow deep link, change channel preference |
+| Validation | Only own rows; `is_read` transition is one-way |
+| Rules | In-app always; email per event matrix; no email for low-priority events; fan-out key `notify:{event_id}:{user_id}` guarantees one delivery attempt per user per event |
+| Permissions | `notification.read`, `notification.update` (own) |
+| Notifications | All domain events in section N.1–N.11 and [F.1](#f1-notification-fan-out-matrix-baseline) |
+| Audit | `NOTIFICATION_SENT`, `NOTIFICATION_FAILED` (system actor) |
+| Errors | `FORBIDDEN` for another user's notification |
+| Acceptance | An event produces one row per recipient; a retried job does not duplicate; unread count matches rows; email failure does not roll back the domain transaction |
+
+## N.13 Audit Log Viewer
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Let authorised users investigate who changed what, when, and from where |
+| Screens | Audit list, audit detail with before/after diff, filters, export |
+| Operations | Search by date, actor, role, facility, table, record, action, request id; export CSV |
+| Validation | Date range ≤366 days; export ≤50,000 rows; filters validated |
+| Rules | Append-only rows; Platform Admin sees all, Kemenkes read-only national, super-admin same as Platform Admin; no other role reaches the viewer; before/after shown as a redacted diff; passwords and tokens are never stored |
+| Permissions | `audit.read`, `audit.export` |
+| Notifications | Export ready |
+| Audit | `AUDIT_EXPORTED` |
+| Errors | `FORBIDDEN`, `VALIDATION_ERROR` |
+| Acceptance | A Facility Admin cannot open the viewer; a Kemenkes user cannot mutate; an UPDATE or DELETE on `audit_log` is rejected by the database; export row count matches the filter; each mutation appears once |
+
+## N.14 Reference Data and System Configuration
+
+| Aspect | Specification |
+|---|---|
+| Purpose | Maintain regions, facilities, equipment categories, and operational settings |
+| Screens | Region list, facility list/detail, category list, settings |
+| Operations | View reference data; Platform Admin creates or edits facilities and categories; regions are imported, not hand-edited in normal operation |
+| Validation | Facility code unique; region required; facility type in enum; category interval >0; name unique per level; deactivation requires no active dependency or explicit reassignment |
+| Rules | Reference writes are Platform Admin only; deleting a referenced row is blocked (`ON DELETE RESTRICT`); regions come from the approved BPS snapshot (OD-03); no seed claims a complete national dataset until the snapshot is approved |
+| Permissions | `reference.read`, `facility.manage`, `category.manage`, `config.manage` |
+| Notifications | None |
+| Audit | `FACILITY_CREATED`, `FACILITY_UPDATED`, `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CONFIG_CHANGED` |
+| Errors | `DUPLICATE_RECORD`, `BUSINESS_RULE_VIOLATION`, `FORBIDDEN` |
+| Acceptance | A user cannot delete a facility with equipment; a duplicate facility code is rejected; a category interval of 0 is rejected; every change is audited |
+
+# O. End-to-End Workflows
+
+Each workflow names its trigger, preconditions, actors, inputs, processing, transitions, notifications, audit events, success and failure outcomes, and recovery path.
+
+## O.1 W1 — First Login and Password Change
+
+| Field | Detail |
+|---|---|
+| Trigger | An invited user opens the login page for the first time |
+| Preconditions | Auth user exists; `users` row active; `is_first_login = true` |
+| Actors | Invited user, Supabase Auth, server |
+| Inputs | Identifier, temporary password, new password twice |
+| Processing | Resolve identifier → Auth sign-in → load profile → detect first login → force password change → revoke other sessions → set `is_first_login = false` |
+| Transitions | Session `none → authenticated`; profile `first_login → active` |
+| Notifications | Password changed confirmation |
+| Audit | `LOGIN`, `PASSWORD_CHANGE` |
+| Success | User reaches the role dashboard |
+| Failure | Wrong password → generic error and rate limit; inactive profile → deny and sign out; weak password → field errors |
+| Recovery | Retry within the rate limit; contact Platform Admin for re-invite |
+
+## O.2 W2 — User Provisioning and Role Change
+
+| Field | Detail |
+|---|---|
+| Trigger | Platform Admin creates a user or changes a role |
+| Preconditions | Actor is Platform Admin; for `PLATFORM_ADMIN` targets, actor is super-admin; scope prerequisites met |
+| Actors | Platform Admin, super-admin, Supabase Auth, server |
+| Inputs | Email, username, full name, role, facility/region/jurisdiction/assignments, reason |
+| Processing | Validate → create Auth user → insert profile → assignment rows → audit → send invite |
+| Transitions | User `absent → invited → active`; role `old → new` |
+| Notifications | Invite; role changed; scope changed |
+| Audit | `USER_CREATED`, `ROLE_ASSIGNED`, `ROLE_REVOKED`, `SCOPE_CHANGED` |
+| Success | Invite delivered; new permissions apply on the next request |
+| Failure | Duplicate email/username → `DUPLICATE_RECORD`; missing required scope → `VALIDATION_ERROR`; non-super tries to change an admin → `FORBIDDEN` |
+| Recovery | Correct the payload; if Auth user was created but the profile insert failed, the service deletes the orphan Auth user or reports it for reconciliation |
+
+## O.3 W3 — Distribution Dispatch and Receipt
+
+| Field | Detail |
+|---|---|
+| Trigger | Platform Admin creates a shipment; facility confirms arrival |
+| Preconditions | Equipment exists and is `PENDING_DELIVERY`; facility exists and is active |
+| Actors | Platform Admin, Facility Admin |
+| Inputs | Batch code, resi, carrier, facility, dispatch date, equipment items; receipt: receiver data, date, evidence |
+| Processing | Create batch → attach items → dispatch → facility uploads evidence → confirm receipt in one transaction |
+| Transitions | Distribution `ON_DELIVERY → SELESAI`; equipment `PENDING_DELIVERY → ON_DELIVERY → DELIVERED` |
+| Notifications | Dispatch, arrival reminder, receipt confirmation |
+| Audit | `DISTRIBUTION_CREATED`, `DISTRIBUTION_DISPATCHED`, `DISTRIBUTION_RECEIPT_CONFIRMED`, `FILE_UPLOAD` |
+| Success | Receipt recorded; equipment available for installation |
+| Failure | Wrong facility → `403`; missing evidence → `422`; already received → `409`; item in another open batch → `BUSINESS_RULE_VIOLATION` |
+| Recovery | Reload batch and resolve the conflict; a mis-assigned item is removed by Platform Admin before dispatch |
+
+## O.4 W4 — Installation and Functional Test, Including Retry
+
+| Field | Detail |
+|---|---|
+| Trigger | Delivered equipment reaches the facility and the engineer starts installation |
+| Preconditions | Equipment `DELIVERED`; engineer assigned; facility active |
+| Actors | Field Engineer, Platform Admin (verify) |
+| Inputs | Installation date and document; test result; evidence; failure note |
+| Processing | Start installation → equipment `INSTALLATION`; record installation → `FUNCTIONAL_TEST` only after a `LULUS` row exists; verify result; on failure create a new attempt |
+| Transitions | `DELIVERED → INSTALLATION → FUNCTIONAL_TEST`; pause on failure |
+| Notifications | Failure to facility and Platform Admin; verification to facility; retry reminder |
+| Audit | `FUNCTIONAL_TEST_CREATED`, `FUNCTIONAL_TEST_RESULT_RECORDED`, `FUNCTIONAL_TEST_VERIFIED`, `FILE_UPLOAD` |
+| Success | Verified `LULUS`; equipment ready for training |
+| Failure | `GAGAL` keeps the equipment in `FUNCTIONAL_TEST`; a retry is a new row; the old row is untouched |
+| Recovery | Fix, create a new attempt, attach new evidence, verify |
+
+## O.5 W5 — Training, Including Failure and Retraining
+
+| Field | Detail |
+|---|---|
+| Trigger | Verified functional test; training is scheduled |
+| Preconditions | Equipment `FUNCTIONAL_TEST` with verified `LULUS`; trainer assigned |
+| Actors | Field Engineer, Platform Admin (verify) |
+| Inputs | Schedule date, participants, outcome, attendance evidence, note |
+| Processing | Schedule → record outcome → verify → on `LULUS` allow `TRAINING`; on `GAGAL` create a retraining record |
+| Transitions | Equipment `FUNCTIONAL_TEST → TRAINING`; training `MENUNGGU_JADWAL → TERJADWAL → LULUS/GAGAL` |
+| Notifications | Scheduled, failed, passed |
+| Audit | `TRAINING_SCHEDULED`, `TRAINING_OUTCOME_RECORDED`, `TRAINING_VERIFIED` |
+| Success | `LULUS` unlocks handover |
+| Failure | `GAGAL` blocks handover; no lifecycle change |
+| Recovery | Schedule retraining; history remains visible |
+
+## O.6 W6 — Handover and Activation
+
+| Field | Detail |
+|---|---|
+| Trigger | Training passed; Platform Admin prepares handover |
+| Preconditions | Equipment `TRAINING`; successful training exists |
+| Actors | Platform Admin, facility signatory |
+| Inputs | STTB, BASTO, BA ASPAK, signatories, date |
+| Processing | Create handover → upload three documents → record signatories → complete → equipment `HANDOVER` → activate |
+| Transitions | Handover `PENDING → SELESAI`; equipment `TRAINING → HANDOVER → ACTIVE` |
+| Notifications | Completed to facility and Dinas; activation confirmation |
+| Audit | `HANDOVER_CREATED`, `HANDOVER_DOCUMENT_UPLOADED`, `HANDOVER_COMPLETED`, `EQUIPMENT_ACTIVATED` |
+| Success | Equipment `ACTIVE`; documents available to authorised roles |
+| Failure | Missing document → `422`; second handover → `DUPLICATE_RECORD`; activation before `SELESAI` → trigger gate |
+| Recovery | Upload the missing document and retry; never bypass the trigger |
+
+## O.7 W7 — Fault Report to Resolution
+
+| Field | Detail |
+|---|---|
+| Trigger | Facility Admin reports a fault, online or offline |
+| Preconditions | Equipment belongs to the caller's facility; equipment `ACTIVE` |
+| Actors | Facility Admin, Platform Admin, system |
+| Inputs | Equipment, fault type, description, evidence; follow-up action; messages; BA Penyelesaian |
+| Processing | Create `PENDING` → Platform Admin assigns follow-up → `ON_PROGRESS` + downtime opens + equipment `DOWNTIME` → message/repair → upload BA → `SELESAI` + downtime closes → equipment `ACTIVE` when clear |
+| Transitions | Ticket `PENDING → ON_PROGRESS → SELESAI`; equipment `ACTIVE → DOWNTIME → ACTIVE` |
+| Notifications | Created, responded, message, resolved, SLA |
+| Audit | `TICKET_CREATED`, `TICKET_FOLLOWUP_ASSIGNED`, `TICKET_MESSAGE_POSTED`, `TICKET_RESOLVED`, `FILE_UPLOAD` |
+| Success | Closed with evidence; equipment active |
+| Failure | Equipment/facility mismatch → `400`; progress without action → `422`; close without BA → `422`; stale update → `409` |
+| Recovery | Reload the ticket, apply the missing step; never overwrite the thread |
+
+## O.8 W8 — SLA Breach and Downtime Handling
+
+| Field | Detail |
+|---|---|
+| Trigger | Cron every 15 minutes; or a ticket moves to `ON_PROGRESS` |
+| Preconditions | Ticket `PENDING` or `ON_PROGRESS`; downtime active or absent |
+| Actors | System, Platform Admin, Dinas (observer) |
+| Inputs | `sla_deadline`, current time, ticket state |
+| Processing | Scan → classify breach → notify once → ensure one downtime row → on resolution compute hours → close only when no open ticket remains |
+| Transitions | Downtime `ON_PROGRESS → RESOLVED`; equipment `DOWNTIME → ACTIVE` |
+| Notifications | `SLA_BREACH` to Platform Admin and Dinas; long-downtime alert |
+| Audit | `SLA_BREACH_DETECTED`, `DOWNTIME_OPENED`, `DOWNTIME_RESOLVED` (system) |
+| Success | One notification per breach; one downtime row per incident |
+| Failure | Job retry duplicates → idempotency key prevents; two open tickets → downtime stays open |
+| Recovery | Job retries with backoff; duplicate suppression by key; manual verification through the audit trail |
+
+## O.9 W9 — Preventive Maintenance Cycle
+
+| Field | Detail |
+|---|---|
+| Trigger | Cron daily creates reminders; user opens a due schedule |
+| Preconditions | Equipment `ACTIVE` or `UNDER_MAINTENANCE`; schedule `BELUM_SELESAI` |
+| Actors | Facility Admin, Field Engineer, Platform Admin |
+| Inputs | Checklist, actual date, proof, notes |
+| Processing | Validate checklist and proof → complete → increment counter → stamp equipment → generate successor |
+| Transitions | PM `BELUM_SELESAI → SELESAI`; equipment unchanged except `last_maintenance_at` and counter |
+| Notifications | Due in 14 days, today, overdue; completion |
+| Audit | `PM_COMPLETED`, `PM_SCHEDULE_GENERATED`, `PM_OVERDUE` |
+| Success | Next schedule exists with counter + 1 |
+| Failure | Missing proof → `422`; duplicate complete → `409`; retry job → unique constraint suppresses duplicate |
+| Recovery | Attach proof and retry; never edit a completed cycle |
+
+## O.10 W10 — Guidance Publish and Download
+
+| Field | Detail |
+|---|---|
+| Trigger | Platform Admin uploads a document or video |
+| Preconditions | Platform Admin; file passes type and size rules |
+| Actors | Platform Admin, authenticated readers |
+| Inputs | Title, category, description, file |
+| Processing | Request signed upload → validate → upload → register metadata → scan → publish |
+| Transitions | Guidance `draft → published → unpublished` |
+| Notifications | Publish notice |
+| Audit | `FILE_UPLOAD`, `GUIDANCE_PUBLISHED`, `GUIDANCE_UNPUBLISHED` |
+| Success | Item visible to authorised roles; download link valid for one hour |
+| Failure | Wrong type/size → `415`/`413`; scan failure → item stays draft; publish by non-admin → `403` |
+| Recovery | Replace the file and republish; old version remains while referenced |
+
+## O.11 W11 — Dashboard Review and Export
+
+| Field | Detail |
+|---|---|
+| Trigger | User opens a dashboard or requests an export |
+| Preconditions | Authenticated; scope covers the requested data |
+| Actors | All roles (read), Platform Admin/Dinas/Kemenkes (export) |
+| Inputs | Period, filters, format |
+| Processing | Authorise scope → run aggregate query → render KPI → queue large export → notify |
+| Transitions | Export `requested → processing → ready/failed` |
+| Notifications | Export ready with a short-lived link |
+| Audit | `EXPORT_REQUESTED`, `EXPORT_COMPLETED`, `EXPORT_FAILED` |
+| Success | Numbers match [`KPI.md`](KPI.md); export downloads |
+| Failure | Out-of-scope filter → `403`; empty range → empty state, not an error |
+| Recovery | Narrow the range; retry a failed export; the failure is visible in the audit log |
+
+## O.12 W12 — Offline Fault Capture and Synchronisation
+
+| Field | Detail |
+|---|---|
+| Trigger | Facility Admin submits a fault report with no connectivity |
+| Preconditions | Valid local session; equipment data cached; IndexedDB available |
+| Actors | Facility Admin, service worker, server |
+| Inputs | Same as W7 plus a client-generated idempotency key and client timestamp |
+| Processing | Validate locally → store payload and blobs → mark queued → on reconnect replay with the key → server authenticates, authorises, validates, deduplicates |
+| Transitions | Queue `queued → syncing → synced/conflict/failed` |
+| Notifications | Queued, synced, conflict |
+| Audit | `TICKET_CREATED` only when the server accepts; queued items are not audited |
+| Success | Ticket exists once; local queue clears |
+| Failure | `409` conflict → show server state; `403` → discard and explain; expired session → queue blocked until re-login |
+| Recovery | User resolves the conflict and reapplies; queue expires after 7 days; logout purges queued data |
+
+# P. Permission Catalogue
+
+Permission keys are the contract between the UI, the service, and the tests. A key is granted only when the role's scope permits the resource; scope is evaluated separately.
+
+| Permission | Facility Admin | Field Engineer | Platform Admin | Dinas Kesehatan | Kemenkes |
+|---|---|---|---|---|---|
+| `auth.session` | yes | yes | yes | yes | yes |
+| `profile.update` | own | own | own | own | own |
+| `guidance.read` | yes | yes | yes | yes | yes |
+| `guidance.manage` | no | no | yes | no | no |
+| `dashboard.read` | own facility | assigned | national | jurisdiction | national |
+| `report.read` | own facility | assigned | national | jurisdiction | national |
+| `report.export` | own facility | no | national | jurisdiction | national |
+| `distribution.read` | own facility | assigned | national | jurisdiction | national |
+| `distribution.create` | no | no | yes | no | no |
+| `distribution.update` | no | no | yes | no | no |
+| `distribution.receipt.confirm` | own facility | no | yes | no | no |
+| `test.read` | own facility | assigned | national | jurisdiction | national |
+| `test.record` | no | assigned | yes | no | no |
+| `test.verify` | no | no | yes | no | no |
+| `training.read` | own facility | assigned | national | jurisdiction | national |
+| `training.schedule` | no | assigned | yes | no | no |
+| `training.record` | no | assigned | yes | no | no |
+| `training.verify` | no | no | yes | no | no |
+| `handover.read` | own facility | assigned | national | jurisdiction | national |
+| `handover.manage` | no | no | yes | no | no |
+| `handover.complete` | no | no | yes | no | no |
+| `ticket.read` | own facility | no | national | jurisdiction | national |
+| `ticket.create` | own facility | no | yes | no | no |
+| `ticket.message` | own tickets | no | all | no | no |
+| `ticket.progress` | no | no | yes | no | no |
+| `ticket.resolve` | no | no | yes | no | no |
+| `downtime.read` | own facility | assigned | national | jurisdiction | national |
+| `pm.read` | own facility | assigned | national | jurisdiction | national |
+| `pm.complete` | own facility | assigned | yes | no | no |
+| `notification.read` | own | own | own | own | own |
+| `notification.update` | own | own | own | own | own |
+| `audit.read` | no | no | yes | no | yes (read-only) |
+| `audit.export` | no | no | yes | no | no |
+| `user.read` | no | no | yes | no | no |
+| `user.create` | no | no | yes | no | no |
+| `user.update` | no | no | yes | no | no |
+| `user.deactivate` | no | no | yes | no | no |
+| `user.role.assign` | no | no | super-admin only | no | no |
+| `user.scope.assign` | no | no | yes | no | no |
+| `reference.read` | yes | yes | yes | yes | yes |
+| `facility.manage` | no | no | yes | no | no |
+| `category.manage` | no | no | yes | no | no |
+| `config.manage` | no | no | yes | no | no |
+| `equipment.read` | own facility | assigned | national | jurisdiction | national |
+| `equipment.create` | no | no | yes | no | no |
+| `equipment.update` | no | no | yes | no | no |
+| `equipment.status.transition` | no | maintenance only, if policy allows (v1: no) | yes | no | no |
 
 # M. AI & Predictive Analytics Use Cases
 

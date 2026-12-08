@@ -3,7 +3,7 @@
 -- pgTAP is provided by the Supabase CLI local stack.
 
 BEGIN;
-SELECT plan(18);
+SELECT plan(26);
 
 -- ---------------------------------------------------------------------------
 -- Schema contract
@@ -40,7 +40,6 @@ SELECT ok(
     SELECT 1 FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'r'
-      AND c.relname <> '_prisma_migrations'
       AND NOT c.relrowsecurity
   ),
   'every public table has row level security enabled'
@@ -104,24 +103,34 @@ SELECT ok(
 -- Fixtures (RLS bypassed as migration owner)
 -- ---------------------------------------------------------------------------
 INSERT INTO regions (id, province_name, province_code, city_name, city_code)
-VALUES ('11111111-1111-1111-1111-111111111111', 'JAWA BARAT', '32', 'KAB. BANDUNG', '3204');
+VALUES ('11111111-1111-1111-1111-111111111111', 'JAWA BARAT', '32', 'KAB. TEST', '3299');
 
 INSERT INTO facilities (id, facility_code, name, facility_type, region_id)
 VALUES ('22222222-2222-2222-2222-222222222222', 'TEST-FAC', 'Test Facility', 'PUSKESMAS',
         '11111111-1111-1111-1111-111111111111');
 
 INSERT INTO equipment_categories (id, category_name)
-VALUES ('33333333-3333-3333-3333-333333333333', 'Diagnostik');
+VALUES ('33333333-3333-3333-3333-333333333333', 'Test Diagnostik');
 
-INSERT INTO roles (id, role_name, display_name)
-VALUES ('77777777-7777-7777-7777-777777777777', 'FACILITY_ADMIN', 'Facility Admin');
+-- Reuse seeded FACILITY_ADMIN role (seeded by 002_seed_roles.sql).
 
 INSERT INTO users (id, auth_user_id, facility_id, role_id, username, full_name, email)
 VALUES ('88888888-8888-8888-8888-888888888888',
         '99999999-9999-9999-9999-999999999999',
         '22222222-2222-2222-2222-222222222222',
-        '77777777-7777-7777-7777-777777777777',
+        (SELECT id FROM public.roles WHERE role_name = 'FACILITY_ADMIN' LIMIT 1),
         'test-admin', 'Test Admin', 'test-admin@example.test');
+
+INSERT INTO facilities (id, facility_code, name, facility_type, region_id)
+VALUES ('22222222-2222-2222-2222-222222222223', 'TEST-FAC-2', 'Other Facility', 'PUSKESMAS',
+        '11111111-1111-1111-1111-111111111111');
+
+INSERT INTO users (id, auth_user_id, facility_id, role_id, username, full_name, email)
+VALUES ('88888888-8888-8888-8888-888888888889',
+        'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        '22222222-2222-2222-2222-222222222223',
+        (SELECT id FROM public.roles WHERE role_name = 'FACILITY_ADMIN' LIMIT 1),
+        'other-admin', 'Other Admin', 'other-admin@example.test');
 
 INSERT INTO equipment (id, product_code, serial_number, product_name, category_id, facility_id, status)
 VALUES ('44444444-4444-4444-4444-444444444444', 'PC-1', 'SN-1', 'Test Device',
@@ -258,6 +267,68 @@ SELECT throws_ok(
   '42501',
   NULL,
   'audit_log rows cannot be deleted'
+);
+
+-- ---------------------------------------------------------------------------
+-- Cross-facility RLS isolation (negative authorization)
+-- ---------------------------------------------------------------------------
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
+
+SELECT is(
+  (SELECT count(*)::int FROM equipment),
+  1,
+  'facility admin reads equipment in the own facility'
+);
+
+SET LOCAL request.jwt.claim.sub = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+
+SELECT is(
+  (SELECT count(*)::int FROM equipment),
+  0,
+  'a different facility admin reads no equipment from another facility'
+);
+
+SELECT is(
+  (SELECT count(*)::int FROM users),
+  1,
+  'a facility admin reads only their own profile across facilities'
+);
+
+RESET ROLE;
+
+SELECT ok(
+  NOT has_table_privilege('anon', 'public.audit_log', 'SELECT'),
+  'anon holds no audit_log read grant'
+);
+
+-- ---------------------------------------------------------------------------
+-- OD-13 storage bucket mapping
+-- ---------------------------------------------------------------------------
+SELECT ok(
+  public.storage_bucket_type_ok('distribution-receipts', 'DISTRIBUTION'),
+  'distribution-receipts bucket maps to DISTRIBUTION'
+);
+
+SELECT ok(
+  public.storage_bucket_type_ok('uji-fungsi-docs', 'UJI_FUNGSI'),
+  'uji-fungsi-docs bucket maps to UJI_FUNGSI'
+);
+
+SELECT ok(
+  NOT public.storage_bucket_type_ok('distribution-receipts', 'TICKET'),
+  'distribution-receipts rejects wrong entity type'
+);
+
+-- ---------------------------------------------------------------------------
+-- ADR 0009 super-admin flag guard
+-- ---------------------------------------------------------------------------
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' and table_name='users' and column_name='is_super_admin'
+  ),
+  'users.is_super_admin column exists'
 );
 
 SELECT * FROM finish();

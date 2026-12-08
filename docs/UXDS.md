@@ -11,6 +11,11 @@
 - [5. Accessibility Standards](#5-accessibility-standards)
 - [6. PWA & Offline UX](#6-pwa-offline-ux)
 - [7. UX QA Checklist](#7-ux-qa-checklist)
+- [8. Mandatory UI States](#8-mandatory-ui-states)
+- [9. Form Behaviour and Validation](#9-form-behaviour-and-validation)
+- [10. File Upload UX](#10-file-upload-ux)
+- [11. Accessibility and Localisation Contracts](#11-accessibility-and-localisation-contracts)
+- [12. Form Inventory](#12-form-inventory)
 - [Canonical References](#canonical-references)
 
 # 1. Purpose & Scope
@@ -125,6 +130,184 @@ Offline UI indicators: sticky offline banner, queued-item badge/count, stale-dat
 | 09 | Language toggle updates text and `<html lang>`; theme toggle persists and respects system preference. |
 | 10 | Offline banner/queued sync/stale-data states behave correctly. |
 | 11 | Unauthorized actions are hidden (not only disabled), per RBAC. |
+
+# 8. Mandatory UI States
+
+Every data-bearing screen implements all ten states. A screen is not done until each state has copy in `id` and `en`, a visual treatment, and an accessibility announcement where content changes.
+
+| # | State | Trigger | Required UI | Must not |
+|---|---|---|---|---|
+| 1 | Loading | First fetch, route change | Skeleton matching final layout; `aria-busy="true"` | Show an empty state before data arrives |
+| 2 | Refreshing | Background revalidate with data present | Subtle progress indicator; keep current data | Blank the screen or steal focus |
+| 3 | Empty — no data | Request succeeded, dataset genuinely empty | Icon, heading, explanation, primary next action when the role can act | Show "no results" copy when nothing exists |
+| 4 | Empty — no results | Filters/search returned nothing | State the filters, offer clear-filters | Imply the dataset is empty |
+| 5 | Error | Request failed and retry is meaningful | Plain-language message, request id, Retry button | Show a stack trace or raw database error |
+| 6 | Forbidden | `403` or route guard denies | Explain lack of access, link back to an allowed page | Reveal whether the record exists |
+| 7 | Offline | Browser reports no connectivity | Sticky banner, disabled online-only actions with reason, cached-data timestamp | Silently fail a submit |
+| 8 | Stale | Cached data older than the freshness window | Warning strip with last-updated time and refresh | Present stale numbers as live |
+| 9 | Queued / submitting | Offline queue holds an item, or a request is in flight | Per-item status, count badge, retry/cancel where safe, submit disabled | Allow a duplicate submit |
+| 10 | Conflict | Server returns `409` | Show server state beside local values, explain the difference, offer reload and reapply | Overwrite the server silently |
+
+Additional required states for specific screens:
+
+| Screen | Extra state |
+|---|---|
+| Login | Rate-limited (`429`) with countdown; account-locked guidance |
+| Dashboard | Partial-data (`DEPENDENCY_UNAVAILABLE`) with the failing panel isolated |
+| Export | Queued, processing, ready, failed, expired link |
+| Upload | Scanning, rejected (type/size/malware), upload failed |
+| Offline queue | Expired item, session-expired item |
+| MFA | Enrolment required, invalid code, recovery-code used |
+
+State precedence when several apply: `Forbidden > Error > Conflict > Offline > Stale > Loading > Empty > Ready`.
+
+# 9. Form Behaviour and Validation
+
+## 9.1 Validation layers
+
+| Layer | Runs | Owns | Never owns |
+|---|---|---|---|
+| 1. Input constraints | As the user types | `maxlength`, `inputmode`, `autocomplete`, numeric bounds | Business rules |
+| 2. Client Zod | On blur for the touched field; on submit for all | Shape, required, format, cross-field consistency | Authority, uniqueness, lifecycle gates |
+| 3. Server Zod | Every request | The same schema plus server-only refinements | Trusting client state |
+| 4. Domain rules | In the service | Permission, scope, lifecycle, duplicate, evidence | Presentation |
+| 5. Database | In the transaction | Constraints, unique keys, triggers, RLS | Friendly copy |
+
+The client schema and the server schema are the same object from `shared/schemas`; the server adds refinements that need data. A rule that protects data exists in layer 4 or 5, never only in layer 2.
+
+## 9.2 Timing
+
+| Moment | Behaviour |
+|---|---|
+| Before first submit | Do not show errors for untouched fields |
+| On blur | Validate the field the user just left; show one message |
+| On change after an error | Revalidate that field immediately; clear the error as soon as it is valid |
+| On submit | Validate all; focus the first invalid field; scroll it into view |
+| Server field error | Attach to the matching field; keep the value; announce with `aria-live` |
+| Server form error | Show above the submit button; keep the form editable |
+| Network failure | Keep input; show Retry; do not clear the form |
+
+Messages are specific: "Nomor seri wajib diisi" not "Input tidak valid". No error appears in a toast if it belongs to a field.
+
+## 9.3 Form lifecycle
+
+```text
+pristine → dirty → validating → submitting → success
+                     ↑            ↓
+                   error ←── failed (recoverable)
+                                  ↓
+                              conflict (reload / reapply)
+```
+
+| State | Submit button | Navigation away | Data |
+|---|---|---|---|
+| Pristine | Enabled | Free | Unchanged |
+| Dirty | Enabled | Confirm unsaved changes | Preserved |
+| Submitting | Disabled with spinner and label | Blocked | Frozen |
+| Failed | Re-enabled | Free | Preserved |
+| Conflict | Re-enabled after reload | Free | Server state shown |
+| Success | Disabled | Redirect or reset per flow | Server truth replaces local |
+
+## 9.4 Safeguards
+
+| Risk | Control |
+|---|---|
+| Double submit | Disable on submit; client sends one `Idempotency-Key` per attempt |
+| Lost work | `beforeunload` prompt while dirty; autosave drafts only for long forms (fault, PM) |
+| Stale overwrite | Send `updated_at`; server rejects mismatch with `409 CONFLICT` |
+| Duplicate business key | Server uniqueness plus a clear `DUPLICATE_RECORD` message |
+| Retry after timeout | Reuse the idempotency key; never create a second record |
+| Destructive action | Confirmation dialog naming the record and consequence |
+| Sensitive values | Never prefill passwords; never log payloads |
+| Offline submit | Queue with key and owner; replay re-validates |
+| Accessibility | Errors linked with `aria-describedby`; focus moves to the first error |
+| Locale switch mid-form | Keep values; re-render messages in the new locale |
+
+## 9.5 Field conventions
+
+| Type | Convention |
+|---|---|
+| Text | Visible label; `maxlength`; trim on submit; reject whitespace-only |
+| Email | `type="email"`, `autocomplete="email"`, lowercase on submit |
+| Phone | `inputmode="tel"`; accept `+62`, `0`, spaces, dashes; store E.164-ish canonical |
+| Date | Locale display; ISO on the wire; no free-text date where a picker is possible |
+| Number | `inputmode="numeric"`; no leading zeros; server validates bounds |
+| Select | Searchable above 10 options; empty option is "Pilih…" |
+| Textarea | Counter when a max exists; resize vertical |
+| File | Accept list visible before selection; see section 10 |
+| Currency | Not used in v1 |
+
+# 10. File Upload UX
+
+| Rule | Value |
+|---|---|
+| Allowed types | PDF, JPG, PNG, DOC, DOCX; MP4 only in Guidance |
+| Size limit | 5 MB standard; 50 MB for Guidance video |
+| Count | One file per evidence slot unless the flow says otherwise |
+| Pre-flight | Validate type and size client-side before requesting an upload URL |
+| Progress | Per-file progress; cancel before completion |
+| Failure | Named reason; retry the same file; never silently drop |
+| Security | Server re-validates type and size; malware scan before publish; private buckets only |
+| Storage | Show file name and size; never show a permanent URL |
+| Download | Short-lived signed URL; expired link offers refresh |
+| Removal | Removing before submit is silent; removing after submit is an audited action |
+| Accessibility | File input has a label; errors announced; no drag-only interaction |
+
+Object names are generated by the server. A user-supplied file name is metadata, never a path. Uploading does not authorise the user to read another entity's file; the policy uses the entity scope.
+
+# 11. Accessibility and Localisation Contracts
+
+| Contract | Requirement |
+|---|---|
+| Language | `<html lang>` is `id` or `en`; `dir="ltr"` for both |
+| Document title | Changes per route and includes the product name |
+| Focus | Route change moves focus to the page heading; dialogs trap and restore focus |
+| Headings | One `h1` per page; no skipped levels |
+| Landmarks | `header`, `nav`, `main`, `footer` present once |
+| Forms | Every control has a programmatic label; required fields are announced |
+| Errors | `aria-invalid`, `aria-describedby`, live-region announcement |
+| Status | Text plus icon plus colour; never colour alone |
+| Tables | Caption, header scope, sortable headers announce state |
+| Charts | Text summary or data table alternative |
+| Motion | `prefers-reduced-motion` disables non-essential motion |
+| Contrast | 4.5:1 body, 3:1 large text and UI, both themes |
+| Touch | 44×44 px minimum |
+| Timeouts | Warn before session expiry; preserve work |
+| Translation | No concatenated sentences; ICU plurals for counts and dates |
+| Numbers | Locale-aware separators; ISO in transport |
+| Empty copy | Localised per state; no lorem ipsum |
+
+# 12. Form Inventory
+
+| Form | Route | Roles | Required fields (summary) | Validation highlights | Submit result |
+|---|---|---|---|---|---|
+| Login | `/login` | Public | Identifier, password | Rate limit; generic failure | Session |
+| Forgot password | `/forgot-password` | Public | Identifier or email | Always the same response | Email sent |
+| Reset password | `/reset-password` | Public (token) | Password, confirm | Strength; match | Password changed |
+| Change password | `/account/password` | All | Current, new, confirm | Strength; not equal to current | Sessions refreshed |
+| MFA enrol/verify | `/account/mfa` | All | Code | 6 digits; rate limit | MFA active |
+| Profile | `/account` | All | Full name, phone | Phone format | Profile updated |
+| Create user | `/admin/users/new` | Platform Admin | Email, username, name, role, scope | Unique; role-scope fit | Invite sent |
+| Edit role | `/admin/users/:id/role` | Super-admin for admins | Role, reason | Self-change blocked; last super-admin | Role changed |
+| Create distribution | `/distributions/new` | Platform Admin | Batch, resi, facility, date, items | Unique batch; items unassigned | Batch created |
+| Confirm receipt | `/distributions/:id/receipt` | Facility Admin | Receiver, date, evidence | Date ≥ dispatch; file required | Receipt recorded |
+| Installation result | `/tests/:id/installation` | Field Engineer | Date, document | Document required | Stage recorded |
+| Functional result | `/tests/:id/result` | Field Engineer | Result, evidence, note on fail | One active attempt | Result recorded |
+| Verify test | `/tests/:id/verify` | Platform Admin | Decision, note | Verified is immutable | Verified |
+| Schedule training | `/trainings/new` | Field Engineer, Platform Admin | Date, participants | Not in the past | Scheduled |
+| Training outcome | `/trainings/:id/outcome` | Field Engineer, Platform Admin | Outcome, evidence | Fail requires note | Outcome recorded |
+| Handover | `/handovers/:id` | Platform Admin | 3 documents, signatories, date | All three required | Handover complete |
+| Create ticket | `/tickets/new` | Facility Admin, Platform Admin | Equipment, fault type, description, evidence | Equipment/facility match | Ticket created |
+| Follow-up | `/tickets/:id/followup` | Platform Admin | Action, note | Action required | `ON_PROGRESS` |
+| Ticket message | `/tickets/:id` | Facility Admin, Platform Admin | Message | ≤2,000 chars | Message posted |
+| Resolve ticket | `/tickets/:id/resolve` | Platform Admin | BA document, note | BA required | `SELESAI` |
+| Complete PM | `/maintenance/:id` | Facility Admin, Field Engineer | Checklist, date, proof | Proof required; date ≥ previous | Completed + next cycle |
+| Upload guidance | `/admin/guidance/new` | Platform Admin | Title, category, file | Type/size; scan | Published/draft |
+| Create facility | `/admin/facilities/new` | Platform Admin | Code, name, type, region | Unique code | Facility created |
+| Create category | `/admin/categories/new` | Platform Admin | Name, interval, type | Interval >0; unique | Category created |
+| Export | `/reports/export` | Role-scoped | Period, filters, format | ≤366 days; scope | Queued export |
+
+Each form must implement the lifecycle in §9.3 and the ten states in §8.
 
 # Canonical References
 

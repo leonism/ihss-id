@@ -1,31 +1,24 @@
-# IHSS local Supabase configuration.
-# Validate against the installed Supabase CLI version before relying on it in CI.
-
 project_id = "ihss"
 
 [api]
 enabled = true
-port = 54321
 schemas = ["public", "graphql_public"]
 extra_search_path = ["public", "extensions"]
 max_rows = 1000
 
 [db]
-port = 54322
-shadow_port = 54320
-major_version = 15
+major_version = 17
 
 [db.seed]
 enabled = true
-sql_paths = ["./seeds/seed.sql"]
-
-[studio]
-enabled = true
-port = 54323
-
-[inbucket]
-enabled = true
-port = 54324
+sql_paths = [
+  "./seeds/001_seed_regions.sql",
+  "./seeds/002_seed_roles.sql",
+  "./seeds/003_seed_equipment_categories.sql",
+  "./seeds/004_seed_facilities_uat.sql",
+  "./seeds/005_seed_users_uat.sql",
+  "./seeds/006_seed_fixtures_uat.sql"
+]
 
 [auth]
 enabled = true

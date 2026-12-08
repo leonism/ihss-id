@@ -92,6 +92,10 @@ LANGUAGE plpgsql
 SET search_path = public
 AS $$
 BEGIN
+  IF OLD.verified_by IS NOT NULL AND to_jsonb(NEW) IS DISTINCT FROM to_jsonb(OLD) THEN
+    RAISE EXCEPTION 'FUNCTIONAL_TEST_VERIFIED_IMMUTABLE'
+      USING ERRCODE = '23514';
+  END IF;
   IF NEW.verified_by IS NOT NULL AND OLD.verified_by IS NULL THEN
     IF NEW.test_result <> 'LULUS' THEN
       RAISE EXCEPTION 'FUNCTIONAL_TEST_VERIFY_REQUIRES_LULUS'
@@ -117,6 +121,10 @@ LANGUAGE plpgsql
 SET search_path = public
 AS $$
 BEGIN
+  IF OLD.verified_by IS NOT NULL AND to_jsonb(NEW) IS DISTINCT FROM to_jsonb(OLD) THEN
+    RAISE EXCEPTION 'TRAINING_VERIFIED_IMMUTABLE'
+      USING ERRCODE = '23514';
+  END IF;
   IF NEW.verified_by IS NOT NULL AND OLD.verified_by IS NULL THEN
     NEW.verified_at := now();
   ELSIF NEW.verified_by IS NULL AND OLD.verified_by IS NOT NULL THEN
@@ -197,7 +205,7 @@ AS $$
 DECLARE
   v_reason TEXT := NULLIF(btrim(COALESCE(NEW.status_reason, '')), '');
   v_valid BOOLEAN;
-  v_actor UUID := public.current_app_user_id();
+  v_actor UUID := private.current_app_user_id();
 BEGIN
   IF NEW.status IS DISTINCT FROM OLD.status THEN
     v_valid := (
@@ -303,7 +311,7 @@ BEGIN
     RAISE EXCEPTION 'TICKET_MUST_START_PENDING'
       USING ERRCODE = '23514';
   END IF;
-  NEW.reported_by := COALESCE(NEW.reported_by, public.current_app_user_id());
+  NEW.reported_by := COALESCE(NEW.reported_by, private.current_app_user_id());
   RETURN NEW;
 END;
 $$;
@@ -479,7 +487,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_user UUID := public.current_app_user_id();
+  v_user UUID := private.current_app_user_id();
   v_record_id UUID;
   v_action audit_action;
 BEGIN
@@ -529,17 +537,17 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.set_updated_at() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.guard_distribution_receipt() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.apply_distribution_receipt() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stamp_functional_test_verification() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stamp_training_verification() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.guard_handover_completion() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.apply_handover_completion() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.validate_equipment_transition() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.guard_ticket_insert() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.guard_ticket_update() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.open_ticket_downtime() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.close_ticket_downtime() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.complete_pm_cycle() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.write_audit_log() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.set_updated_at() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.guard_distribution_receipt() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.apply_distribution_receipt() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.stamp_functional_test_verification() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.stamp_training_verification() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.guard_handover_completion() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.apply_handover_completion() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.validate_equipment_transition() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.guard_ticket_insert() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.guard_ticket_update() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.open_ticket_downtime() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.close_ticket_downtime() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.complete_pm_cycle() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.write_audit_log() FROM PUBLIC, anon, authenticated;

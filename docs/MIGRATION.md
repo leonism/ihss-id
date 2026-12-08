@@ -10,65 +10,27 @@ _Schema Deployment, Facility Onboarding & Zero-Downtime Migration Procedures_
 
 > **Status (Target Stack):** This document uses **Supabase CLI migrations + Supabase (Postgres/Auth/Storage) + Cloudflare**. Logical `V###` labels below are documentation IDs; actual migration files should use Supabase timestamped names. Validate commands against your Supabase project/CLI version before production use.
 
+## 0. Reset / baseline status
+
+- Repository baseline: **16 migrations** `20261207090000`–`20261207091500` (not 23, not `202604...`).
+- Remote project state is divergent (OD-01). Project-owner confirmed: existing remote project retained, app data disposable, no project deletion/replacement. No remote reset executed.
+- Clean reset planning: [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md).
+- Do not treat UAT seeds as authoritative national BPS geography (OD-03).
+
 ## Table of Contents
 
-- [**1\. Document Purpose & Scope**](#1-document-purpose-scope)
-- [**2\. Database Architecture Overview**](#2-database-architecture-overview)
-  - [**2.1 Infrastructure**](#21-infrastructure)
-  - [**2.2 Schema Design Principles**](#22-schema-design-principles)
-- [**3\. Migration Tool Setup (Supabase CLI migrations)**](#3-migration-tool-setup-supabase-cli-migrations)
-  - [**3.1 Directory Structure**](#31-directory-structure)
-  - [**3.2 Supabase CLI migrations Configuration**](#32-supabase-cli-migrations-configuration)
-  - [Legacy Supabase CLI migrations Config (Reference)](#legacy-supabase-cli-migrations-config-reference)
-  - [**3.3 Migration Naming Convention**](#33-migration-naming-convention)
-- [**4\. Initial Production Schema Deployment**](#4-initial-production-schema-deployment)
-  - [**4.1 Pre-Deployment Checklist**](#41-pre-deployment-checklist)
-  - [**4.2 Database User & Privilege Setup**](#42-database-user-privilege-setup)
-  - [**4.3 Run Initial Migration**](#43-run-initial-migration)
-  - [Run Migrations (CLI)](#run-migrations-cli)
-- [**5\. Key Migration Scripts (Annotated)**](#5-key-migration-scripts-annotated)
-  - [**V001 — Create Enum Types**](#v001-create-enum-types)
-  - [**V006 — Equipment Master Table**](#v006-equipment-master-table)
-  - [**V017 — Create All Indexes**](#v017-create-all-indexes)
-  - [**V018 — Row-Level Security Policies**](#v018-row-level-security-policies)
-  - [**V019 — Triggers**](#v019-triggers)
-- [**6\. Seed Data Management**](#6-seed-data-management)
-  - [**6.1 Seed Hierarchy**](#61-seed-hierarchy)
-  - [**6.2 Running Seeds**](#62-running-seeds)
-  - [Seed Execution Commands](#seed-execution-commands)
-- [**7\. National-Scale Facility Onboarding**](#7-national-scale-facility-onboarding)
-  - [**7.1 Onboarding Data Sources**](#71-onboarding-data-sources)
-  - [**7.2 Facility Onboarding CSV Template**](#72-facility-onboarding-csv-template)
-  - [Facility Onboarding CSV Template](#facility-onboarding-csv-template)
-  - [**7.3 Batch Onboarding Script**](#73-batch-onboarding-script)
-  - [Batch Onboarding Script (Reference)](#batch-onboarding-script-reference)
-  - [**7.4 Onboarding Execution Plan (10,000 Facilities)**](#74-onboarding-execution-plan-10000-facilities)
-  - [**7.5 Post-Onboarding Validation**](#75-post-onboarding-validation)
-  - [Post-Onboarding Validation SQL](#post-onboarding-validation-sql)
-- [**8\. Ongoing Schema Migrations (Zero-Downtime)**](#8-ongoing-schema-migrations-zero-downtime)
-  - [**8.1 Zero-Downtime Migration Principles**](#81-zero-downtime-migration-principles)
-  - [**8.2 The Expand / Contract Pattern**](#82-the-expand-contract-pattern)
-  - [**8.3 Adding NOT NULL Columns Safely**](#83-adding-not-null-columns-safely)
-  - [**8.4 Standard Migration Workflow**](#84-standard-migration-workflow)
-  - [**8.5 CI/CD Pipeline Integration**](#85-cicd-pipeline-integration)
-  - [CI/CD Deploy Workflow (Reference)](#cicd-deploy-workflow-reference)
-- [**9\. Rollback Procedures**](#9-rollback-procedures)
-  - [**9.1 Rollback Decision Tree**](#91-rollback-decision-tree)
-  - [**9.2 Application Rollback (Cloudflare Workers)**](#92-application-rollback-cloudflare-workers)
-  - [Application Rollback Command](#application-rollback-command)
-  - [**9.3 Schema Rollback (Undo Migration)**](#93-schema-rollback-undo-migration)
-  - [Schema Rollback Commands](#schema-rollback-commands)
-  - [**9.4 Point-in-Time Recovery (PITR)**](#94-point-in-time-recovery-pitr)
-  - [PITR Recovery Commands](#pitr-recovery-commands)
-- [**10\. Backup & Recovery Strategy**](#10-backup-recovery-strategy)
-  - [**10.1 Backup Verification (Monthly)**](#101-backup-verification-monthly)
-- [**11\. Database Performance Monitoring**](#11-database-performance-monitoring)
-  - [**11.1 Slow Query Detection**](#111-slow-query-detection)
-  - [**11.2 Index Usage Analysis**](#112-index-usage-analysis)
-  - [**11.3 Table Bloat Check**](#113-table-bloat-check)
-  - [**11.4 Connection Pool Health**](#114-connection-pool-health)
-- [**12\. Database Security Controls**](#12-database-security-controls)
-- [**13\. Planned Maintenance Windows**](#13-planned-maintenance-windows)
+- [**1. Document Purpose & Scope**](#1-document-purpose-scope)
+- [**2. Database Architecture Overview**](#2-database-architecture-overview)
+- [**3. Migration Tool Setup (Supabase CLI migrations)**](#3-migration-tool-setup-supabase-cli-migrations)
+- [**4. Initial Production Schema Deployment**](#4-initial-production-schema-deployment)
+- [**6. Seed Data Management**](#6-seed-data-management)
+- [**7. National-Scale Facility Onboarding**](#7-national-scale-facility-onboarding)
+- [**8. Ongoing Schema Migrations (Zero-Downtime)**](#8-ongoing-schema-migrations-zero-downtime)
+- [**9. Rollback Procedures**](#9-rollback-procedures)
+- [**10. Backup & Recovery Strategy**](#10-backup-recovery-strategy)
+- [**11. Database Performance Monitoring**](#11-database-performance-monitoring)
+- [**12. Database Security Controls**](#12-database-security-controls)
+- [**13. Planned Maintenance Windows**](#13-planned-maintenance-windows)
 
 # **1\. Document Purpose & Scope**
 
@@ -118,44 +80,33 @@ Supabase CLI migrations are used for schema management. Migrations live in `supa
 
 ## **3.1 Directory Structure**
 
-```
-ihss-platform/
+```text
+ihss/
 ├── supabase/
-│   ├── migrations/                  # Supabase CLI timestamped migrations
-│   │   ├── 20260403000100_create_enums.sql              # logical V001
-│   │   ├── 20260403000200_create_regions.sql            # logical V002
-│   │   ├── ...
-│   │   ├── 20260403001600_create_audit_log.sql          # logical V016
-│   │   ├── 20260403001610_create_engineer_facility_assignments.sql # logical V016a
-│   │   ├── 20260403001800_create_rls_policies.sql       # logical V018
-│   │   └── 20260403001900_create_triggers.sql           # logical V019
-│   ├── seeds/                       # Seed SQL/scripts (env-specific)
-│   │   ├── 001_seed_regions.sql
-│   │   ├── 002_seed_roles.sql
-│   │   └── 003_seed_equipment_categories.sql
-│   └── config.toml                  # Supabase CLI config
-└── scripts/
-    ├── onboard_batch.py             # Facility batch onboarding script
-    └── validate_seed.py             # Post-seed validation script
+│   ├── migrations/              # 16 timestamped migrations (20261207090000–20261207091500)
+│   ├── seeds/                   # 001–006 plus seed.sql local entry point
+│   ├── tests/                   # pgTAP contract tests
+│   └── config.toml              # Supabase CLI local config
+├── scripts/                     # bootstrap and onboarding scripts (target)
+└── docs/
 ```
 
-## **3.2 Supabase CLI migrations Configuration**
+The migration files are named `YYYYMMDDHHMMSS_description.sql`. Logical IDs such as `V001` appear in this document only; the filename timestamp is the ordering authority.
 
-```
-## Legacy Supabase CLI migrations Config (Reference)
+## **3.2 Supabase CLI Configuration**
 
-```properties
+`supabase/config.toml` is the only project configuration. It is validated by `supabase start`. Do not maintain a second properties file.
+
 ```toml
-# supabase/config.toml (excerpt) - validate against your Supabase CLI version
+# supabase/config.toml (excerpt)
+project_id = "ihss"
+
 [db]
 port = 54322
-
-[db.migrations]
-schema_paths = []
-```
+major_version = 17
 ```
 
-```
+The full file in the repository is canonical; this excerpt only shows the shape. Verify every key against the installed CLI version with `supabase start`.
 
 ## **3.3 Migration Naming Convention**
 
@@ -240,6 +191,8 @@ The SQL source of truth is the migration directory, not this document. This sect
 | 012 | `20261207091100_triggers.sql` | Lifecycle gates, status history, ticket/downtime coupling, PM cycle, audit capture |
 | 013 | `20261207091200_storage_buckets.sql` | Private Storage buckets and object policies |
 | 014 | `20261207091300_security_hardening.sql` | Append-only audit/history guards, role validation, file metadata update policy |
+| 015 | `20261207091400_od13_storage_evidence_buckets.sql` | OD-13 distribution/uji-fungsi buckets, bucket/type mapping, storage policy refresh, attachment identity guard |
+| 016 | `20261207091500_super_admin.sql` | ADR 0009 `users.is_super_admin`, super-admin guard trigger |
 
 Rules:
 
@@ -263,7 +216,7 @@ Seed data is separated by environment and by data category. Reference data (regi
 | `seeds/005_seed_users_uat.sql` | 9 UAT accounts (2 Facility Admin, 2 Field Engineer, 2 Platform Admin, 2 Dinas Kesehatan, 1 Kemenkes) | local/UAT only | Password `UATtest@2026`, rotated after each cycle. Auth identities are created in `auth.users`; no local password hash. |
 | `seeds/006_seed_fixtures_uat.sql` | 20 equipment, 6 distributions, 5 tickets, 10 PM schedules plus commissioning documents | local/UAT only | Fixtures insert terminal states directly; lifecycle gates are covered by DB tests. |
 | `seeds/seed.sql` | Entry point that includes 001-006 in order | local only | Run by `supabase db reset`. |
-| `seeds/production/init_system_users.sql` | Platform Admin accounts only. No facility data; facilities are onboarded by the batch process. | production only | Credentials provisioned through Supabase Auth invitations. Never store the password in the repo. |
+| Bootstrap script (target) | First super-admin only; see ADR 0009. No facility data. | production, dev | Idempotent, service key from environment, no credential in the repo. Not implemented yet. |
 
 ## **6.2 Running Seeds**
 
@@ -277,7 +230,7 @@ psql "$DATABASE_URL" -f supabase/seeds/002_seed_roles.sql
 psql "$DATABASE_URL" -f supabase/seeds/003_seed_equipment_categories.sql
 ```
 
-UAT credentials are provisioned through Supabase Auth for shared staging, not by loading `005_seed_users_uat.sql` into a shared database. That file exists for local reset only.
+UAT credentials are provisioned through Supabase Auth for shared staging, not by loading `005_seed_users_uat.sql` into a shared database. That file exists for local reset only. The full group/environment matrix and verification steps are in [`SEEDS.md`](SEEDS.md).
 
 **WARNING:** Never run dev/ or staging/ seed files against the production database. Add an environment check guard at the top of each dev/staging seed file: DO \$\$ BEGIN IF current_database() LIKE '%prod%' THEN RAISE EXCEPTION 'Do not run dev seeds on production'; END IF; END \$\$;
 
@@ -295,38 +248,58 @@ Onboarding 10,000+ facilities is a structured data migration operation — not a
 
 ## **7.2 Facility Onboarding CSV Template**
 
-Dinas Kesehatan representatives are provided this CSV template to supply contact data for their facilities:
-
-```
-## Facility Onboarding CSV Template
-
 ```csv
-Template: ihss_facility_onboarding_template.csv# Column definitions:facility_code, # e.g., PSKMS-BDG-001 (auto-generated if blank)aspak_code, # From ASPAK registryfacility_name, # Official namefacility_type, # PUSKESMAS | RSUD | RSIA | RS_RUJUKAN | KLINIKprovince_code, # BPS 2-digit province code (e.g., 32)city_code, # BPS 4-digit kab/kota code (e.g., 3204)district_name, # Kecamatan (optional)address, # Full street addressfacility_phone, # Facility main phonefacility_email, # Facility emailadmin_full_name, # Initial Facility Admin nameadmin_phone, # Admin phone (+62 format)admin_email # Admin email (for credential delivery)
+facility_code,aspak_code,facility_name,facility_type,province_code,city_code,district_name,address,facility_phone,facility_email,admin_full_name,admin_phone,admin_email
+PSKMS-BDG-001,,Puskesmas Contoh,PUSKESMAS,32,3204,,Jl. Contoh 1,0220000000,contoh@example.test,Admin Contoh,081200000000,admin@example.test
 ```
 
-```
+Column rules:
+
+| Column | Required | Rule |
+|---|---|---|
+| `facility_code` | No | Generated from type + city code when blank; must be unique |
+| `aspak_code` | No | Unique when present |
+| `facility_name` | Yes | Official name |
+| `facility_type` | Yes | One of the enum values |
+| `province_code` | Yes | 2 digits; must exist in `regions` |
+| `city_code` | Yes | 4 digits; must exist in `regions` |
+| `district_name` | No | Optional detail |
+| `address` | No | Free text |
+| `facility_phone` / `facility_email` | No | Contact data |
+| `admin_full_name` | Yes | Initial Facility Admin |
+| `admin_phone` / `admin_email` | Yes | Credential delivery |
 
 ## **7.3 Batch Onboarding Script**
 
-```
-## Batch Onboarding Script (Reference)
+The script is a target artifact; it does not exist in the repository yet. It is pseudocode with the invariants that matter.
 
 ```python
-scripts/onboard_batch.py (reference pseudocode)
+# scripts/onboard_batch.py (target; not implemented)
 # Usage: python onboard_batch.py --file facilities.csv --env production --dry-run
-# Provisions Supabase Auth identity + app user profile (ADR 0004). No local password hashes.
-import csv, os
-import psycopg2
+# Provisions a Supabase Auth identity and an app profile. No local password hashes.
 from supabase import create_client
 
-conn = psycopg2.connect(os.environ['DATABASE_URL'])
-cur = conn.cursor()
-supabase = create_client(os.environ['SUPABASE_URL'], os.environ['SUPABASE_SERVICE_ROLE_KEY'])
-BATCH_SIZE = 100def generate_facility_code(facility_type, city_code, seq): prefix = {'PUSKESMAS':'PSKMS','RSUD':'RSUD','RSIA':'RSIA'}[facility_type] return f'{prefix}-{city_code}-{seq:03d}'# Passwords are managed by Supabase Auth; no local temp password generation.def onboard_facility(row, dry_run=False): # 1. Lookup region_id from province_code + city_code cur.execute('SELECT id FROM regions WHERE province_code=%s AND city_code=%s', (row['province_code'], row['city_code'])) region = cur.fetchone() if not region: raise ValueError(f'Region not found: {row["province_code"]}/{row["city_code"]}') # 2. Generate facility_code if not provided fc = row['facility_code'] or generate_facility_code(...) # 3. Check for existing facility (idempotent) cur.execute('SELECT id FROM facilities WHERE facility_code=%s', (fc,)) if cur.fetchone(): print(f'SKIP (exists): {fc}') return if dry_run: print(f'DRY RUN OK: {fc} — {row["facility_name"]}') return # 4. Insert facility cur.execute(''' INSERT INTO facilities (facility_code,aspak_code,name,facility_type,region_id,address,phone,email) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id ''', (fc, row['aspak_code'], row['facility_name'], row['facility_type'], region[0], row['address'], row['facility_phone'], row['facility_email'])) facility_id = cur.fetchone()[0] # 5. Lookup FACILITY_ADMIN role_id cur.execute("SELECT id FROM roles WHERE role_name='FACILITY_ADMIN'") role_id = cur.fetchone()[0] # 6. Generate temp password and hash # Supabase Auth invite/reset handles credential delivery auth_res = supabase.auth.admin.invite_user_by_email(row['admin_email'])
- auth_user_id = auth_res.user.id # 7. Insert user cur.execute(''' INSERT INTO users (auth_user_id,facility_id,role_id,username,full_name,email,phone,is_first_login) VALUES (%s,%s,%s,%s,%s,%s,%s,true) ''', (auth_user_id, facility_id, role_id, fc, row['admin_full_name'], row['admin_email'], row['admin_phone'])) # 8. Queue credential delivery (via Cloudflare Queues → Supabase Email) dispatch_credentials(fc, row['admin_email'], row['admin_phone']) print(f'ONBOARDED: {fc} — {row["facility_name"]} — admin: {fc}')# Main batch loopwith open(args.file) as f: reader = csv.DictReader(f) for i, row in enumerate(reader): try: onboard_facility(row, dry_run=args.dry_run) if i % BATCH_SIZE == 0: conn.commit() # commit in batches except Exception as e: print(f'ERROR row {i}: {e}') conn.rollback()conn.commit()conn.close()
+supabase = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+
+def onboard_facility(row, dry_run=False):
+    # 1. Resolve region by province_code + city_code; fail if absent.
+    # 2. Reuse an existing facility_code; otherwise generate one.
+    # 3. Invite the admin through the Auth Admin API (idempotent by email).
+    # 4. Upsert facilities, users, and the Facility Admin role in one transaction.
+    # 5. Queue credential delivery; never print or store the password.
+    ...
+
+# Main loop: read CSV, call onboard_facility, commit in batches,
+# record per-row failures, and never abort the whole batch for one bad row.
 ```
 
-```
+Invariants:
+
+1. One CSV row produces at most one facility and one admin.
+2. Re-running the same CSV is a no-op for existing rows.
+3. Auth creation happens before the profile insert; an orphan Auth user is reported, not silently left.
+4. A failed row is logged with its line number and reason.
+5. Dry run performs every check and writes nothing.
 
 ## **7.4 Onboarding Execution Plan (10,000 Facilities)**
 
@@ -339,13 +312,40 @@ BATCH_SIZE = 100def generate_facility_code(facility_type, city_code, seq): prefi
 
 ## **7.5 Post-Onboarding Validation**
 
-```
-## Post-Onboarding Validation SQL
-
 ```sql
-scripts/validate_onboarding.sql-- Run after each batch to verify data integrity-- 1. Count facilities without admin users (should be 0)SELECT f.facility_code, f.nameFROM facilities fLEFT JOIN users u ON u.facility_id = f.idWHERE u.id IS NULL AND f.is_active = true;-- 2. Count admin users who haven't changed first-login password yetSELECT COUNT(*) AS pending_password_changesFROM usersWHERE is_first_login = true AND is_active = true;-- 3. Detect facilities with invalid region_id (orphaned)SELECT f.facility_code, f.name, f.region_idFROM facilities fLEFT JOIN regions r ON r.id = f.region_idWHERE r.id IS NULL;-- 4. Duplicate facility codes (should return empty)SELECT facility_code, COUNT(*)FROM facilitiesGROUP BY facility_codeHAVING COUNT(*) > 1;-- 5. Summary: onboarding progressSELECT r.province_name, COUNT(f.id) AS total_facilities, SUM(CASE WHEN u.id IS NOT NULL THEN 1 ELSE 0 END) AS with_admin_users, SUM(CASE WHEN u.is_first_login = false THEN 1 ELSE 0 END) AS logged_in_at_least_onceFROM regions rLEFT JOIN facilities f ON f.region_id = r.idLEFT JOIN users u ON u.facility_id = f.idGROUP BY r.province_nameORDER BY r.province_name;
-```
+-- Run after each batch.
+-- 1. Facilities without an active admin (expected 0).
+SELECT f.facility_code, f.name
+FROM facilities f
+LEFT JOIN users u ON u.facility_id = f.id AND u.is_active
+WHERE u.id IS NULL AND f.is_active;
 
+-- 2. Admins who have not changed their first-login password.
+SELECT count(*) AS pending_password_changes
+FROM users
+WHERE is_first_login AND is_active;
+
+-- 3. Orphaned region references (expected 0).
+SELECT f.facility_code, f.region_id
+FROM facilities f
+LEFT JOIN regions r ON r.id = f.region_id
+WHERE r.id IS NULL;
+
+-- 4. Duplicate facility codes (expected 0 rows).
+SELECT facility_code, count(*)
+FROM facilities
+GROUP BY facility_code
+HAVING count(*) > 1;
+
+-- 5. Onboarding progress by province.
+SELECT r.province_name,
+       count(f.id) AS total_facilities,
+       count(u.id) AS with_admin_users
+FROM regions r
+LEFT JOIN facilities f ON f.region_id = r.id
+LEFT JOIN users u ON u.facility_id = f.id AND u.is_active
+GROUP BY r.province_name
+ORDER BY r.province_name;
 ```
 
 # **8\. Ongoing Schema Migrations (Zero-Downtime)**
@@ -367,21 +367,42 @@ As the IHSS platform evolves through its 4-phase roadmap, the schema will requir
 
 ## **8.2 The Expand / Contract Pattern**
 
-This pattern allows backward-compatible schema changes across multiple deployments without locking tables or requiring downtime.
+```sql
+-- Example: rename equipment.notes to equipment.internal_notes.
+-- Step 1 EXPAND (new migration): add the new column alongside the old.
+ALTER TABLE equipment ADD COLUMN internal_notes TEXT;
 
-1. EXPAND: Add the new column (nullable), new table, or new constraint alongside the old one. Deploy a new application version that writes to BOTH old and new columns simultaneously.
-2. MIGRATE: Run a background migration to backfill the new column from the old one for existing rows (batch by batch to avoid lock contention).
-3. VERIFY: Confirm all rows are backfilled and the new column has no NULL values (if NOT NULL is required).
-4. CONTRACT: Deploy a new application version that reads from the new column only. Then drop the old column in a new migration.
+-- Step 2 MIGRATE (background job, not a migration):
+-- UPDATE equipment SET internal_notes = notes
+-- WHERE internal_notes IS NULL AND notes IS NOT NULL;
+-- Run in batches: WHERE id > $last_id ORDER BY id LIMIT 1000;
 
+-- Step 3 APPLICATION: deploy v2 that writes both columns.
+
+-- Step 4 CONTRACT (later migration, after backfill and v2 are live):
+ALTER TABLE equipment DROP COLUMN notes;
 ```
--- Example: Rename equipment.notes → equipment.internal_notes (expand/contract)-- Step 1 EXPAND (Migration V021): Add new column alongside oldALTER TABLE equipment ADD COLUMN internal_notes TEXT;-- Step 2 MIGRATE (run as background job, not in migration file):-- UPDATE equipment SET internal_notes = notes-- WHERE internal_notes IS NULL AND notes IS NOT NULL;-- Run in batches: WHERE id > $last_id LIMIT 1000;-- Step 3 APPLICATION: Deploy v2 writing to both notes AND internal_notes-- Step 4 CONTRACT (Migration V022 — after app v2 deployed and backfill complete):ALTER TABLE equipment DROP COLUMN notes;-- Application v3 reads from internal_notes only.
-```
+
+Rules: expand is additive; migration is batched and resumable; contract is a separate, authorised change. Never combine all three in one deployment.
 
 ## **8.3 Adding NOT NULL Columns Safely**
 
-```
--- Safe pattern for adding NOT NULL column to large table-- Migration V023: Step A — add nullable firstALTER TABLE fault_tickets ADD COLUMN priority_level INTEGER;-- Background job (outside migration): backfill all existing rows-- UPDATE fault_tickets SET priority_level = 3 WHERE priority_level IS NULL;-- Migration V024: Step B — add NOT NULL constraint (after backfill complete)-- Uses NOT VALID to skip historical rows (already backfilled), then validateALTER TABLE fault_tickets ADD CONSTRAINT chk_priority_level_notnull CHECK (priority_level IS NOT NULL) NOT VALID;-- Validate in a separate transaction (non-blocking in PG12+)ALTER TABLE fault_tickets VALIDATE CONSTRAINT chk_priority_level_notnull;-- Migration V025: Step C — convert to true NOT NULL (fast, uses constraint proof)ALTER TABLE fault_tickets ALTER COLUMN priority_level SET NOT NULL;ALTER TABLE fault_tickets DROP CONSTRAINT chk_priority_level_notnull;
+```sql
+-- Step A: add the column as nullable.
+ALTER TABLE fault_tickets ADD COLUMN priority_level INTEGER;
+
+-- Step B (background, batched): backfill existing rows.
+-- UPDATE fault_tickets SET priority_level = 3 WHERE priority_level IS NULL;
+
+-- Step C: validate without a long lock, then set NOT NULL.
+ALTER TABLE fault_tickets
+  ADD CONSTRAINT chk_priority_level_notnull
+  CHECK (priority_level IS NOT NULL) NOT VALID;
+
+ALTER TABLE fault_tickets VALIDATE CONSTRAINT chk_priority_level_notnull;
+
+ALTER TABLE fault_tickets ALTER COLUMN priority_level SET NOT NULL;
+ALTER TABLE fault_tickets DROP CONSTRAINT chk_priority_level_notnull;
 ```
 
 ## **8.4 Standard Migration Workflow**
@@ -398,12 +419,14 @@ This pattern allows backward-compatible schema changes across multiple deploymen
 
 ## **8.5 CI/CD Pipeline Integration**
 
-```
-## CI/CD Deploy Workflow (Reference)
+The repository workflow (`.github/workflows/ci.yml`) runs the app checks and a separate database job. The deploy workflow below is a target; it does not exist yet.
 
 ```yaml
-```yaml
-# .github/workflows/deploy-prod.yml (excerpt - validate for your project)
+# .github/workflows/deploy.yml (target; not implemented)
+name: Deploy
+on:
+  push:
+    branches: [main]
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -415,12 +438,11 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
-      - name: Deploy app to Cloudflare
+      - name: Deploy app
         run: npx wrangler deploy
 ```
-```
 
-```
+Order: migrate first, then deploy code that expects the new schema. A migration must be backward-compatible with the currently deployed code.
 
 # **9\. Rollback Procedures**
 
@@ -437,36 +459,53 @@ jobs:
 
 ## **9.2 Application Rollback (Cloudflare Workers)**
 
-```
-## Application Rollback Command
-
 ```bash
-Roll back application to previous revision (no DB changes needed)wrangler rollback --message "Rollback to previous stable deployment"
+# Roll back the Worker to the previous deployment. No database change.
+npx wrangler rollback --message "Rollback to previous stable deployment"
 ```
 
-```
+Application rollback is safe only when the database change was backward-compatible. If the new code required a new column, fix forward instead.
 
 ## **9.3 Schema Rollback (Undo Migration)**
 
-```
-## Schema Rollback Commands
+`supabase/rollbacks/` exists but contains no scripts. Supabase CLI does not run down-migrations automatically.
+
+| Situation | Action |
+|---|---|
+| Additive change, app rolled back | Leave the schema; the old app ignores the new column |
+| Destructive change already applied | Fix forward with a corrective migration |
+| Data corruption | PITR or restore, then verify |
+| Local development | `supabase db reset` from migrations |
 
 ```bash
-Step 1: Take an immediate backup before rollback# Use Supabase dashboard/API for backups (project backup/PITR)# Step 2: Verify the undo script exists and review itcat db/rollbacks/U021__rollback_aspak_sync_log.sql# Step 3: Execute undo script in a transactionpsql $DATABASE_URL << 'EOF'BEGIN;-- Paste contents of undo script here for review before committing\i db/rollbacks/U021__rollback_aspak_sync_log.sql-- Review output; if all correct:COMMIT;-- If anything wrong: ROLLBACK;EOF# Step 4: Manually update Supabase CLI migrations history to remove the reverted migration# Update migration history only with the approved Supabase recovery procedure for your CLI version; verify with `supabase migration list`.
+# Forward fix example: reverting a rename without editing history.
+# 1. Write a new timestamped migration that restores the old shape.
+# 2. Apply it; never delete an applied migration.
+supabase migration new restore_previous_shape
+supabase db push
 ```
 
-```
+Never edit an applied migration in a shared environment. Never delete a row from migration history by hand.
 
 ## **9.4 Point-in-Time Recovery (PITR)**
 
-```
-## PITR Recovery Commands
-
 ```bash
-For catastrophic data loss — Supabase point-in-time recovery (PITR)# WARNING: This restores the ENTIRE database to a past state.# All changes since the restore point will be LOST.# 1. Identify the recovery timestamp (e.g., 5 minutes before incident)TARGET_TIME='2026-04-19T14:30:00Z'# 2. Create a clone of production at the target time (non-destructive first step)# Supabase PITR/restore (use Supabase dashboard or management API) ihss-prod-db ihss-recovery-clone \ --point-in-time=$TARGET_TIME# 3. Verify the clone data integrity# (Connect to ihss-recovery-clone and inspect critical tables)# 4. If verified correct, promote clone to production# (Update connection strings in Cloudflare secrets/environment variables; redeploy Cloudflare Workers)# 5. Delete the corrupted production instance# 6. Document the incident and notify Kemenkes within 2 hours
+# Supabase PITR restores the whole database to a past instant.
+# Every change after that instant is lost.
+# 1. Identify the recovery timestamp (for example, 5 minutes before the incident).
+TARGET_TIME='2026-04-19T14:30:00Z'
+
+# 2. Restore to a clone first, not to production.
+#    Use the Supabase dashboard or Management API for the project.
+
+# 3. Verify the clone: row counts, RLS spot checks, recent audit rows.
+
+# 4. Promote the clone, update Worker secrets, redeploy.
+
+# 5. Record the incident and notify Kemenkes within 2 hours.
 ```
 
-```
+Commands differ by Supabase plan and CLI version. Follow the provider's current recovery procedure; do not script a destructive restore from memory.
 
 # **10\. Backup & Recovery Strategy**
 

@@ -8,8 +8,7 @@ _Equipment Lifecycle & Service Utilization Management_
 
 ## Table of Contents
 
-- [**INDONESIA HEALTH SYSTEMS STRENGTHENING**](#indonesia-health-systems-strengthening)
-- [**(IHSS)**](#ihss)
+- [**INDONESIA HEALTH SYSTEMS STRENGTHENING (IHSS)**](#indonesia-health-systems-strengthening-ihss)
   - [Business Requirements Document (BRD)](#business-requirements-document-brd)
 - [A. Executive Summary](#a-executive-summary)
   - [A.1 Problem Statement](#a1-problem-statement)
