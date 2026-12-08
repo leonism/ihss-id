@@ -1,13 +1,14 @@
 # Supabase Reset Runbook
 
 > **Status:** Planning document only. No remote Supabase project has been modified.
-> **Target (confirmed):** Existing remote Supabase project is the approved target. App data disposable. Project deletion/replacement not permitted. Replace/reconcile application-owned schema with repository-approved baseline while preserving Supabase-managed infrastructure.
-> **Authority:** Repository migrations in `supabase/migrations/2026120709*.sql` are the executable schema source. This runbook does not override SQL or ADRs.
+> **Target (confirmed):** Existing remote Supabase project is the approved target. App data disposable within an approved scope. Project deletion/replacement not permitted. Reconcile application-owned schema to the repository baseline while preserving Supabase-managed infrastructure.
+> **Phase 3.3-B:** the recommended path is **Strategy A — in-place additive reconcile, then contract** (see [Phase 3.3-B design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md) §7 and [security plan](REMOTE_SECURITY_REMEDIATION_PLAN.md) §4). This runbook supplies the gates and execution order; it is not a `DROP SCHEMA public CASCADE` procedure.
+> **Authority:** Repository migrations in `supabase/migrations/20261207090000`–`20261208015000` are the executable schema source. This runbook does not override SQL or ADRs.
 > **Hard stop:** Do not run any destructive command until every safety gate in §6 passes.
 
 ## 1. Objective
 
-Replace the divergent remote application schema with the clean IHSS baseline from this repository, while preserving the Supabase project, Supabase-managed platform schemas/services, and any data explicitly approved for retention.
+Reconcile the divergent remote application schema to the clean IHSS baseline from this repository, while preserving the Supabase project, Supabase-managed platform schemas/services, and any data explicitly approved for retention.
 
 This is not a "drop everything in Supabase" procedure.
 
@@ -15,17 +16,17 @@ This is not a "drop everything in Supabase" procedure.
 
 | Item | Evidence |
 |---|---|
-| Baseline migrations | 14 files: `supabase/migrations/20261207090000_enums.sql` through `20261207091300_security_hardening.sql` |
+| Baseline migrations | **23** files: `supabase/migrations/20261207090000_enums.sql` through `20261208015000_audit_login_failure_payload_shape.sql` |
 | Seed files | `supabase/seeds/001`–`006` + `supabase/seeds/seed.sql` |
-| pgTAP | 1 file, 22 assertions (`supabase/tests/database_contracts.test.sql`) |
-| CI DB job | `.github/workflows/ci.yml` runs `supabase start`, `supabase db lint`, `supabase test db` |
-| Local config | `supabase/config.toml`, `project_id = "ihss"`, DB major version 15, seed enabled |
-| Remote project ref (docs) | `uitozuuuvypkqdnslsij` |
-| Remote region (reported) | `ap-northeast-1` (Tokyo) |
-| Remote migration history (reported) | 55 applied migrations, prototype tables such as `distribution_logs`, `products` |
-| Remote schema/data value | **Unknown.** No inventory or backup evidence in this repo. |
+| pgTAP | **5 files, 115 assertions** (`database_contracts` 26, `security_authorization` 30, `audit_security` 42, `rls_scope` 6, `security_invariants` 11) |
+| CI DB job | `.github/workflows/ci.yml` runs `supabase start`, `supabase db lint`, `supabase test db` on PostgreSQL 17 |
+| Local config | `supabase/config.toml`, `project_id = "ihss"`, DB major version 17, seed enabled |
+| Remote project ref (verified) | `uitozuuuvypkqdnslsij` |
+| Remote region (verified) | `ap-northeast-1` (Tokyo) |
+| Remote migration history (verified) | **52** applied migrations, latest `20260505144513` |
+| Remote schema | **Verified**: 28 public tables, 2 views, 12 enums, 15 functions, 35 triggers; `audit.logs` with 24 children; 22 Auth users; 1 private bucket with 0 objects |
 
-Nothing above proves the remote is safe to reset.
+Evidence: [object reconciliation](REMOTE_OBJECT_RECONCILIATION.md). The remote is inventoried and backed up on paper, but **not yet restore-verified**, so it is not yet safe to reset.
 
 ## 3. Inventory (must be captured before any reset)
 
@@ -35,7 +36,7 @@ Run inventory against the target project ref after approval. Record outputs as a
 
 | Class | Inventory query/action | Owner classification |
 |---|---|---|
-| Schemas | `select schema_name from information_schema.schemata order by 1;` | Supabase-managed: `auth`, `storage`, `realtime`, `supabase_functions`, `supabase_migrations`, `extensions`, `graphql`, `graphql_public`, `vault`, `pgbouncer` (if present), `pg_catalog`, `information_schema`. Application-owned candidate: `public`, `private` (IHSS). |
+| Schemas | `select schema_name from information_schema.schemata order by 1;` | Supabase-managed: `auth`, `storage`, `realtime`, `supabase_functions`, `supabase_migrations`, `extensions`, `graphql`, `graphql_public`, `vault`, `pgbouncer` (if present), `pg_catalog`, `information_schema`. Application-owned candidate: `public`; legacy `audit`; canonical `private` (not present remotely). |
 | Tables | `select table_schema, table_name from information_schema.tables where table_type='BASE TABLE' order by 1,2;` | Classify by schema; within `public` treat non-IHSS tables as remote-legacy until reviewed. |
 | Views/materialized views | `information_schema.views` + `pg_matviews` | Classify by schema. |
 | Columns/types/nullability | `information_schema.columns` | Evidence for divergence report. |
@@ -87,18 +88,19 @@ No reset starts without a verified backup.
 
 If any check fails: stop.
 
-## 4b. Migration-history reconciliation (51 remote vs 14 repo)
+## 4b. Migration-history reconciliation (52 remote vs 23 repo)
 
-Observed: remote has 51 applied migrations; repo has 14 canonical migrations (`20261207090000`–`20261207091300`). 
+Observed: remote has **52** applied migrations (latest `20260505144513`); repo has **23** canonical migrations (`20261207090000`–`20261208015000`). No remote version matches a canonical version.
 
 Rules:
 - Do **not** run `supabase db reset --linked`.
 - Do **not** delete/rewrite `supabase_migrations.schema_migrations` blindly.
-- After approved app-schema cleanup, use explicit reviewed `supabase migration repair` strategy (or equivalent SQL record reconciliation) so remote history reflects canonical baseline only when safe.
-- Preferred sequence: backup -> cleanup app-owned objects per manifest -> reconcile migration history records explicitly -> apply canonical 14 migrations -> verify.
-- Record every repair command in execution log.
+- Do **not** run `supabase migration repair` without an approved, recorded plan.
+- After approved app-schema reconciliation, reconcile history records explicitly so remote history reflects the canonical baseline only when safe.
+- Preferred sequence: backup -> verify restore -> reconcile app-owned objects per manifest -> reconcile migration history records explicitly -> apply canonical 23 migrations -> verify.
+- Record every repair command in the execution log.
 
-Acceptance: `supabase migration list` (or equivalent) shows only canonical intended state for the target project.
+Acceptance: `supabase migration list` (or equivalent) shows only the intended canonical state for the target project, and every canonical object exists with the expected shape.
 
 ## 5. Reset scope
 
@@ -144,9 +146,9 @@ Acceptance: `supabase migration list` (or equivalent) shows only canonical inten
 2. **Capture inventory.** Save §3 outputs.
 3. **Backup.** Complete §4.
 4. **Verify backup.** Complete §4.2.
-5. **Provision/confirm target.** Either clean approved-region project (preferred for OD-01/OD-02) or explicitly approved in-place reset.
-6. **Remove approved app-owned objects only.** Use a reviewed SQL script that targets only application schemas/tables/types/functions in scope; never touch Supabase-managed schemas.
-7. **Apply baseline migrations in order.** `20261207090000` → `20261207091300`.
+5. **Confirm target.** Use the existing project `uitozuuuvypkqdnslsij` in `ap-northeast-1`. Do not create a replacement project.
+6. **Apply the approved reconciliation step.** Strategy A: additive create, backfill, rename legacy tables, then a separately approved contract phase. Never touch Supabase-managed schemas.
+7. **Apply baseline migrations in order.** `20261207090000` → `20261208015000`.
 8. **Apply seed decision.** UAT seeds only in non-production/UAT environment; do not load fake national data as production reference (OD-03).
 9. **Verify schema.** Table count (21), enum count (16), FK presence, trigger presence, RLS enabled on all public tables, policies present.
 10. **Verify RLS/Storage.** Run `supabase db lint` and `supabase test db`; add missing negative tests before claiming isolation.
@@ -156,13 +158,13 @@ Acceptance: `supabase migration list` (or equivalent) shows only canonical inten
 
 ## 8. Super-admin bootstrap (ADR 0009)
 
-Current repo gap: `users.is_super_admin` is not present in migrations; bootstrap is not executable as documented.
+Schema status: `users.is_super_admin`, `private.current_is_super_admin()`, `private.guard_super_admin_flag()`, and `trg_guard_super_admin_flag` exist in `20261207091500_super_admin.sql`. They are **not applied remotely**.
 
 Before production bootstrap:
-- Add a reviewed migration introducing `users.is_super_admin` (default false, constrained) and RLS/policy updates per ADR 0009.
-- Create a one-time admin procedure (SQL/script) that: creates/links Auth user, inserts/updates `public.users` as `PLATFORM_ADMIN` with `is_super_admin=true`, records audit evidence.
+- Apply the canonical migrations through the approved reconciliation path.
+- Create a one-time admin procedure (SQL/script) that: creates/links the Auth user, inserts/updates `public.users` as `PLATFORM_ADMIN` with `is_super_admin=true`, and records audit evidence.
 - Never expose super-admin grant in normal UI/API without the existing ADR guard.
-- Verify last-super-admin protection after column exists.
+- Verify last-super-admin protection after the column exists.
 
 Until then, "super-admin bootstrap" is blocked.
 
@@ -181,9 +183,9 @@ Rollback decision owner: engineering lead + product owner. Recovery evidence req
 
 **Project-owner decisions (confirmed):** keep existing remote Supabase project; do not delete project; no replacement project; app data disposable; region approved.
 
-**Engineering implication:** perform controlled in-place reconciliation on existing project. Because drift risk is high (55 remote migrations/prototype tables), use object-level manifest + verified backup + explicit execution approval. No blanket drop of managed schemas.
+**Engineering implication:** perform controlled in-place reconciliation on existing project. Because drift risk is high (**52** remote migrations, 28 prototype tables), use the object-level manifest + verified backup + clone rehearsal + explicit execution approval. No blanket drop of managed schemas.
 
-**Still required before execution:** actual project ref/region verification, backup verification, reset manifest review, explicit remote-execution approval, maintenance window.
+**Still required before execution:** actual project ref/region verification (done: `uitozuuuvypkqdnslsij`, `ap-northeast-1`), verified backup and restore rehearsal, manifest review, explicit remote-execution approval, maintenance window, named rollback authority.
 
 ## 11. Evidence to attach after execution (future)
 

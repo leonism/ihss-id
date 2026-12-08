@@ -12,7 +12,7 @@ _Schema Deployment, Facility Onboarding & Zero-Downtime Migration Procedures_
 
 ## 0. Reset / baseline status
 
-- Repository baseline: **16 migrations** `20261207090000`–`20261207091500` (not 23, not `202604...`).
+- Repository baseline: **23 migrations** `20261207090000`–`20261208015000`.
 - Remote project state is divergent (OD-01). Project-owner confirmed: existing remote project retained, app data disposable, no project deletion/replacement. No remote reset executed.
 - Clean reset planning: [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md).
 - Do not treat UAT seeds as authoritative national BPS geography (OD-03).
@@ -83,7 +83,7 @@ Supabase CLI migrations are used for schema management. Migrations live in `supa
 ```text
 ihss/
 ├── supabase/
-│   ├── migrations/              # 16 timestamped migrations (20261207090000–20261207091500)
+│   ├── migrations/              # 23 timestamped migrations (20261207090000–20261208015000)
 │   ├── seeds/                   # 001–006 plus seed.sql local entry point
 │   ├── tests/                   # pgTAP contract tests
 │   └── config.toml              # Supabase CLI local config
@@ -193,6 +193,13 @@ The SQL source of truth is the migration directory, not this document. This sect
 | 014 | `20261207091300_security_hardening.sql` | Append-only audit/history guards, role validation, file metadata update policy |
 | 015 | `20261207091400_od13_storage_evidence_buckets.sql` | OD-13 distribution/uji-fungsi buckets, bucket/type mapping, storage policy refresh, attachment identity guard |
 | 016 | `20261207091500_super_admin.sql` | ADR 0009 `users.is_super_admin`, super-admin guard trigger |
+| 017 | `20261207091600_active_user_identity_guard.sql` | Inactive app profile must not resolve as an authenticated identity |
+| 018 | `20261208010000_auth_login_failure_audit.sql` | Anonymous login-failure audit rows |
+| 019 | `20261208011000_audit_read_scope_hardening.sql` | Super-admin-only full audit read |
+| 020 | `20261208012000_audit_login_failure_constraint_fix.sql` | Boolean-safe login-failure constraint |
+| 021 | `20261208013000_audit_read_scope_tighten.sql` | Remove tenant facility rows from shared-reference audit read |
+| 022 | `20261208014000_audit_read_scope_auth_only_personal.sql` | Own auth rows only for scoped audit read |
+| 023 | `20261208015000_audit_login_failure_payload_shape.sql` | Enforce full anonymous login-failure payload shape |
 
 Rules:
 
