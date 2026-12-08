@@ -2,7 +2,7 @@
 -- Run with: supabase test db
 
 BEGIN;
-SELECT plan(25);
+SELECT plan(30);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -316,6 +316,72 @@ SELECT ok(
     WHERE table_schema='public' AND table_name='audit_log' AND column_name IN ('request_id','ip_address','user_agent')
   ),
   'audit_log has request_id/ip_address/user_agent correlation columns'
+);
+
+
+-- ---------------------------------------------------------------------------
+-- Inactive application identity must not retain role-derived privileges
+-- ---------------------------------------------------------------------------
+RESET ROLE;
+UPDATE public.users
+SET is_active = false
+WHERE id = 'a8888888-8888-8888-8888-888888888882'; -- sec-admin
+
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999992'; -- disabled platform admin
+
+SELECT ok(
+  NOT private.is_active_app_user(),
+  'inactive profile is not an active application user'
+);
+
+SELECT ok(
+  private.current_app_user_id() IS NULL
+  AND private.current_role_name() IS NULL
+  AND private.current_facility_id() IS NULL
+  AND private.current_region_id() IS NULL,
+  'inactive profile resolves no application identity or scope'
+);
+
+SELECT ok(
+  NOT private.is_platform_admin()
+  AND NOT private.is_national_scope(),
+  'inactive platform admin has no platform-level privileges'
+);
+
+SELECT is(
+  (SELECT count(*)::int FROM public.equipment),
+  0,
+  'inactive platform admin cannot read equipment'
+);
+
+DO $inactive$
+BEGIN
+  INSERT INTO public.equipment (
+    id, product_code, serial_number, product_name, category_id, facility_id, status
+  )
+  VALUES (
+    'a4444444-4444-4444-4444-444444444450',
+    'SEC-INACTIVE',
+    'SEC-INACTIVE-SN',
+    'Inactive Admin Insert Attempt',
+    'a3333333-3333-3333-3333-333333333333',
+    'a2222222-2222-2222-2222-222222222221',
+    'ACTIVE'
+  );
+
+  PERFORM set_config('ihss_test.inactive_platform_admin_insert_denied', 'no', true);
+EXCEPTION
+  WHEN insufficient_privilege THEN
+    PERFORM set_config('ihss_test.inactive_platform_admin_insert_denied', 'yes', true);
+END;
+$inactive$;
+
+RESET ROLE;
+SELECT is(
+  current_setting('ihss_test.inactive_platform_admin_insert_denied', true),
+  'yes',
+  'inactive platform admin cannot insert equipment'
 );
 
 SELECT * FROM finish();
