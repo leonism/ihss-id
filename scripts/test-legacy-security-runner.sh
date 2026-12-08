@@ -36,6 +36,8 @@ assert_rejected_without_docker "missing explicit opt-in" "$RUNNER"
 assert_rejected_without_docker "positional database URL rejected" env IHSS_RUN_LEGACY_SECURITY_TESTS=1 "$RUNNER" "postgresql://localhost/other"
 assert_rejected_without_docker "DATABASE_URL rejected" env IHSS_RUN_LEGACY_SECURITY_TESTS=1 DATABASE_URL="postgresql://localhost/other" "$RUNNER"
 assert_rejected_without_docker "SUPABASE_DB_URL rejected" env IHSS_RUN_LEGACY_SECURITY_TESTS=1 SUPABASE_DB_URL="postgresql://db.example.invalid/remote" "$RUNNER"
+assert_rejected_without_docker "DOCKER_HOST remote daemon rejected" env IHSS_RUN_LEGACY_SECURITY_TESTS=1 DOCKER_HOST="tcp://198.51.100.10:2375" "$RUNNER"
+assert_rejected_without_docker "DOCKER_CONTEXT override rejected" env IHSS_RUN_LEGACY_SECURITY_TESTS=1 DOCKER_CONTEXT="remote-production" "$RUNNER"
 
 # With explicit opt-in but a Docker daemon that is unavailable, the runner must
 # fail closed before creating a container.
