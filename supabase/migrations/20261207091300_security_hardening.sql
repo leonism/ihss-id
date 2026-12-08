@@ -65,5 +65,5 @@ CREATE TRIGGER trg_user_role_guard
   BEFORE INSERT OR UPDATE OF role_id ON users
   FOR EACH ROW EXECUTE FUNCTION public.guard_user_role();
 
-REVOKE ALL ON FUNCTION public.deny_row_mutation() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.guard_user_role() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.deny_row_mutation() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.guard_user_role() FROM PUBLIC, anon, authenticated;

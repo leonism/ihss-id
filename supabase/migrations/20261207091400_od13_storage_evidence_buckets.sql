@@ -24,6 +24,9 @@ AS $$
   END;
 $$;
 
+REVOKE ALL ON FUNCTION public.storage_bucket_type_ok(text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.storage_bucket_type_ok(text, text) TO authenticated;
+
 -- Prevent retargeting attachment identity after creation.
 CREATE OR REPLACE FUNCTION public.guard_file_attachment_identity()
 RETURNS TRIGGER
@@ -54,7 +57,7 @@ CREATE TRIGGER trg_file_attachment_identity_guard
   BEFORE UPDATE ON file_attachments
   FOR EACH ROW EXECUTE FUNCTION public.guard_file_attachment_identity();
 
-REVOKE ALL ON FUNCTION public.guard_file_attachment_identity() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.guard_file_attachment_identity() FROM PUBLIC, anon, authenticated;
 
 DROP POLICY IF EXISTS storage_read ON storage.objects;
 CREATE POLICY storage_read ON storage.objects FOR SELECT TO authenticated
@@ -68,7 +71,8 @@ CREATE POLICY storage_read ON storage.objects FOR SELECT TO authenticated
     )
   );
 
-DROP POLICY IF EXISTS storage_insert ON storage.objects FOR INSERT TO authenticated
+DROP POLICY IF EXISTS storage_insert ON storage.objects;
+CREATE POLICY storage_insert ON storage.objects FOR INSERT TO authenticated
   WITH CHECK (
     bucket_id IN ('evidence', 'pm-proofs', 'handover-docs', 'qr-codes', 'training-docs', 'service-reports', 'distribution-receipts', 'uji-fungsi-docs')
     AND private.is_active_app_user()
