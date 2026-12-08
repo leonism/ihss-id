@@ -25,8 +25,6 @@ export default defineEventHandler(async (event) => {
   const ownedFactor = (factors.data?.totp || []).find(factor => factor.id === factorId)
   if (!ownedFactor) fail(event, 403, 'FORBIDDEN', 'Faktor MFA tidak dimiliki akun ini.')
 
-  const isFirstEnrollment = ownedFactor.status !== 'verified'
-
   const isFirstEnrollment = shouldRecordMfaEnrollment(ownedFactor.status)
 
   const challenge = await supabase.auth.mfa.challenge({ factorId })
