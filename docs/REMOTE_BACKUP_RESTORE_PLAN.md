@@ -1,252 +1,315 @@
-# Remote Backup and Restore Plan — Phase 3.3-B
+# Remote Backup and Restore Plan: Phase 3.3-B
 
-**Status:** Designed, not executed. No backup has been taken from `uitozuuuvypkqdnslsij` in this phase.
-**Project:** `ihss` — `uitozuuuvypkqdnslsij`, `ap-northeast-1`, PostgreSQL `17.11.0.003`, 28 MB.
-**Companion:** [reconciliation matrix](REMOTE_OBJECT_RECONCILIATION.md), [security remediation plan](REMOTE_SECURITY_REMEDIATION_PLAN.md).
+**Status: Designed only.** No production backup, Auth export, Storage export, clone, restore, or remote database operation was performed in this phase.
 
-This plan produces a restore-verifiable backup set before any remote change. It covers database, migration history, Auth, Storage, and configuration. It does not authorize a production backup run; that requires the approvals in §9.
+**Target inventory reference:** project ihss (uitozuuuvypkqdnslsij), region ap-northeast-1, PostgreSQL 17.11.0.003. These identifiers are a baseline, not authorization to connect.
 
-## 1. Assets and recovery targets
+**Companion documents:** [object reconciliation](REMOTE_OBJECT_RECONCILIATION.md), [security remediation design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md), [remote security remediation plan](REMOTE_SECURITY_REMEDIATION_PLAN.md), and [backup recovery report](REMOTE_BACKUP_RECOVERY_REPORT.md).
 
-| Asset | Size / count | Method | Recovery target |
-|---|---|---|---|
-| `public` schema (28 tables, 2 views, 13 241 rows) + `audit.logs` (1 427 rows) | 28 MB total | `pg_dump` schema + data | RPO 0 for the backup instant; RTO ≤ 4 h |
-| `audit` schema (1 parent + 24 partitions, 1427 rows) | included | `pg_dump` | Same |
-| Migration history (`supabase_migrations.schema_migrations`, 52 rows) | 52 rows | `pg_dump --table` + CSV | Exact 52 rows |
-| Roles, grants, schema ACLs | 16 roles | `pg_dumpall --roles-only` + ACL export | Exact |
-| Functions, triggers, policies, extensions, sequences, publications | 15 functions, 35 non-internal public table triggers (0 audit, 7 event triggers cataloged separately), 85 policies | included in schema dump + catalog CSV | Exact |
-| Auth users | 22, all confirmed | Supabase-supported user export/Admin path + dashboard backup evidence; raw `auth` SQL dump reference-only | 22 users, identities intact |
-| Auth configuration | providers, password policy, leaked-password setting, signing-key/session settings | Management API export / dashboard record | Documented |
-| Storage bucket `ihss` | 1 private bucket, 0 objects | bucket metadata export + object manifest; object-content export via Storage API/S3 path when non-empty | Definition exact; object count/checksums exact |
-| Project configuration | API exposed schemas, JWT/anon key presence, pooler mode | management metadata | Documented |
+This document is a recovery design and execution checklist. It is not an instruction to run a production export now. Any production backup/export requires separate written authorization, a named operator, an approved window, a secure destination, and data-owner approval.
 
-## 2. Backup set layout
+## 1. Recovery principles
 
-```
+1. Preserve the live Supabase project and all existing Auth identities. No project replacement or deletion is contemplated.
+2. Keep application database objects, Auth user records, Auth configuration, Storage metadata, Storage object bytes, and project configuration as distinct recovery assets.
+3. Never replay raw SQL dumps of Supabase-managed schemas (auth, storage, or extension-owned schemas) into a hosted Supabase project.
+4. Treat role-only dumps, ACL exports, catalog extracts, and Auth CSV exports as evidence/reference artifacts unless a supported restoration procedure explicitly applies.
+5. A backup is not a rollback path until a disposable recovery target has been restored and validated.
+6. Keep backups encrypted, access-restricted, integrity-checked, and outside the repository. Never commit production exports or secrets.
+
+## 2. Inventory baseline to re-check before an approved backup
+
+The read-only audit recorded this snapshot on 2026-12-09. Re-run counts immediately before an approved backup; abort and reconcile if they differ.
+
+| Asset | Recorded baseline |
+|---|---:|
+| PostgreSQL | 17.11.0.003 |
+| Public tables / views | 28 / 2 |
+| Public rows | 13,241 |
+| audit.logs | 1 parent + 24 partitions; 1,427 rows |
+| public.audit_logs | 3,696 rows |
+| Migration history | 52 records; latest 20260505144513 |
+| Auth users | 22 |
+| Storage buckets | 1 private bucket, ihss |
+| Storage objects | 0 |
+| Custom/non-pg_* roles | 16 |
+| Public enums | 12 |
+| Public + audit functions | 15 |
+
+The distinct audit table counts must not be combined or assumed to describe the same event set. F-12 requires row-level reconciliation on a separately approved clone.
+
+Before any backup operation, record exact row counts by table, Auth-user inventory counts, Storage object listing, migration versions, function definitions, grants, policies, triggers, enum labels, sequences, extensions, and publications. Keep evidence in the restricted backup set, not Git.
+
+## 3. Required backup set
+
+Use a unique timestamped directory outside the repository and restrict access to the named operator and recovery owners.
+
+~~~text
 ihss-backup-<UTC timestamp>/
   00-manifest.json
-  00-manifest.sha256
-  01-globals.sql              # roles, role memberships
-  02-schema-public.sql        # DDL only, public + audit
-  03-schema-auth-storage.sql  # DDL only, auth + storage
-  04-data-public.dump         # custom format, public + audit
-  05-data-auth.dump           # custom format, auth (users, identities)
-  06-data-storage.dump        # custom format, storage metadata
-  07-migrations.csv           # schema_migrations exact rows
-  08-acl.csv                  # schema/table/function ACLs
-  09-policies.csv             # pg_policies full text
-  10-functions.csv            # identity, secdef, proconfig, acl, def hash
-  11-triggers.csv             # trigger defs
-  12-enums.csv                # enum labels and order
-  13-sequences.csv            # current values
-  14-extensions.csv           # name, schema, version
-  15-publication.csv          # publication + tables
-  16-storage-buckets.csv      # bucket definitions
-  17-storage-objects.csv      # object manifest (path, size, mime, checksum)
-  18-rowcounts.csv            # per-table exact counts
-  19-auth-config.md           # Auth settings export/record
-  20-restore-log.txt
-```
+  00-checksums.sha256
+  01-application-schema.sql
+  02-application-data.sql
+  03-roles-reference.sql
+  04-migration-history.csv
+  05-acl-inventory.csv
+  06-rls-policies.csv
+  07-functions.csv
+  08-triggers.csv
+  09-enums.csv
+  10-sequences.csv
+  11-extensions-publications.csv
+  12-row-counts.csv
+  13-auth-user-inventory.csv       # approved, restricted, reference only
+  14-auth-config-checklist.md      # no secrets or signing keys
+  15-storage-buckets.csv           # metadata evidence only
+  16-storage-object-manifest.csv
+  storage-objects/                 # actual bytes, only if objects exist
+  17-project-config-checklist.md   # names/status only, no secret values
+  18-restore-log.md
+~~~
 
-`00-manifest.json` records: project ref, region, PG version, backup start/end UTC, tool versions (`pg_dump`, `supabase`), object counts, per-file SHA-256, and the operator identity.
+The manifest should record project ref, region, database version, backup start/end UTC, operator, tool versions, source/target identifiers, row/object counts, artifact hashes, encryption method, access-control location, and each asset's recovery status.
 
-## 3. Pre-backup checks (read-only)
+Do not place connection strings, passwords, API keys, JWT signing keys, refresh tokens, SMTP credentials, service-role keys, or other secrets in the manifest.
 
-```sql
-select current_database(), version();
-select count(*) from auth.users;                      -- expect 22
-select count(*) from public.users;                    -- expect 22
-select count(*) from audit.logs;                      -- expect 1427
-select count(*) from public.audit_logs;               -- expect 3696
-select count(*) from storage.objects;                 -- expect 0
-select count(*) from supabase_migrations.schema_migrations; -- expect 52
-```
+## 4. Supabase CLI version and target preflight
 
-Abort if any value differs from the recorded baseline. Reconcile before dumping.
+The repository's CI pins Supabase CLI 2.62.10. Current CLI documentation has evolved, so the exact pinned binary must be checked before any production backup. This phase did not have the pinned CLI binary available for a local help inspection. The commands below are proposed v2-style commands, not verified executions.
 
-## 4. Database backup
+On the approved operator workstation, run:
 
-Use the session pooler or direct connection string from the Supabase dashboard; never commit it. Set `PGSSLMODE=require`.
+~~~bash
+supabase --version
+supabase db dump --help
+supabase storage --help
+supabase storage ls --help
+supabase storage cp --help
+~~~
 
-```bash
-# 1. Roles and memberships (cluster-level)
-pg_dumpall --roles-only --no-role-passwords \
-  --dbname "$SUPABASE_DB_URL" > 01-globals.sql
+Confirm the output is exactly the pinned CLI release and that the expected flags are present. For CLI v2.62.10, verify linked, schema, data-only, role-only, file, recursive, and experimental flags before using the examples below. If any flag differs, stop and revise the runbook for that binary. Do not upgrade the production backup CLI ad hoc during the backup window.
 
-# 2. Schema only, application schemas
-pg_dump --schema-only --schema=public --schema=audit \
-  --no-owner --no-privileges \
-  --dbname "$SUPABASE_DB_URL" > 02-schema-public.sql
+The examples use a linked project target. Before every export, independently verify the active project ref in the CLI output and Supabase Dashboard. A successful link operation is not proof that the linked project is the intended project.
 
-# 3. Schema only, managed schemas needed for restore fidelity
-pg_dump --schema-only --schema=auth --schema=storage \
-  --no-owner --no-privileges \
-  --dbname "$SUPABASE_DB_URL" > 03-schema-auth-storage.sql
+No db push, linked db reset, migration repair, DDL/DML, or policy/grant change is part of a backup.
 
-# 4. Data, custom format (compressed, restorable selectively)
-pg_dump --data-only --schema=public --schema=audit \
-  --format=custom --compress=9 \
-  --dbname "$SUPABASE_DB_URL" > 04-data-public.dump
+## 5. Application database schema and data
 
-# 5. Auth data (users + identities only; not sessions/tokens)
-pg_dump --data-only --table=auth.users --table=auth.identities \
-  --format=custom --compress=9 \
-  --dbname "$SUPABASE_DB_URL" > 05-data-auth.dump
+Supabase CLI db dump defaults to a local database unless the remote/linked target flag is supplied. The dump excludes Supabase-managed schemas such as auth, storage, and extension-created schemas by default. Its default output is schema-only; data and custom roles require explicit flags. These exclusions are intentional and must not be bypassed to create a raw managed-schema restore.
 
-# 6. Storage metadata
-pg_dump --data-only --schema=storage \
-  --format=custom --compress=9 \
-  --dbname "$SUPABASE_DB_URL" > 06-data-storage.dump
-```
+After authorization and CLI preflight, create an application-only schema dump and data dump:
 
-Notes:
-- `--no-owner` keeps the dump portable to a clone; owners are reapplied from `01-globals.sql` or left to the clone's managed roles.
-- Do not dump `auth.sessions`, `auth.refresh_tokens`, or `storage.objects` content through SQL; sessions are not restorable evidence and object content is served by the Storage API.
-- Exclude `realtime` runtime state; it is rebuilt by the platform.
+~~~bash
+# Proposed for repository-pinned Supabase CLI v2.62.10.
+# Check supabase db dump --help before executing.
+supabase db dump --linked --schema public,audit \
+  --file 01-application-schema.sql
 
-## 5. Catalog evidence export
+supabase db dump --linked --data-only --schema public,audit \
+  --file 02-application-data.sql
+~~~
 
-```sql
-\copy (select * from supabase_migrations.schema_migrations order by version) to '07-migrations.csv' csv header
-\copy (select n.nspname, c.relname, c.relkind, pg_get_userbyid(c.relowner) owner,
-              coalesce(array_to_string(c.relacl,','),'') acl
-       from pg_class c join pg_namespace n on n.oid=c.relnamespace
-       where n.nspname in ('public','audit') order by 1,2) to '08-acl.csv' csv header
-\copy (select schemaname, tablename, policyname, cmd, roles::text, coalesce(qual,''), coalesce(with_check,'')
-       from pg_policies where schemaname in ('public','audit') order by 1,2,3) to '09-policies.csv' csv header
-\copy (select n.nspname, p.proname, pg_get_function_identity_arguments(p.oid) args,
-              p.prosecdef, coalesce(array_to_string(p.proconfig,','),'') proconfig,
-              md5(pg_get_functiondef(p.oid)) def_md5
-       from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-       where n.nspname in ('public','audit') order by 1,2,3) to '10-functions.csv' csv header
-\copy (select n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid)
-       from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
-       where not t.tgisinternal and n.nspname in ('public','audit') order by 1,2,3) to '11-triggers.csv' csv header
-\copy (select n.nspname, t.typname, e.enumlabel, e.enumsortorder
-       from pg_type t join pg_namespace n on n.oid=t.typnamespace join pg_enum e on e.enumtypid=t.oid
-       where n.nspname='public' order by 1,2,4) to '12-enums.csv' csv header
-\copy (select schemaname, sequencename, data_type, start_value, increment_by, last_value
-       from pg_sequences where schemaname in ('public','audit')) to '13-sequences.csv' csv header
-\copy (select extname, extversion from pg_extension order by 1) to '14-extensions.csv' csv header
-\copy (select pubname, puballtables from pg_publication) to '15-publication.csv' csv header
-\copy (select id, name, public, file_size_limit, allowed_mime_types from storage.buckets) to '16-storage-buckets.csv' csv header
-\copy (select bucket_id, name, (metadata->>'size')::bigint size_bytes, (metadata->>'mimetype') mimetype
-       from storage.objects order by 1,2) to '17-storage-objects.csv' csv header
-```
+The output is plain SQL. Review the dump for:
+- only approved application schemas and objects;
+- no managed auth or storage definitions;
+- no secrets embedded in function bodies, settings, or rows;
+- complete inclusion of required data, sequences, policies, triggers, functions, and partitions;
+- absence of unsupported ownership or privileged statements before any clone restore.
 
-Row counts (exact) are captured with the query pattern in §3 and written to `18-rowcounts.csv`; compare every table, not just totals.
+If an object is absent because of CLI exclusions, extension ownership, permissions, or unsupported dump behavior, record the gap and define a supported separate recovery method. Do not expand the dump to managed schemas by guesswork.
 
-## 5.1 Supabase-hosted feasibility limits (design review; not a restore rehearsal)
+### 5.1 Roles and grants
 
-- `pg_dumpall --roles-only` is not directly restorable on Supabase hosted targets (managed roles/superuser grants differ). Keep as reference; reconstruct app grants via reviewed SQL.
-- Managed schemas (`auth`, `storage`, `realtime`, `extensions`, `vault`, `graphql*`, `supabase_migrations`) are platform-owned. Dump for evidence/diff only; do not replay blindly into another Supabase project.
-- Auth users/identities: preserve via approved Supabase-supported export/Admin path; raw `auth` table dumps are reference-only unless a supported restore path requires them.
-- Storage object content: export via Storage API/S3-compatible path with manifest + SHA-256; metadata SQL dump alone is insufficient.
-- "Verified" backup = actual restore rehearsal on isolated target with all §9 checks passed. No rehearsal executed this phase.
+A role-only export may be useful for forensic comparison:
 
-## 6. Auth export
+~~~bash
+supabase db dump --linked --role-only --file 03-roles-reference.sql
+~~~
 
-Database dump covers `auth.users` and `auth.identities`. Also record, without changing anything:
+This is a **reference artifact only**, not a script to replay wholesale into another Supabase project. Managed roles, ownership, membership, passwords, default privileges, and hosted-superuser restrictions differ between projects. Reconstruct application-owned roles and grants from a reviewed, least-privilege matrix on the recovery target. Never overwrite managed role passwords or grants.
 
-- Provider configuration (email, OAuth providers enabled).
-- Password policy: minimum length, required character classes, leaked-password protection state.
-- MFA factors per user count (`auth.mfa_factors`), if any.
-- Email templates and SMTP configuration presence (not secrets).
-- JWT expiry and refresh-token rotation settings.
-- `auth.users` row count, confirmed count, last sign-in distribution.
+Also export application ACL and default-privilege evidence. PostgreSQL default privileges on the destination can grant broader permissions than the source dump. The clone procedure must compare and constrain destination defaults before restoring application schema/data.
 
-Store as `19-auth-config.md`. Do not export password hashes to a lower-trust location; they stay inside the encrypted backup.
+## 6. Migration history and catalog evidence
 
-## 7. Storage export
+Export migration history for comparison, not to force a clone's migration ledger to match by manually inserting records. The approved clone process should retain platform migration metadata and record differences in the reconciliation log.
 
-Bucket `ihss` is private with 0 objects, so content export is a no-op today. Still record the definition and, if objects appear before execution, export them with the Storage API:
+Capture at minimum:
+- migration version/name rows;
+- schema, table, column, constraint, and index inventories;
+- schema/table/sequence/function ACLs and default privileges;
+- RLS enabled/forced state and every policy definition;
+- function identity arguments, language, owner, security-definer flag, configuration/search path, ACL, and definition hash;
+- trigger definitions and enabled state;
+- enum labels/order;
+- sequence ownership and current values;
+- extensions and versions;
+- publications and publication table membership;
+- partition parent/child bounds, RLS state, and indexes.
 
-```bash
-supabase storage cp --recursive "ss:///ihss" "./storage/ihss"
-```
+The SQL catalog extracts in the earlier plan can be retained as query templates, but validate them against the PostgreSQL 17 catalog and execute them only in the approved backup context. Save each CSV with a stable column header and checksum.
 
-Verify each object's SHA-256 against `17-storage-objects.csv`. Do not rely on SQL alone for object content.
+Do not use total table counts alone. Record per-table counts and compare the two audit stores independently.
 
-## 8. Integrity, encryption, and retention
+## 7. Auth: user data is not the same as Auth recovery
 
-```bash
-# Per-file checksums
-shasum -a 256 * > 00-manifest.sha256
+Supabase manages the auth schema. The standard CLI db dump intentionally excludes it. Do not use raw pg_dump of auth.users, auth.identities, sessions, refresh tokens, MFA factors, or other internal Auth tables as a normal hosted restore procedure.
 
-# Encrypt the whole set (recipient key held by security owner)
-tar -czf ihss-backup.tar.gz ihss-backup-*/
-age -r "$BACKUP_PUBLIC_KEY" -o ihss-backup.tar.gz.age ihss-backup.tar.gz
+### 7.1 Auth inventory export
 
-# Verify encryption round-trip on a scratch host
-age -d -i "$BACKUP_PRIVATE_KEY" ihss-backup.tar.gz.age | tar -tzf - | head
-```
+Supabase documents that auth.users and auth.identities can be queried through the SQL Editor and exported as CSV. Treat such exports as **restricted inventory/evidence**, not as a supported round-trip restore format.
 
-- Two copies: one encrypted object in a restricted bucket, one offline encrypted copy.
-- Retention: keep until the change is accepted and the legacy retention window closes, then per the records policy.
-- Access: security owner and rollback authority only. Record who decrypted and when.
-- Never store the private key beside the backup.
+Do not use SELECT * for an operational report. Export only the minimum fields approved by the data owner. Do not export password hashes, bearer/session tokens, MFA secrets, recovery codes, or other credentials to the inventory CSV. Any identity attributes or email addresses are personal data and must be encrypted and access-restricted.
 
-## 9. Restore rehearsal (mandatory before production)
+A CSV export does not prove that password hashes, provider identities, MFA state, sessions, refresh tokens, or authentication behavior can be restored from CSV.
 
-Restore to a disposable project or an isolated schema. Do not restore over the live project.
+### 7.2 Auth recovery path
 
-```bash
-# 1. Create disposable project; capture its connection string.
-# 2. Restore roles (review conflicts with managed roles first).
-psql "$CLONE_DB_URL" -v ON_ERROR_STOP=1 -f 01-globals.sql
+The preferred documented Supabase project-clone path is currently Beta and creates a database-only copy. The documentation states that clone transfers database schema/data/roles and Auth user records, including hashed passwords and authentication records. It also transfers the encryption root key. This can preserve Auth data more faithfully than treating CSV as a backup.
 
-# 3. Restore application schema and data.
-psql "$CLONE_DB_URL" -v ON_ERROR_STOP=1 -f 02-schema-public.sql
-pg_restore --dbname "$CLONE_DB_URL" --no-owner --exit-on-error 04-data-public.dump
+The clone path still requires manual reconfiguration of Auth settings and API keys, as well as other project configuration. It must not be assumed to preserve all operational state. Check current plan eligibility, physical-backup prerequisites, feature availability, and exact clone behavior immediately before an approved rehearsal.
 
-# 4. Restore Auth data after the clone's auth schema exists.
-pg_restore --dbname "$CLONE_DB_URL" --no-owner --exit-on-error 05-data-auth.dump
+If cloning is unavailable, obtain a vendor-supported recovery procedure for preserving Auth users, identities, and credentials. Do not design a raw managed-table import as a fallback.
 
-# 5. Restore Storage metadata.
-pg_restore --dbname "$CLONE_DB_URL" --no-owner --exit-on-error 06-data-storage.dump
-```
+### 7.3 Auth configuration inventory
 
-`01-globals.sql` may conflict with clone-managed roles (`supabase_admin`, `authenticator`, `service_role`). Review, then restore only the application-owned roles; never overwrite managed role passwords.
+Record configuration separately, without secret values:
+- enabled providers and signup/confirmation settings;
+- password policy and leaked-password protection status;
+- MFA policy and supported factors;
+- JWT expiry and refresh-token rotation/reuse settings;
+- email templates and sender configuration;
+- SMTP configuration presence and operator ownership;
+- redirect URLs and site URL;
+- rate limits and related Auth settings;
+- signing-key configuration identifiers and rotation/key-custody procedure.
 
-### 9.1 Restore validation
+Signing keys, SMTP secrets, and API keys must be provisioned through the approved secret-management process, not embedded in this backup set.
 
-| Check | Expected |
+## 8. Storage: bucket metadata and object bytes are separate
+
+The database contains Storage metadata, but a database backup does not include the actual objects served through the Storage API. Restoring database data does not recover object bytes deleted after that backup.
+
+The audited baseline recorded one private bucket, ihss, with zero objects. Re-check this immediately before the approved export. A zero-object snapshot still needs a timestamped listing as evidence.
+
+### 8.1 Bucket and object inventory
+
+Record bucket definitions and policies through supported Supabase APIs/dashboard evidence. Record the object listing, bucket/path, size, MIME type, and available checksum metadata. Treat metadata as inventory, not file content.
+
+### 8.2 Object-content export
+
+The Storage CLI copy command is experimental and requires the experimental flag. The current v2-style CLI reference documents linked, recursive, and experimental flags. Validate those exact flags using the pinned binary before use.
+
+For a non-empty bucket, the proposed command is:
+
+~~~bash
+# Run only after the Storage listing is reviewed and the export is authorized.
+supabase storage cp --linked --experimental --recursive \
+  "ss:///ihss" "./storage-objects/ihss"
+~~~
+
+Verify the downloaded object list against the manifest. Calculate SHA-256 locally for every downloaded file and compare against a trusted source checksum where available. Storage metadata's size or ETag is not automatically equivalent to a SHA-256 checksum.
+
+Do not execute storage rm, storage mv, or upload/copy in the reverse direction during backup. These are not required for export.
+
+## 9. Project configuration and integrations
+
+Neither a logical database dump nor a database-only clone necessarily reconstructs the full project. Record and separately reconfigure, as applicable:
+- Auth settings and API keys;
+- signing keys and key rotation;
+- SMTP and email delivery;
+- Storage bucket settings and object bytes;
+- Edge Functions and their secrets;
+- Realtime configuration;
+- database settings, extensions, and extension versions;
+- network restrictions, SSL enforcement, compute/disk attributes;
+- integrations, log drains, add-ons, read replicas, and scheduled jobs;
+- Cloudflare Workers, Durable Objects, service bindings, secrets, routes, and DNS.
+
+Record names, status, and required owner only. Do not export actual secret values into the backup directory or Git.
+
+## 10. Integrity, encryption, and retention
+
+After all exports complete:
+1. Generate SHA-256 checksums for every file and object.
+2. Create a manifest that lists each asset and its source, method, timestamp, count, checksum, and recovery classification.
+3. Encrypt the backup using the organization's approved encryption tooling and named recipient key(s).
+4. Store two independently recoverable encrypted copies, one in an approved restricted storage location and one offline.
+5. Verify the encrypted archive can be decrypted by the authorized recovery owner in a controlled environment.
+6. Keep the private decryption key separate from the backup.
+7. Record access, transfer, and decryption events.
+8. Apply retention and deletion rules only after data-owner approval.
+
+A checksum proves that an artifact has not changed relative to its recorded checksum. It does not prove that the artifact is complete or restorable.
+
+## 11. Restore rehearsal and acceptance
+
+The restore target must be a disposable Supabase project/clone or another explicitly approved isolated environment. Creating such a project or clone is a separate owner-authorized operation. Do not restore to the live project.
+
+### 11.1 Preferred clone-assisted rehearsal
+
+If the current Supabase Beta clone workflow is available and approved:
+1. Create a disposable clone from an approved backup point.
+2. Record clone source project/ref, backup timestamp, target ref, PostgreSQL version, and clone workflow result.
+3. Verify the transferred Auth user inventory and authentication-critical attributes without disclosing credentials.
+4. Manually reconfigure target Auth settings, API keys, Storage configuration, Storage object bytes, Edge Functions, secrets, Realtime, and other required project settings.
+5. Compare application schema, data, roles, ACLs, policies, functions, triggers, partitions, and migrations to the source manifest.
+6. Perform application smoke tests only against the isolated clone.
+
+The clone is Beta and database-only. Confirm current supported features and limitations at execution time. Do not treat the availability of a clone operation as proof the whole application is recovered.
+
+### 11.2 Logical application-schema rehearsal
+
+If a logical dump is used, restore only approved public and audit application objects into a supported disposable Supabase target whose managed schemas are already provisioned by the platform. Use the plain SQL files with the appropriate PostgreSQL client only after a DBA has reviewed ownership, default ACLs, extensions, sequences, and dependencies. Do not replay the reference role-only export or managed Auth/Storage SQL.
+
+Before schema/data restore, inspect destination default privileges and revoke any unintended default grants from anon and authenticated. Reapply only the reviewed application ACL matrix. Validate all RLS policies and application role behavior after restore.
+
+Do not assume that a successful SQL command is a successful restore.
+
+### 11.3 Validation matrix
+
+| Asset | Acceptance evidence |
 |---|---|
-| `auth.users` count | 22 |
-| `public.users` count | 22, same ids as `auth.users` |
-| `audit.logs` count | 1427 |
-| `public.audit_logs` count | 3696 |
-| Per-table counts | equal to `18-rowcounts.csv` |
-| `schema_migrations` | 52 rows, latest `20260505144513` |
-| Functions / triggers / policies | counts equal to 15 / 35 / 85; `def_md5` equal for functions |
-| Enums | 12 public enums, labels and order equal |
-| Extensions | 7, versions equal |
-| Bucket `ihss` | private, 5 MiB, 0 objects |
-| RLS state | parent on, 24 children off (pre-remediation baseline) |
-| App smoke on clone | login, dashboard, one read per core table |
+| PostgreSQL | expected major version, target identity recorded |
+| Application tables/data | per-table row counts and key integrity match the manifest |
+| Audit stores | audit.logs and public.audit_logs separately counted and reconciled |
+| Migrations | migration history compared, differences explained; no ledger spoofing |
+| Roles and grants | app-owned role/ACL matrix reviewed; no unnecessary PUBLIC/anon/authenticated rights |
+| Functions/triggers | function definition hashes, owner, security mode, configuration, grants, trigger behavior checked |
+| RLS | parent and all 24 child partition states and policies validated; no child bypass path |
+| Auth | user count and identity inventory reconciled; supported sign-in/recovery/MFA checks completed without exposing credentials |
+| Storage | bucket definitions plus every object byte verified; SHA-256 manifest matches |
+| Project configuration | all required Auth, Storage, Realtime, Edge Function, secret, network, and integration settings recorded and reconfigured |
+| Application | authenticated smoke tests for required roles and core workflows pass |
+| Operational recovery | authorized owner can access encrypted backup and recovery credentials |
 
-Record results in `20-restore-log.txt`. A restore that fails any check is not a valid rollback path.
+For the pre-remediation audit snapshot, the recorded baseline was parent RLS enabled and 24 child partitions with RLS disabled. The expected state in a post-remediation clone must instead match the approved remediation specification. Do not blindly assert the insecure baseline as the desired post-remediation state.
 
-## 10. Ordering
+### 11.4 Recovery state labels
 
-1. Pre-backup counts (§3).
-2. Dump schema, then data, then Auth, then Storage metadata.
-3. Export catalog evidence.
-4. Checksums, encrypt, copy twice.
-5. Restore to clone.
-6. Validate (§9.1).
-7. Only then request execution approval.
+Every artifact and subsystem must be labelled separately:
 
-Never run the backup and the remediation in the same window without a verified restore between them.
+- **Designed:** procedure documented.
+- **Created:** export/backup artifact generated and checksummed.
+- **Restored:** recovery executed on an isolated target.
+- **Verified:** every required integrity, security, Auth, Storage, configuration, and application check passed and the recovery owner signed the record.
 
-## 11. Approvals
+The current Phase 3.3-B state is **Designed** only. No backup set has been created, restored, or verified.
 
-| Approval | Owner | Evidence required |
+## 12. Approvals required before execution
+
+| Approval | Owner | Evidence |
 |---|---|---|
-| Backup execution on production | Project owner | This plan + maintenance window |
-| Encryption key custody | Security owner | Named key holders, rotation rule |
-| Restore rehearsal | Engineering lead | `20-restore-log.txt` with all checks green |
-| Rollback authority | Named person | Written authority in the change ticket |
-| Data-retention window for legacy objects | Data owner | Retention decision recorded |
+| Production backup/export | Project owner + data owner | Written scope, date/window, operator, data handling destination |
+| Auth/PII export | Data protection owner | Approved minimal fields, encryption, access, retention |
+| Storage export | Storage/data owner | Bucket/object scope, destination, checksum process |
+| Clone/recovery target | Project owner | Explicit approval to create a disposable target and expected cost/retention |
+| Restore rehearsal | Engineering lead + DBA | Restore log, integrity results, application checks |
+| Encryption key custody | Security owner | Named custodians, recovery test, rotation plan |
+| Rollback authority | Named incident/change owner | Written authorization and activation criteria |
 
-No backup, restore, or remote change was performed in Phase 3.3-B.
+## 13. Explicit prohibitions for Phase 3.3-B
+
+No production backup/export, linked database operation, clone creation, remote DDL/DML, Auth/Storage modification, project configuration change, Cloudflare deployment, DNS, secrets, or production deployment is authorized by this document.
+
+No one may infer permission to execute from the presence of example commands. A separate explicit authorization is required.
