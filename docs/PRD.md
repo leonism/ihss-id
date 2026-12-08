@@ -710,7 +710,7 @@ Each module below specifies its screens, operations, validation, permissions, no
 | Notifications | Export ready |
 | Audit | `AUDIT_EXPORTED` |
 | Errors | `FORBIDDEN`, `VALIDATION_ERROR` |
-| Acceptance | A Facility Admin cannot open the viewer; a Kemenkes user cannot mutate; an UPDATE or DELETE on `audit_log` is rejected by the database; export row count matches the filter; each mutation appears once |
+| Acceptance | Ordinary Platform Admin and Facility Admin cannot read audit rows; super-admin sees all rows; Kemenkes sees only its own auth and shared reference-data rows and cannot export; UPDATE or DELETE on `audit_log` is rejected by the database; export row count matches the filter; each mutation appears once |
 
 ## N.14 Reference Data and System Configuration
 
