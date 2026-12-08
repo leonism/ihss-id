@@ -138,7 +138,9 @@ REVOKE EXECUTE ON FUNCTION public.get_user_facility_id() FROM anon;
 REVOKE USAGE ON SCHEMA audit FROM anon, authenticated;
 ```
 
-Rollback (restores the verified pre-change ACL):
+ACL-only reversal (not a database restore):
+
+Use this only if the change being reversed was limited to the ACLs listed in this subsection and the exact pre-change ACL state was independently captured. This restores grants only. It does not restore schema, table data, migrations, Auth identities, Storage objects, or application state. No tested database rollback exists at this phase. Do not execute this block against the live project without a separately approved change.
 
 ```sql
 GRANT EXECUTE ON FUNCTION public.set_audit_context(text, text) TO PUBLIC, anon, authenticated;
@@ -239,9 +241,9 @@ CREATE POLICY "Authenticated users can view audit logs" ON audit.logs
 
 Add canonical tables/columns/enums alongside legacy objects, backfill legacy data through mapping views, verify counts and checksums, then rename legacy tables to `legacy_*` and align grants/policies. Remote migration history is left intact; canonical migrations are applied as a new sequence after an explicit history decision.
 
-- **Pros:** preserves project, Auth users, Storage bucket; one rollback unit (restore the verified dump); no new project; smallest config surface.
+- **Pros:** preserves the existing project, Auth users, and Storage bucket; avoids creating a second exposed schema or replacing the project; smallest configuration surface. A database rollback is not yet available because backup/restore has not been rehearsed.
 - **Cons:** `public` temporarily contains both schemas; name collisions (`users`, `roles`, `facilities`) force rename-before-create; requires a migration-history decision (`supabase migration repair` is a remote change and needs approval).
-- **Rollback:** restore the pre-change dump to a clone, then to the project after approval.
+- **Rollback:** no verified rollback path exists yet. Before production execution, create the approved backup, restore it to a disposable clone, validate Auth/Storage/application integrity, and obtain explicit authorization for any subsequent live restore. The ACL-only reversal block above is not a full rollback.
 - **Stop conditions:** any count mismatch, any Auth user count change, any partition row change, any policy test failure.
 
 ### Strategy B — Parallel schema build and cutover
@@ -258,13 +260,13 @@ Build canonical objects in a new schema (`ihss_v2`), migrate data, then switch P
 Full verified backup, drop application-owned `public` objects and the `audit` schema, replay the 23 canonical migrations, restore mapped data from the backup.
 
 - **Pros:** fastest path to a canonical schema; no legacy residue.
-- **Cons:** highest blast radius; a restore failure loses the prototype; requires dropping objects that are not proven disposable; `audit` data and both audit log families must be exported first.
-- **Rollback:** restore from the verified dump; no in-place undo.
+- **Cons:** highest blast radius; a restore failure could lose the prototype; requires dropping objects that are not proven disposable; `audit` data and both audit log families must be preserved first. This strategy is not executable until a full supported backup and restore rehearsal are verified.
+- **Rollback:** no in-place undo. A verified backup/restore procedure is a prerequisite, not an artifact that currently exists.
 - **Verdict:** only acceptable if Strategy A fails and the restore rehearsal is proven on a clone.
 
 ### Recommendation
 
-**Strategy A.** The project is a 28 MB prototype with 22 Auth users and no Storage objects, so the backup is small and the rollback is testable. Strategy A keeps the project and Auth identities intact while giving a reversible, count-verified path to the canonical schema. Strategy C is the fallback only after a clone restore proves byte-level recovery.
+**Strategy A is the preferred design direction, not an approval to execute.** The recorded database snapshot is 28 MB, with 22 Auth users and no Storage objects at the audit time. That suggests a relatively small application database backup, but no backup has been created and no restore has been tested. Therefore Strategy A is not yet a reversible or count-verified execution path. Strategy C remains unacceptable unless a disposable clone proves the required database, Auth, Storage, and application recovery properties.
 
 ## 5. Execution manifest
 
@@ -282,7 +284,9 @@ Full verified backup, drop application-owned `public` objects and the `audit` sc
 | 9 | Post-change verification and 24 h watch | Probe matrix + app smoke | Any regression |
 | 10 | Contract: revoke broad grants, drop legacy after retention window | Owner sign-off | Any dependency |
 
-### 5.1 Stop conditions (any one triggers rollback)
+### 5.1 Stop conditions (any one stops execution)
+
+If a verified rollback has not been rehearsed, a stop condition means halt and preserve evidence. Do not improvise a live restore or continue destructive steps. Invoke rollback only through the separately approved and rehearsed recovery procedure.
 
 - Auth user count ≠ 22, or any user deleted/disabled.
 - `audit.logs` count ≠ 1427, or `public.audit_logs` count ≠ 3696.
