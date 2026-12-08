@@ -24,6 +24,7 @@
 | Remote backup/recovery report | [`REMOTE_BACKUP_RECOVERY_REPORT.md`](REMOTE_BACKUP_RECOVERY_REPORT.md) | Required backup set and recovery gate |
 | Remote reset manifest | [`REMOTE_RESET_MANIFEST.md`](REMOTE_RESET_MANIFEST.md) | Draft preserve/drop scope; no destructive action |
 | Phase 3.3-B security remediation design | [`PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md`](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md) | Baseline, partition strategies, definer/search_path review, Auth plan, reconciliation categories, approvals |
+| Phase 3.3-B security traceability | [`PHASE_3_3_B_SECURITY_TRACEABILITY.md`](PHASE_3_3_B_SECURITY_TRACEABILITY.md) | F-01..F-14 evidence, SQL, tests, rollback, clone checks, approvals |
 | Remote object reconciliation | [`REMOTE_OBJECT_RECONCILIATION.md`](REMOTE_OBJECT_RECONCILIATION.md) | Verified object-level matrix: tables, enums, functions, triggers, partitions, migrations; classification 1–6 |
 | Remote security remediation plan | [`REMOTE_SECURITY_REMEDIATION_PLAN.md`](REMOTE_SECURITY_REMEDIATION_PLAN.md) | Live findings, function/partition triage, SQL proposals with rollback, strategies, execution gates, clone tests |
 | Remote backup and restore plan | [`REMOTE_BACKUP_RESTORE_PLAN.md`](REMOTE_BACKUP_RESTORE_PLAN.md) | Executable backup set, checksums, encryption, ordering, restore rehearsal, validation |

@@ -15,9 +15,9 @@ This plan produces a restore-verifiable backup set before any remote change. It 
 | Migration history (`supabase_migrations.schema_migrations`, 52 rows) | 52 rows | `pg_dump --table` + CSV | Exact 52 rows |
 | Roles, grants, schema ACLs | 16 roles | `pg_dumpall --roles-only` + ACL export | Exact |
 | Functions, triggers, policies, extensions, sequences, publications | 15 functions, 35 non-internal public table triggers (0 audit, 7 event triggers cataloged separately), 85 policies | included in schema dump + catalog CSV | Exact |
-| Auth users | 22, all confirmed | `auth.users`, `auth.identities` dump + Auth admin export | 22 users, identities intact |
-| Auth configuration | providers, password policy, leaked-password setting | Management API export / dashboard record | Documented |
-| Storage bucket `ihss` | 1 private bucket, 0 objects | `storage.buckets` dump + object manifest | Definition exact; 0 objects |
+| Auth users | 22, all confirmed | Supabase-supported user export/Admin path + dashboard backup evidence; raw `auth` SQL dump reference-only | 22 users, identities intact |
+| Auth configuration | providers, password policy, leaked-password setting, signing-key/session settings | Management API export / dashboard record | Documented |
+| Storage bucket `ihss` | 1 private bucket, 0 objects | bucket metadata export + object manifest; object-content export via Storage API/S3 path when non-empty | Definition exact; object count/checksums exact |
 | Project configuration | API exposed schemas, JWT/anon key presence, pooler mode | management metadata | Documented |
 
 ## 2. Backup set layout
