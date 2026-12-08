@@ -1,6 +1,6 @@
 # IHSS - Indonesia Health Systems Strengthening
 
-Medical equipment lifecycle and service-utilization management for Indonesian public health facilities. This repository contains the engineering foundation: canonical documentation, a Supabase/Postgres schema baseline, and a minimal Nuxt application shell. Business modules are not implemented yet.
+Medical equipment lifecycle and service-utilization management for Indonesian public health facilities. This repository contains the canonical Supabase/Postgres schema baseline and a Nuxt application foundation, including authentication, session management, MFA, RBAC utilities, security middleware, and Cloudflare rate-limit integration. Core equipment and operational business modules remain under implementation.
 
 ## Target Stack
 
@@ -14,11 +14,11 @@ See [`docs/TECH_STACK.md`](docs/TECH_STACK.md) for the distilled stack and [`doc
 
 ## Status
 
-Specification is complete. The Nuxt shell builds and tests clean. The database baseline is authored but has never executed: no Docker or Supabase CLI is available on the build host. Read [`docs/IMPLEMENTATION_READINESS.md`](docs/IMPLEMENTATION_READINESS.md) before trusting any schema or RLS claim.
+The authentication/RBAC foundation and canonical database migrations have passed GitHub Actions validation, including Nuxt build, unit tests, PostgreSQL 17 clean-room reset, database lint, pgTAP, seed idempotency, and schema-contract checks. This is **not production readiness**. The connected live Supabase project is still a legacy prototype with 51 remote migration records versus 16 canonical repository migrations, 28 public tables versus the canonical 21-table schema, 22 Auth users, and one Storage bucket. A critical advisor finding also flags 24 audit partitions with RLS disabled. No remote migrations or production infrastructure changes have been performed. See [`docs/PHASE_3_3_REMOTE_SUPABASE_AUDIT.md`](docs/PHASE_3_3_REMOTE_SUPABASE_AUDIT.md) and [`docs/IMPLEMENTATION_READINESS.md`](docs/IMPLEMENTATION_READINESS.md) before any deployment or migration.
 
 ## Repository Contents
 
-- `app/`, `server/` - Nuxt application shell and health endpoint.
+- `app/`, `server/` - Nuxt application foundation, auth pages/endpoints, security middleware, RBAC, audit, and health endpoint.
 - `supabase/migrations/` - ordered schema, RLS, trigger, storage, and hardening migrations.
 - `supabase/tests/` - pgTAP database contract tests.
 - `supabase/seeds/` - local/UAT seed data.
