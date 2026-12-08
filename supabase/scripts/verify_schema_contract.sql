@@ -34,24 +34,24 @@ DECLARE
   no_rls text[];
   no_policy text[];
   missing_policy text[];
-  required_policies text[] := ARRAY[
-    'public.regions:regions_read:SELECT',
-    'public.regions:regions_write:ALL',
-    'public.facilities:facilities_read:SELECT',
-    'public.users:users_read:SELECT',
-    'public.users:users_update:UPDATE',
-    'public.users:users_insert:INSERT',
-    'public.equipment:equipment_read:SELECT',
-    'public.equipment:equipment_write:ALL',
-    'public.distributions:distributions_read:SELECT',
-    'public.distributions:distributions_update:UPDATE',
-    'public.fault_tickets:fault_tickets_read:SELECT',
-    'public.fault_tickets:fault_tickets_insert:INSERT',
-    'public.fault_tickets:fault_tickets_update:UPDATE',
-    'public.file_attachments:file_attachments_read:SELECT',
-    'public.file_attachments:file_attachments_update:UPDATE',
-    'public.audit_log:audit_log_read:SELECT',
-    'public.equipment_status_history:equipment_status_history_read:SELECT'
+  required_policies CONSTANT text[][] := ARRAY[
+    ARRAY['public', 'regions', 'regions_read', 'SELECT']::text[],
+    ARRAY['public', 'regions', 'regions_write', 'ALL']::text[],
+    ARRAY['public', 'facilities', 'facilities_read', 'SELECT']::text[],
+    ARRAY['public', 'users', 'users_read', 'SELECT']::text[],
+    ARRAY['public', 'users', 'users_update', 'UPDATE']::text[],
+    ARRAY['public', 'users', 'users_insert', 'INSERT']::text[],
+    ARRAY['public', 'equipment', 'equipment_read', 'SELECT']::text[],
+    ARRAY['public', 'equipment', 'equipment_write', 'ALL']::text[],
+    ARRAY['public', 'distributions', 'distributions_read', 'SELECT']::text[],
+    ARRAY['public', 'distributions', 'distributions_update', 'UPDATE']::text[],
+    ARRAY['public', 'fault_tickets', 'fault_tickets_read', 'SELECT']::text[],
+    ARRAY['public', 'fault_tickets', 'fault_tickets_insert', 'INSERT']::text[],
+    ARRAY['public', 'fault_tickets', 'fault_tickets_update', 'UPDATE']::text[],
+    ARRAY['public', 'file_attachments', 'file_attachments_read', 'SELECT']::text[],
+    ARRAY['public', 'file_attachments', 'file_attachments_update', 'UPDATE']::text[],
+    ARRAY['public', 'audit_log', 'audit_log_read', 'SELECT']::text[],
+    ARRAY['public', 'equipment_status_history', 'equipment_status_history_read', 'SELECT']::text[]
   ];
 BEGIN
   SELECT array_agg(c.relname ORDER BY c.relname) INTO no_rls
@@ -69,14 +69,29 @@ BEGIN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_MISSING_POLICIES: %', no_policy;
   END IF;
 
-  SELECT array_agg(x ORDER BY x) INTO missing_policy
-  FROM unnest(required_policies) x
+  SELECT array_agg(
+           format('%I.%I:%I:%s', r[1], r[2], r[3], r[4])
+           ORDER BY format('%I.%I:%I:%s', r[1], r[2], r[3], r[4])
+         )
+    INTO missing_policy
+  FROM unnest(required_policies) AS r
   WHERE NOT EXISTS (
-    SELECT 1 FROM pg_policies p
-    WHERE p.schemaname=split_part(x,':',1)
-      AND p.tablename=split_part(x,':',2)
-      AND p.policyname=split_part(x,':',3)
-      AND p.cmd=split_part(x,':',4)
+    SELECT 1
+    FROM pg_policies p
+    WHERE p.schemaname = r[1]
+      AND p.tablename = r[2]
+      AND p.policyname = r[3]
+      AND p.cmd = r[4]
+      AND p.roles @> ARRAY['authenticated']::name[]
+      AND CASE r[4]
+        WHEN 'SELECT' THEN NULLIF(btrim(coalesce(p.qual, '')), '') IS NOT NULL
+        WHEN 'INSERT' THEN NULLIF(btrim(coalesce(p.with_check, '')), '') IS NOT NULL
+        WHEN 'UPDATE' THEN NULLIF(btrim(coalesce(p.qual, '')), '') IS NOT NULL
+                         AND NULLIF(btrim(coalesce(p.with_check, '')), '') IS NOT NULL
+        WHEN 'ALL' THEN NULLIF(btrim(coalesce(p.qual, '')), '') IS NOT NULL
+                      AND NULLIF(btrim(coalesce(p.with_check, '')), '') IS NOT NULL
+        ELSE false
+      END
   );
   IF missing_policy IS NOT NULL THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_MISSING_POLICY_DEFS: %', missing_policy;
@@ -191,7 +206,7 @@ DECLARE
     'private.can_access_facility',
     'private.can_access_equipment',
     'private.can_access_attachment',
-    'public.guard_super_admin_flag',
+    'private.guard_super_admin_flag',
     'public.validate_equipment_transition',
     'public.write_audit_log',
     'public.storage_bucket_type_ok',
@@ -229,26 +244,30 @@ END $$;
 DO $$
 DECLARE
   missing text[];
-  required_triggers text[] := ARRAY[
-    'public.users:trg_guard_super_admin',
-    'public.users:trg_user_role_guard',
-    'public.equipment:trg_equipment_lifecycle',
-    'public.fault_tickets:trg_ticket_update_guard',
-    'public.audit_log:trg_audit_append_only',
-    'public.equipment_status_history:trg_status_history_append_only',
-    'public.file_attachments:trg_file_attachment_identity_guard',
-    'public.maintenance_schedules:trg_pm_complete'
+  required_triggers CONSTANT text[][] := ARRAY[
+    ARRAY['public', 'users', 'trg_guard_super_admin_flag']::text[],
+    ARRAY['public', 'users', 'trg_user_role_guard']::text[],
+    ARRAY['public', 'equipment', 'trg_equipment_transition']::text[],
+    ARRAY['public', 'fault_tickets', 'trg_ticket_update']::text[],
+    ARRAY['public', 'audit_log', 'trg_audit_append_only']::text[],
+    ARRAY['public', 'equipment_status_history', 'trg_status_history_append_only']::text[],
+    ARRAY['public', 'file_attachments', 'trg_file_attachment_identity_guard']::text[],
+    ARRAY['public', 'maintenance_schedules', 'trg_pm_complete']::text[]
   ];
 BEGIN
-  SELECT array_agg(t ORDER BY t) INTO missing
-  FROM unnest(required_triggers) t
+  SELECT array_agg(
+           format('%I.%I:%I', r[1], r[2], r[3])
+           ORDER BY format('%I.%I:%I', r[1], r[2], r[3])
+         ) INTO missing
+  FROM unnest(required_triggers) AS r
   WHERE NOT EXISTS (
-    SELECT 1 FROM pg_trigger tg
-    JOIN pg_class c ON c.oid=tg.tgrelid
-    JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname = split_part(t,':',1)
-      AND c.relname = split_part(t,':',2)
-      AND tg.tgname = split_part(t,':',3)
+    SELECT 1
+    FROM pg_trigger tg
+    JOIN pg_class c ON c.oid = tg.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = r[1]
+      AND c.relname = r[2]
+      AND tg.tgname = r[3]
       AND NOT tg.tgisinternal
   );
   IF missing IS NOT NULL THEN
