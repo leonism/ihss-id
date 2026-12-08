@@ -1,34 +1,37 @@
 # Dependency Security Review
 
-**Review date:** 2026-12-08  
+**Review date:** 2026-12-09  
 **Scope:** npm dependency tree used by the IHSS Nuxt application and its build pipeline  
-**Status:** One high-severity transitive dependency remains under explicit review
+**Status:** Production dependency tree clean (`npm audit --omit=dev` = 0). One high-severity build-time transitive dependency remains visible in full audit.
 
 ## Changes made
 
-- Pin Nuxt to the patched 4.6.x line at `~4.6.4`. Nuxt 4.6.4 is the security release that includes fixes for multiple Nuxt/Nitro route-rule and server-rendering advisories.
-- Pin Vite to `8.3.5`. Nuxt 4.6.4's declared Vite range permits later 8.x releases, but Vite 8.4.2 caused an SSR build failure (`INVALID_EXTERNAL_ID` involving `unctx`) in this repository. Vite 8.3.5 passes the current production build.
-- Upgrade Vitest to `5.1.2` and happy-dom to `21.0.4`.
-- Remove unused `@vue/test-utils`; the current test suite does not import it.
-- Remove the direct `vue-router` dependency because Nuxt provides and manages the router dependency.
-- Remove the unused `shadcn-vue` CLI package from the permanent dependency tree. The project configuration and shadcn-vue component-system direction are unchanged. Install a reviewed CLI version only when component generation is actually required.
-- Override the vulnerable `readdir-glob` minimatch range to `minimatch@^11.0.8`, resolving to patched `11.0.11`.
-- Pin the project Node baseline to `22.22.3`, matching the Nuxt package engine requirement.
+- Pin Nuxt to the patched 4.6.x line at `~4.6.4` (security release line for Nuxt/Nitro route-rule and server-rendering advisories).
+- Move `nuxt` from `dependencies` to `devDependencies`. The app is built with Nuxt/Nitro (`nitro.preset=cloudflare_module`) and deployed as generated Cloudflare Worker output; Nuxt CLI is not a production runtime dependency.
+- Pin Vite to `8.3.5` (dev). Vite 8.4.2 caused SSR build failure (`INVALID_EXTERNAL_ID` involving `unctx`) in this repo; 8.3.5 passes build.
+- Upgrade Vitest to `5.1.2` and happy-dom to `21.0.4` (dev/test).
+- Remove unused `@vue/test-utils` and direct `vue-router` (Nuxt manages router).
+- Remove unused `shadcn-vue` CLI package from permanent dependency tree (project shadcn-vue config/components direction unchanged).
+- Override vulnerable `readdir-glob` minimatch range to `minimatch@^11.0.8` (resolves patched `11.0.11`).
+- Pin project Node baseline to `22.22.3` (`.nvmrc`, engines `>=22.22.3`).
 
-## Verification
+## Dependency classification (current)
 
-The regenerated lockfile was produced with lifecycle scripts disabled during lock generation, followed by a clean `npm ci`.
+- **dependencies (runtime/bundled):** `@supabase/ssr`, `@supabase/supabase-js`, `class-variance-authority`, `clsx`, `lucide-vue-next`, `reka-ui`, `tailwind-merge`.
+- **devDependencies (build/test/tooling):** `nuxt`, `@tailwindcss/vite`, `tailwindcss`, `vite`, `typescript`, `vue-tsc`, `eslint`, `vitest`, `happy-dom`, `wrangler`.
 
-On the final reviewed PR head:
+## Verification (this branch)
 
-- Full npm audit: 1 high, 0 critical, 0 moderate, 0 low.
-- Production-only npm audit (`npm audit --omit=dev`): 1 high, 0 critical, 0 moderate, 0 low.
-- App CI: lint, typecheck, 14 unit-test files / 79 tests, Nuxt production build, and Wrangler dry-run passed.
-- Database CI: PostgreSQL 17 clean reset, database lint, 4 pgTAP files / 104 assertions, seed idempotency, and schema-contract verification passed.
+Lockfile regenerated with lifecycle scripts disabled (`npm install --package-lock-only --ignore-scripts`), then clean `npm ci` (Node v22.23.5 / npm 10.5.0 local; CI uses `.nvmrc` 22.22.3).
 
-## Remaining high-severity dependency
+- `npm ls nuxt nitropack @vercel/nft @mapbox/node-pre-gyp tar`: confirms tar chain under nuxt/nitropack/@vercel/nft/@mapbox/node-pre-gyp.
+- Full npm audit (`npm audit --json`): **1 high, 0 critical, 0 moderate, 0 low** (tar only).
+- Production-only npm audit (`npm audit --omit=dev`): **0 vulnerabilities** (exit code 0).
+- CI: blocking production audit + report-only full audit artifacts (`npm-audit-prod-report`, `npm-audit-full-report`).
 
-The remaining finding is `tar@7.5.24`, pulled through:
+## Remaining high-severity dependency (build-time)
+
+Remaining finding: `tar@7.5.24`, pulled through:
 
 ```text
 nuxt
@@ -38,53 +41,40 @@ nuxt
          └─ tar@7.5.24
 ```
 
-The current `@mapbox/node-pre-gyp@2.0.3` manifest declares `tar: ^7.4.0`. Its implementation uses the Node stream interface from `tar.extract(...)`, piping streams and attaching stream events. The patched tar 8.x line changes the extraction API to promises and web streams and no longer provides the same Node stream interface.
+`@mapbox/node-pre-gyp@2.0.3` declares `tar: ^7.4.0` and uses tar 7 Node-stream extraction API (`tar.extract(...)` with pipe/events). Patched tar 8.x uses promises/web streams (incompatible). Forcing `tar@8.x` override is **not** accepted (risk: broken binary extraction / false-green audit).
 
-For that reason, forcing `tar@8.x` through an npm override is not accepted as a safe remediation. It could break binary extraction and create a dependency tree that passes the audit but fails in actual install/runtime paths.
-
-Relevant references:
-
-- [node-tar advisory GHSA-mhqm-9wj8-w7r4](https://github.com/advisories/GHSA-mhqm-9wj8-w7r4)
-- [node-tar advisory GHSA-25mm-r35j-6hgm](https://github.com/advisories/GHSA-25mm-r35j-6hgm)
-- [@mapbox/node-pre-gyp v2.0.3 package manifest](https://github.com/mapbox/node-pre-gyp/blob/v2.0.3/package.json)
-- [@mapbox/node-pre-gyp v2.0.3 extraction implementation](https://github.com/mapbox/node-pre-gyp/blob/v2.0.3/lib/install.js)
+References:
+- [node-tar GHSA-mhqm-9wj8-w7r4](https://github.com/advisories/GHSA-mhqm-9wj8-w7r4)
+- [node-tar GHSA-25mm-r35j-6hgm](https://github.com/advisories/GHSA-25mm-r35j-6hgm)
+- [@mapbox/node-pre-gyp v2.0.3 manifest](https://github.com/mapbox/node-pre-gyp/blob/v2.0.3/package.json)
+- [@mapbox/node-pre-gyp v2.0.3 install implementation](https://github.com/mapbox/node-pre-gyp/blob/v2.0.3/lib/install.js)
 
 ## Cloudflare/Nitro reachability investigation
 
-The repository uses Nuxt 4 with Nitro's `cloudflare_module` preset. The Nitro v2.14.0 source review confirms that:
+Repo uses Nuxt 4 + Nitro `cloudflare_module` preset. Nitro v2.14 source review:
+- Rollup externals plugin imports/calls `nodeFileTrace` from `@vercel/nft` in build-end unless tracing disabled.
+- Cloudflare module preset uses same Nitro Rollup build pipeline; `@vercel/nft` is build-time for this target. Removing/disabling tracing only to clear audit is not acceptable without proof bundled Worker remains complete.
 
-- Nitro's Rollup external-dependency plugin imports `nodeFileTrace` from `@vercel/nft`.
-- The plugin calls `nodeFileTrace` in its build-end hook unless external tracing is explicitly disabled.
-- The Cloudflare module preset uses the same Nitro Rollup build pipeline. Therefore, `@vercel/nft` is a build-time dependency for this deployment target. Removing it or disabling tracing solely to clear the audit is not an acceptable workaround without a separate proof that the produced Worker bundle remains complete.
+Vulnerable extraction API is not in reviewed normal NFT analysis path:
+- NFT binary locator imports `@mapbox/node-pre-gyp/lib/util/versioning.js` and `lib/util/napi.js`.
+- NFT analyzer statically evaluates `find`; node-pre-gyp main registers command handlers and loads install command only when invoked.
+- `tar.extract()` calls are in `@mapbox/node-pre-gyp/lib/install.js` (install command). Reviewed NFT path does not import/invoke it.
 
-The vulnerable archive extraction API is not part of the normal NFT binary metadata lookup path inspected:
-
-- NFT's binary locator imports `@mapbox/node-pre-gyp/lib/util/versioning.js` and `lib/util/napi.js`.
-- NFT's analyzer statically evaluates the `find` helper. The `@mapbox/node-pre-gyp` main module registers command handlers and loads a command implementation only when a command is invoked.
-- The `tar.extract()` calls are in `@mapbox/node-pre-gyp/lib/install.js`, the install-command implementation. The reviewed NFT analysis path does not import or invoke that command implementation.
-
-This is a source-level reachability assessment, not a claim that the dependency is patched or that the entire build dependency tree is risk-free. The vulnerable `tar@7.5.24` package remains present in the full dependency graph and must remain visible in the full npm audit report.
+Source-level reachability assessment only; not a claim dependency is patched or tree risk-free. `tar@7.5.24` remains in full dependency graph and must remain visible in full audit.
 
 Reviewed upstream source:
 - [Nitro v2.14 Rollup externals plugin](https://github.com/nitrojs/nitro-v2/blob/main/src/rollup/plugins/externals.ts)
-- [Nitro v2.14 Rollup configuration](https://github.com/nitrojs/nitro-v2/blob/main/src/rollup/config.ts)
+- [Nitro v2.14 Rollup config](https://github.com/nitrojs/nitro-v2/blob/main/src/rollup/config.ts)
 - [Nitro v2.14 Cloudflare preset](https://github.com/nitrojs/nitro-v2/blob/main/src/presets/cloudflare/preset.ts)
 - [NFT binary locators](https://github.com/vercel/nft/blob/main/src/utils/binary-locators.ts)
 - [NFT analyzer](https://github.com/vercel/nft/blob/main/src/analyze.ts)
 - [node-pre-gyp command registration](https://github.com/mapbox/node-pre-gyp/blob/v2.0.3/lib/node-pre-gyp.js)
 - [node-pre-gyp install implementation](https://github.com/mapbox/node-pre-gyp/blob/v2.0.3/lib/install.js)
 
-## Production dependency classification follow-up
-
-Nuxt is currently declared under `dependencies`, but this repository builds a Cloudflare Worker with Nuxt/Nitro and deploys the generated Worker output rather than running the Nuxt CLI in production. The official Nuxt 4 starter template places `nuxt` under `devDependencies`.
-
-A separate lockfile-backed change should evaluate moving Nuxt to `devDependencies`, regenerate `package-lock.json` using the pinned Node/npm toolchain, and add a blocking `npm audit --omit=dev` CI step. This should reduce the production dependency surface without removing the NFT tracing dependency from the build toolchain. The full audit must still report the remaining high-severity build dependency until an upstream-compatible fix is available.
-
 ## Follow-up required
 
-1. Determine whether the `@vercel/nft` / `@mapbox/node-pre-gyp` path is required for the project's selected Cloudflare deployment preset or is an unnecessary framework dependency for this deployment.
-2. Track upstream support for a patched tar 7-compatible release or a compatible `@mapbox/node-pre-gyp` update.
-3. If no upstream-compatible fix exists, evaluate replacing or excluding the dependency path with a reproducible Nuxt build and deployment test.
-4. Keep the high finding visible in CI until a compatible fix is proven. Do not suppress it, downgrade the audit threshold, or force an incompatible major override.
+1. Track upstream tar 7-compatible fix or compatible `@mapbox/node-pre-gyp` update.
+2. Re-evaluate only with reproducible Nuxt Cloudflare build + deployment proof if replacing/excluding tracing path.
+3. Keep high finding visible in full audit until compatible fix proven. Do not suppress, lower threshold, or force incompatible major override.
 
-No production deployment, hosted Supabase modification, Cloudflare binding change, secret update, or DNS change was performed as part of this review.
+No production deployment, hosted Supabase modification, Cloudflare binding/secret/DNS change, or hosted DB migration/reset was performed.
