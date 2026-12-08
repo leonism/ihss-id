@@ -18,3 +18,8 @@
 - Missing required prod vars fail startup (`server/plugins/env-check.ts`).
 - Supabase service-role key must not be imported by app/client code.
 - DB auth model uses Supabase Auth/JWT + `auth.uid()` (ADR 0005); do not add custom JWT secret flow.
+
+## Auth runtime notes (Phase 3 continuation)
+- CSRF: `ihss_csrf` cookie + `X-CSRF-Token` required for unsafe `/api/v1/*` (exceptions: login/forgot/reset).
+- Rate limiting: current implementation is in-memory (`server/utils/rate-limit.ts`) and NOT production-grade for distributed Workers. Requires Cloudflare binding/strategy before production claim.
+- Super-admin normal access requires MFA AAL2 (server-enforced).

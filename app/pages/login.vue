@@ -15,13 +15,20 @@ async function submit() {
       method: 'POST',
       body: { identifier: identifier.value, password: password.value },
     })
-    const user = res?.data?.user
-    if (user) useAuthUser().value = user
-    if (res?.data?.requiresPasswordChange) return navigateTo('/change-password')
-    if (res?.data?.requiresMfa) return navigateTo('/mfa')
+    const data = res?.data
+    if (data?.mfa_required) {
+      await fetchCurrentUser()
+      return navigateTo('/mfa')
+    }
+    if (data?.user) {
+      useAuthSession().value = data
+    } else {
+      await fetchCurrentUser()
+    }
+    if (useAuthSession().value?.is_first_login) return navigateTo('/change-password')
     return navigateTo('/dashboard')
   } catch (e: any) {
-    errorMsg.value = e?.data?.statusMessage || e?.statusMessage || 'Login failed'
+    errorMsg.value = e?.data?.error?.message || e?.data?.statusMessage || 'Login failed'
   } finally {
     loading.value = false
   }

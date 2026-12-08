@@ -1,7 +1,8 @@
 <script setup lang="ts">
-const user = useAuthUser()
+const session = useAuthSession()
+const user = computed(() => session.value?.user)
 const links = computed(() => {
-  const role = user.value?.roleName
+  const role = user.value?.role_name
   const base = [{ to: '/dashboard', label: 'Dashboard' }]
   if (role === 'PLATFORM_ADMIN') base.push({ to: '/admin/users', label: 'Users (planned)' })
   return base
@@ -16,7 +17,7 @@ const links = computed(() => {
           <p class="text-xs text-muted-foreground">Authenticated shell</p>
         </div>
         <div class="flex items-center gap-3 text-sm">
-          <span v-if="user" class="text-muted-foreground">{{ user.fullName }} ({{ user.roleName }})</span>
+          <span v-if="user" class="text-muted-foreground">{{ user.full_name }} ({{ user.role_name }})</span>
           <button class="rounded-md border px-3 py-1.5" @click="logout()">Keluar</button>
         </div>
       </div>
