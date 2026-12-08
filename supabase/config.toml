@@ -11,7 +11,14 @@ major_version = 15
 
 [db.seed]
 enabled = true
-sql_paths = ["./seeds/seed.sql"]
+sql_paths = [
+  "./seeds/001_seed_regions.sql",
+  "./seeds/002_seed_roles.sql",
+  "./seeds/003_seed_equipment_categories.sql",
+  "./seeds/004_seed_facilities_uat.sql",
+  "./seeds/005_seed_users_uat.sql",
+  "./seeds/006_seed_fixtures_uat.sql"
+]
 
 [auth]
 enabled = true
