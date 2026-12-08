@@ -35,6 +35,7 @@ export type SessionSummary = {
 
 type RequireIdentityOpts = {
   allowMfaPending?: boolean
+  allowFirstLogin?: boolean
   supabase?: SupabaseClient
   authUserId?: string
 }
@@ -100,6 +101,10 @@ export async function requireIdentity(event: H3Event, opts: RequireIdentityOpts 
     is_active: data.is_active,
     is_first_login: data.is_first_login,
     is_super_admin: !!data.is_super_admin,
+  }
+
+  if (identity.is_first_login && !opts.allowFirstLogin) {
+    throw createError({ statusCode: 403, statusMessage: 'FIRST_LOGIN_REQUIRED', data: { code: 'FORBIDDEN', message: 'Password change required.' } })
   }
 
   if (!opts.allowMfaPending) {

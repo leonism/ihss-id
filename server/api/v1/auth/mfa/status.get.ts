@@ -1,7 +1,7 @@
 import { ok, fail } from '../../../../utils/auth-contract'
 
 export default defineEventHandler(async (event) => {
-  const identity = await requireIdentity(event, { allowMfaPending: true })
+  const identity = await requireIdentity(event, { allowMfaPending: true, allowFirstLogin: true })
   const supabase = createSupabaseServerClient(event)
   const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
   if (error || !data) fail(event, 500, 'INTERNAL_ERROR', 'MFA status unavailable')

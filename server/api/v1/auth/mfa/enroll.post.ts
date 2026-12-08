@@ -2,7 +2,7 @@ import { ok, fail } from '../../../../utils/auth-contract'
 
 export default defineEventHandler(async (event) => {
   const supabase = createSupabaseServerClient(event)
-  const identity = await requireIdentity(event, { allowMfaPending: true, supabase })
+  const identity = await requireIdentity(event, { allowMfaPending: true, allowFirstLogin: true, supabase })
   if (!identity.is_super_admin) {
     // Contract allows session; we restrict enrollment to super-admin flow for now.
     fail(event, 403, 'FORBIDDEN', 'MFA enrollment tidak diperlukan.')

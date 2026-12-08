@@ -43,3 +43,13 @@ export function createSupabaseServiceClient() {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 }
+
+export function createSupabaseAnonClient() {
+  const config = useRuntimeConfig()
+  const url = config.public.supabaseUrl
+  const anon = config.public.supabaseAnonKey
+  if (!url || !anon) throw createError({ statusCode: 500, statusMessage: 'Auth not configured' })
+  return createClient(url, anon, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  })
+}

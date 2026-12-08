@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
   // Resolve app identity using same request auth result (avoids response-cookie race).
   let identity
   try {
-    identity = await requireIdentity(event, { allowMfaPending: true, supabase, authUserId: data.user.id })
+    identity = await requireIdentity(event, { allowMfaPending: true, allowFirstLogin: true, supabase, authUserId: data.user.id })
   } catch (e: any) {
     // Do not leave usable session for unmapped/inactive users.
     await supabase.auth.signOut().catch(() => {})

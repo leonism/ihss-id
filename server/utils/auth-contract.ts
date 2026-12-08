@@ -37,6 +37,13 @@ export function getOrigin(event: H3Event): string | undefined {
   try { return new URL(referer).origin } catch { return undefined }
 }
 
+export function isAllowedOrigin(origin: string | undefined, configuredAppUrl: string): boolean {
+  const configured = String(configuredAppUrl || '').replace(/\/$/, '')
+  if (!configured) return true
+  if (!origin) return false
+  try { return new URL(origin).origin === configured } catch { return false }
+}
+
 export function requireCsrf(event: H3Event) {
   const method = (event.method || 'GET').toUpperCase()
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return
@@ -45,9 +52,8 @@ export function requireCsrf(event: H3Event) {
   if (!cookie || !header || cookie !== header) {
     fail(event, 403, 'FORBIDDEN', 'Invalid CSRF token.')
   }
-  const configured = (useRuntimeConfig().public.appUrl || '').replace(/\/$/, '')
-  const origin = getOrigin(event)
-  if (configured && origin && origin !== configured) {
+  const configured = String((useRuntimeConfig().public.appUrl || '')).replace(/\/$/, '')
+  if (!isAllowedOrigin(getOrigin(event), configured)) {
     fail(event, 403, 'FORBIDDEN', 'Invalid origin.')
   }
 }
