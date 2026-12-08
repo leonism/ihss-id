@@ -167,7 +167,12 @@ Read-only-safe now: SMK-OPS-001, unauthenticated route checks once routes exist.
 
 ## 11. Issues Fixed
 
-No application code fixes in this audit. Report/docs only.
+Phase 2 safe repo fixes (no remote changes):
+- Runtime env validation added (`server/utils/runtime-env.ts`, `server/plugins/env-check.ts`, `tests/runtime-env.test.ts`).
+- `.env.example` hardened (removed `SUPABASE_JWT_SECRET`, added missing canonical bucket vars, clarified server-only).
+- `nuxt.config.ts` baseline security headers + explicit runtimeConfig keys.
+- Manual guarded no-op deploy workflow added (`.github/workflows/production-deploy.yml`).
+- Remediation/config/reconciliation/release docs added.
 
 ## 12. Outstanding Blockers and Risks
 
@@ -183,7 +188,17 @@ No application code fixes in this audit. Report/docs only.
 
 ## 13. Files Created or Modified
 
-- Created: `docs/DEPLOYMENT_READINESS_REPORT.md` (this audit)
+- `docs/DEPLOYMENT_READINESS_REPORT.md`
+- `docs/REMEDIATION_REGISTER.md`
+- `docs/MIGRATION_RECONCILIATION_MANIFEST.md`
+- `docs/PRODUCTION_CONFIG_REFERENCE.md`
+- `docs/RELEASE_CANDIDATE_CHECKLIST.md`
+- `server/utils/runtime-env.ts`
+- `server/plugins/env-check.ts`
+- `tests/runtime-env.test.ts`
+- `.env.example`
+- `nuxt.config.ts`
+- `.github/workflows/production-deploy.yml`
 
 ## 14. Commits and GitHub Actions Results
 
