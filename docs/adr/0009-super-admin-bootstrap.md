@@ -24,6 +24,8 @@ The system also needs a first administrator to exist before any administrator ca
 3. The flag is **not** self-service. RLS exposes it to read for the account itself and for super-admins. Only a super-admin can set it on another account. No account can clear its own flag.
 4. The first super-admin is provisioned by an **offline bootstrap script** that runs with a service key supplied through the environment. Credentials are never in the repository, in a seed, or in the client bundle.
 5. MFA is required for every `is_super_admin` account. Enforcement is an application login gate plus a Supabase Auth MFA enrollment requirement. Until MFA is enrolled, the account can authenticate but reaches only the MFA setup screen.
+6. **Audit visibility is role- and subject-limited.** Super-admin has full cross-tenant audit-log read and export access. Ordinary `PLATFORM_ADMIN` and `KEMENKES` have database-level read access only to their own authentication events and approved global shared-reference events (`regions`, `equipment_categories`, and `roles`). Tenant-specific `facilities` events are not shared reference data. `DINAS_KESEHATAN`, `FACILITY_ADMIN`, `FIELD_ENGINEER`, inactive users, and anonymous users have no direct audit-log read access.
+7. The application permission map grants `audit.read` and `audit.export` only to super-admin. The limited RLS visibility for ordinary `PLATFORM_ADMIN` and `KEMENKES` is not a grant of the application audit viewer or export capability. Database RLS remains authoritative for direct table access.
 
 ## Schema change
 
