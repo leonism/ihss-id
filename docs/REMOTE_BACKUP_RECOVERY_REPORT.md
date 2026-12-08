@@ -1,69 +1,63 @@
 # Remote Backup and Recovery Report
 
-> **Status (Phase 3.3-B, 2026-12-09):** Designed and rehearsed on paper only. **No backup was taken and no restore was executed.** No production artifact was transferred.
-> **Executable procedure:** [REMOTE_BACKUP_RESTORE_PLAN.md](REMOTE_BACKUP_RESTORE_PLAN.md).
+> **Status (Phase 3.3-B, 2026-12-09): Designed only. No backup was taken, no Auth or Storage export was performed, no clone was created, and no restore was executed. No production artifact was transferred.**
+>
+> **Execution procedure:** [REMOTE_BACKUP_RESTORE_PLAN.md](REMOTE_BACKUP_RESTORE_PLAN.md).
 
-## 1. Verified remote scope
+## 1. Verified remote inventory snapshot
 
-| Asset | Value |
+The read-only audit recorded this baseline. Recheck it at the time of any separately approved backup.
+
+| Asset | Recorded value |
 |---|---|
-| Project | `uitozuuuvypkqdnslsij` (`ihss`, `ap-northeast-1`, PG `17.11.0.003`) |
+| Project | uitozuuuvypkqdnslsij (ihss, ap-northeast-1, PostgreSQL 17.11.0.003) |
 | Database size | 28 MB |
-| Public schema | 28 tables, 2 views, 13 241 rows (exact, 2026-12-09) |
-| `audit` schema | 1 partitioned parent + 24 children, 1427 rows (all `logs_2026_05`) |
-| `public.audit_logs` | 3696 rows (separate legacy audit store) |
-| Migration history | 52 rows, latest `20260505144513` |
-| Roles | 16 non-`pg_*` roles |
-| Extensions | 7 |
-| Publications | 1 (`supabase_realtime`: `facilities`, `dashboard_metrics`) |
-| Auth users | 22, all confirmed |
-| Storage | 1 private bucket `ihss`, 5 MiB limit, **0 objects** |
+| Public schema | 28 tables, 2 views, 13,241 rows |
+| audit.logs | 1 partitioned parent + 24 children, 1,427 rows |
+| public.audit_logs | 3,696 rows |
+| Migration history | 52 rows, latest 20260505144513 |
+| Non-pg_* roles | 16 |
+| Public enums | 12 |
+| Public + audit functions | 15 |
+| Auth users | 22 |
+| Storage | 1 private bucket ihss, 5 MiB limit, 0 objects |
 | Edge Functions | 0 |
 
-## 2. Required backup set
+The two audit stores are separate sources. Their row-count difference has not been reconciled.
 
-| Asset | Required | Method | Verification |
+## 2. Recovery asset classification
+
+| Asset | Designed method | Important limitation |
+|---|---|---|
+| Application schema/data (public, audit) | Supabase CLI db dump using the explicitly selected target and schema/data flags | CLI excludes managed schemas and extension-created schemas by default; pinned CLI flags must be checked before execution |
+| Roles and grants | Role-only dump and catalog ACL/default-privilege inventory | Reference-only; do not replay managed roles or full role dump into hosted Supabase |
+| Auth users and identities | Restricted minimal inventory; supported Supabase clone path where available | CSV export is not a restorable Auth backup; raw managed Auth SQL must not be replayed |
+| Auth configuration | Dashboard/API settings checklist without secret values | Must be reconfigured separately |
+| Storage bucket metadata | Supported Storage/API/dashboard inventory | Metadata is not object bytes |
+| Storage object bytes | Storage API/S3-compatible/CLI copy with per-object manifest and hashes | Database backup does not include object contents; current inventory snapshot had zero objects |
+| Project configuration | Names/status and configuration checklist | Auth settings, API keys, Edge Functions, secrets, Realtime, integrations, network settings, and other items need separate handling |
+
+## 3. Created versus restored versus verified
+
+| State | Meaning | Evidence | Current state |
 |---|---|---|---|
-| Globals (roles, memberships) | yes | `pg_dumpall --roles-only --no-role-passwords` | diff against `pg_roles` export |
-| Schema, `public` + `audit` | yes | `pg_dump --schema-only` | readable, replayable on clone |
-| Schema, `auth` + `storage` | yes | `pg_dump --schema-only` | readable |
-| Data, `public` + `audit` | yes | `pg_dump --format=custom --compress=9` | per-table row counts |
-| Auth data (`auth.users`, `auth.identities`) | yes | `pg_dump --data-only` | 22 / 22 |
-| Storage metadata | yes | `pg_dump --data-only --schema=storage` | bucket definition equal |
-| Storage object content | not required today (0 objects) | Storage API copy if objects appear | SHA-256 per object |
-| Migration history | yes | `\copy` of `supabase_migrations.schema_migrations` | 52 rows, exact versions |
-| ACLs, policies, functions, triggers, enums, sequences, extensions, publications | yes | catalog CSV exports | counts and `def_md5` |
-| Auth configuration | yes | dashboard/Management API record, no secrets | providers, password policy, leaked-password flag |
-| Project config | yes | exposed schemas, pooler mode, key names (not values) | reviewed |
-| Edge function names | yes (0 today) | inventory | empty list recorded |
-| Env/secret names | yes | checklist, no values | reviewed |
+| Designed | Recovery procedure is documented | This report and the plan | **Complete** |
+| Created | Backup/export artifacts exist and are checksummed | Timestamped backup manifest and checksums | **Not done** |
+| Restored | Recovery ran on a disposable target | Restore log and target identity | **Not done** |
+| Verified | Integrity, security, Auth, Storage, configuration, and app checks all passed | Signed recovery log | **Not done** |
 
-## 3. Created versus verified
+A database dump, CSV export, or clone task that has not been restored and tested is not a verified rollback path.
 
-| State | Meaning | Evidence | Satisfies execution gate |
-|---|---|---|---|
-| Designed | procedure written | this report + plan | no |
-| Created | files exist, checksums recorded | `00-manifest.sha256` | no |
-| Restored | restore ran on disposable target | `20-restore-log.txt` | no |
-| **Verified** | every count, hash, Auth, Storage, and smoke check passed | signed restore log | **yes** |
+## 4. Supabase recovery limitations
 
-A backup that exists but has never been restored is **not** a rollback path.
+- Supabase database dumps exclude managed schemas including Auth and Storage by default. Do not restore raw managed-schema SQL into a hosted target.
+- Auth users can be queried and exported as CSV, but a CSV file is an inventory/export artifact, not proof that password hashes, identities, MFA, sessions, and authentication behavior can be restored.
+- Supabase's current Beta project-clone workflow can transfer database schema/data/roles and Auth user data including hashed passwords and authentication records. It is a database-only copy and still requires manual reconfiguration of Auth settings/API keys, Storage settings/objects, Edge Functions, Realtime, database settings, integrations, and other project settings. Verify current eligibility and feature behavior before use.
+- Storage API object bytes are separate from database metadata and need their own copy and integrity manifest.
+- Supabase CLI storage cp is experimental. Verify flags in the exact pinned CLI before use.
 
-## 4. Recovery
+## 5. Current blocker
 
-- Restore target: disposable project or isolated schema. Never restore over the live project.
-- Order: roles → schema → data → Auth data → Storage metadata → configuration.
-- Compare per-table counts, `auth.users` = 22, `audit.logs` = 1427, `public.audit_logs` = 3696, 52 migration rows, function `def_md5`, enum labels, bucket definition.
-- If any check fails: stop. No destructive action, no partial continuation.
+The backup procedure is designed, but production backup/export and clone creation have not been authorized. No backup artifacts exist. No restore path has been rehearsed. Production security remediation remains blocked until the recovery assets have been created, restored, and verified under a separately approved change process.
 
-## 5. Integrity and custody
-
-- SHA-256 manifest for every file.
-- Whole-set encryption (`age`) with the public key held by the security owner; private key stored separately.
-- Two copies: one restricted-bucket object, one offline encrypted copy.
-- Decryption access limited to the security owner and the named rollback authority; log every decryption.
-- Retention: until the change is accepted and the legacy retention window closes.
-
-## 6. Current blocker
-
-Remote read access exists, but backup execution on production is **not authorized** in this phase. No backup artifacts exist. Every item above is pending the approvals in [REMOTE_BACKUP_RESTORE_PLAN.md](REMOTE_BACKUP_RESTORE_PLAN.md) §11.
+See [REMOTE_BACKUP_RESTORE_PLAN.md](REMOTE_BACKUP_RESTORE_PLAN.md) section 12 for required approvals.
