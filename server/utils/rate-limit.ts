@@ -27,15 +27,16 @@ function getRateLimitService(event: H3Event): RateLimitService | undefined {
 }
 
 export function getTrustedClientIp(event: H3Event): string | undefined {
-  // Cloudflare overwrites this header at the edge. Never use arbitrary
-  // X-Forwarded-For values as an authentication security boundary.
+  // Trust cf-connecting-ip only when the request is actually running in the
+  // Cloudflare Worker context. Never accept a forwarded header in Node prod.
+  const cloudflare = getCloudflareContext(event)
+  const appEnv = String(useRuntimeConfig(event).public.appEnv || '').toLowerCase()
+
+  if (!cloudflare) return appEnv === 'production' ? undefined : '127.0.0.1'
+
   const edgeIp = getHeader(event, 'cf-connecting-ip')?.trim()
   if (edgeIp && edgeIp.length <= 64 && !edgeIp.includes(',')) return edgeIp
-
-  if (getCloudflareContext(event)) return undefined
-  const appEnv = String(useRuntimeConfig(event).public.appEnv || '').toLowerCase()
-  if (appEnv === 'production') return undefined
-  return '127.0.0.1'
+  return appEnv === 'production' ? undefined : '127.0.0.1'
 }
 
 export async function hashRateLimitKey(value: string, secret: string): Promise<string> {

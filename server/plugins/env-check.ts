@@ -7,6 +7,7 @@ export default defineNitroPlugin((nitroApp) => {
     const config = useRuntimeConfig(event)
     const appEnv = String(config.public.appEnv || 'development')
     const env = {
+      NUXT_PUBLIC_APP_URL: String(config.public.appUrl || ''),
       NUXT_PUBLIC_SUPABASE_URL: String(config.public.supabaseUrl || ''),
       NUXT_PUBLIC_SUPABASE_ANON_KEY: String(
         config.public.supabasePublishableKey || config.public.supabaseAnonKey || '',
