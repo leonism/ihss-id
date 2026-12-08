@@ -87,7 +87,7 @@ The application uses `@supabase/ssr` with request-scoped `getAll`/`setAll` cooki
 - Login accepts `identifier` (username or email, both unique in `users`) and `password`. Facility-code login is deferred: `facility_code` is not unique per user, so no safe mapping exists (§16).
 - The identifier is resolved to the provisioned email server-side. The client never queries the identity mapping.
 - A missing, inactive, or unprovisioned profile denies access with the same generic message as a wrong password.
-- Successful primary authentication writes a `LOGIN` service audit event when an application identity is resolved. `LOGIN_FAILURE` for an unknown/anonymous subject is blocked by the current non-null `audit_log.record_id` schema and is not claimed as implemented.
+- Successful primary authentication writes a `LOGIN` service audit event. Unknown identifiers, inactive accounts, invalid credentials, and unresolved identities write a constrained anonymous `LOGIN_FAILURE` event using an HMAC-SHA256 identifier fingerprint; raw identifiers are never stored. Mandatory audit persistence failure returns generic `503 DEPENDENCY_UNAVAILABLE` without creating an authenticated session.
 - Login failures are limited to 5 per normalized identifier and 20 per trusted Cloudflare client IP per 15 minutes. Recovery requests are limited to 10 per identifier and 20 per IP per 15 minutes. A Durable Object-backed service is required; production fails closed if the app service binding is unavailable.
 - Every unsafe browser request (`POST`, `PATCH`, `PUT`, `DELETE`) requires an actual `Origin` header matching the configured app origin. CSRF token equality is also required except for login, forgot-password and recovery-reset routes. Those exemptions do not bypass Origin validation. Missing, malformed, `null`, or mismatched origins are rejected.
 - Refresh rotates the Supabase SSR cookie family. An expired or revoked session returns `401 SESSION_EXPIRED`; the client redirects to login. It never retries indefinitely.
@@ -107,7 +107,7 @@ The application uses `@supabase/ssr` with request-scoped `getAll`/`setAll` cooki
 |---|---|---|---|
 | `Cookie` | Request | Session endpoints | Supabase SSR cookie family (including chunks where required) and `ihss_csrf` |
 | `X-CSRF-Token` | Request | All unsafe methods | Must equal the `ihss_csrf` cookie |
-| `X-Request-ID` | Both | Optional | Accepted only if it matches `^[A-Za-z0-9_-]{8,64}$`; otherwise generated |
+| `X-Request-ID` | Both | Optional | Accepted only as UUID version 1–8 with RFC variant bits; otherwise a UUID v4 is generated |
 | `Idempotency-Key` | Request | Required on endpoints marked **required** in §10 | UUID or 8–64 safe characters; scoped to actor + route |
 | `If-Match` | Request | Optional on state-changing endpoints | Weak ETag from the last `GET`; mismatch returns `409 CONFLICT` |
 | `Accept-Language` | Request | Optional | `id` or `en` |
@@ -130,7 +130,7 @@ These are the canonical envelopes from `Implementation.md` §4, restated because
   "success": true,
   "data": {},
   "meta": {
-    "request_id": "req_01JABCDEF",
+    "request_id": "11111111-1111-4111-8111-111111111111",
     "timestamp": "2026-12-08T09:30:00.000Z"
   }
 }
@@ -151,7 +151,7 @@ These are the canonical envelopes from `Implementation.md` §4, restated because
     ]
   },
   "meta": {
-    "request_id": "req_01JABCDEF",
+    "request_id": "11111111-1111-4111-8111-111111111111",
     "timestamp": "2026-12-08T09:30:00.000Z"
   }
 }
@@ -169,7 +169,7 @@ These are the canonical envelopes from `Implementation.md` §4, restated because
   "success": true,
   "data": [],
   "meta": {
-    "request_id": "req_01JABCDEF",
+    "request_id": "11111111-1111-4111-8111-111111111111",
     "timestamp": "2026-12-08T09:30:00.000Z",
     "pagination": { "page": 1, "page_size": 25, "total": 132, "total_pages": 6 }
   }
@@ -270,7 +270,7 @@ Production implementation uses the separate Durable Object Worker under `cloudfl
       { "field": "updated_at", "code": "STALE", "expected": "1765181400000", "current": "1765181523000" }
     ]
   },
-  "meta": { "request_id": "req_01JABCDEF", "timestamp": "2026-12-08T09:30:00.000Z" }
+  "meta": { "request_id": "11111111-1111-4111-8111-111111111111", "timestamp": "2026-12-08T09:30:00.000Z" }
 }
 ```
 
@@ -352,7 +352,7 @@ Module: PRD N.1. Permission: public or `auth.session`.
 - **Validation:** identifier matched case-insensitively against `users.username` or `users.email`; profile must exist with `is_active = true`; failure is generic.
 - **Success:** `200` with `data` = session summary (§14.1) and Supabase SSR session cookies. If MFA is required: `200` with `{ "mfa_required": true, "enrollment_required": false }`; the session summary is restricted to `auth.session`.
 - **Errors:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `429 RATE_LIMITED`.
-- **Audit:** `LOGIN` (service, `table_name = auth`) on successful primary authentication. Anonymous `LOGIN_FAILURE` is not supported until the audit schema permits a null subject record.
+- **Audit:** `LOGIN` on successful primary authentication; anonymous `LOGIN_FAILURE` on unknown identifier, inactive account, invalid credentials, or unresolved identity. Failure rows contain only a constrained reason and HMAC identifier fingerprint, never the raw identifier. If mandatory audit persistence fails, the route returns generic `503 DEPENDENCY_UNAVAILABLE`; if successful-login audit persistence fails, the local Supabase session is signed out and no authenticated response is returned.
 - **Side effects:** session created; failure counters incremented.
 - **Idempotency:** not applicable.
 - **Acceptance:** correct credentials create a session; wrong credentials return one generic message; a deactivated user cannot log in; no token appears in the body, URL, or log.
@@ -805,7 +805,7 @@ Module: cross-cutting. Permission follows the owning entity. **No public bucket,
 
 ## 10.N Audit
 
-Module: PRD N.13. Permissions: `audit.read`, `audit.export` (super-admin-only in application registry). RLS: super-admin full cross-tenant read; ordinary PLATFORM_ADMIN and KEMENKES read own `auth` events + approved shared reference-data rows (`regions`,`equipment_categories`,`roles`) only; all other roles no direct read. Export is super-admin-only.
+Module: PRD N.13. Application permissions: only super-admin receives `audit.read` and `audit.export`. Database RLS independently permits ordinary PLATFORM_ADMIN and KEMENKES to read only their own `auth` events plus approved shared reference-data rows (`regions`,`equipment_categories`,`roles`); all other roles have no direct audit-log read. Export is super-admin-only.
 
 | # | Endpoint | Status | Permission | Query / body |
 |---|---|---|---|---|
@@ -819,7 +819,7 @@ Module: PRD N.13. Permissions: `audit.read`, `audit.export` (super-admin-only in
 - **N1 audit:** none; reading the audit log is not itself audited in v1. `AUDIT_EXPORTED` exists for exports.
 - **N2 success:** `200` with a redacted diff.
 - **N3 blocker:** same durable export store gap as D6 (OD-11). Row cap 50,000; asynchronous above 5,000.
-- **Acceptance:** non-super-admin callers get `403` at application layer; DB RLS additionally limits ordinary PLATFORM_ADMIN/KEMENKES to own auth events and approved shared reference rows; an `UPDATE` or `DELETE` on `audit_log` is rejected by the database, not by the API.
+- **Acceptance:** only super-admin receives the application viewer permission; direct database RLS limits ordinary PLATFORM_ADMIN/KEMENKES to own auth events and approved shared reference rows; an `UPDATE` or `DELETE` on `audit_log` is rejected by the database, not by the API.
 
 ## 10.O Reference Data and Configuration
 
@@ -1036,7 +1036,7 @@ Response `200`:
     "mfa_required": false
   },
   "meta": {
-    "request_id": "req_01JABCDEF",
+    "request_id": "11111111-1111-4111-8111-111111111111",
     "timestamp": "2026-12-08T09:30:00.000Z"
   }
 }
@@ -1093,7 +1093,7 @@ Response `201`:
     "updated_at": "2026-12-08T09:30:00.000Z"
   },
   "meta": {
-    "request_id": "req_01JABCDEF",
+    "request_id": "11111111-1111-4111-8111-111111111111",
     "timestamp": "2026-12-08T09:30:00.000Z"
   }
 }
@@ -1129,7 +1129,7 @@ Response `200`:
     }
   },
   "meta": {
-    "request_id": "req_01JABCDG",
+    "request_id": "22222222-2222-4222-8222-222222222222",
     "timestamp": "2026-12-08T10:05:00.000Z"
   }
 }
@@ -1149,7 +1149,7 @@ Response `200`:
     ]
   },
   "meta": {
-    "request_id": "req_01JABCDH",
+    "request_id": "33333333-3333-4333-8333-333333333333",
     "timestamp": "2026-12-08T10:06:00.000Z"
   }
 }
@@ -1168,7 +1168,7 @@ Response `200`:
     ]
   },
   "meta": {
-    "request_id": "req_01JABCDJ",
+    "request_id": "44444444-4444-4444-8444-444444444444",
     "timestamp": "2026-12-08T10:07:00.000Z"
   }
 }
@@ -1195,7 +1195,7 @@ Response `200`:
     }
   },
   "meta": {
-    "request_id": "req_01JABCDK",
+    "request_id": "55555555-5555-4555-8555-555555555555",
     "timestamp": "2026-12-15T08:00:00.000Z"
   }
 }
