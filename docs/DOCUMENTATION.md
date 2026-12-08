@@ -21,6 +21,7 @@
 | Migrations & DB ops | [`MIGRATION.md`](MIGRATION.md) | Supabase CLI migrations, seeding, RLS/triggers, deployment procedures |
 | Supabase reset runbook | [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md) | Inventory, backup, safe reset scope, gates, execution order (planning only; no remote action) |
 | Remote Supabase inventory report | [`REMOTE_SUPABASE_INVENTORY_REPORT.md`](REMOTE_SUPABASE_INVENTORY_REPORT.md) | Required remote inventory; current session blocked/no remote access |
+| First-pass live Supabase audit | [`PHASE_3_3_REMOTE_SUPABASE_AUDIT.md`](PHASE_3_3_REMOTE_SUPABASE_AUDIT.md) | Historical first-pass audit with corrected 52-record/23-migration baseline; current detailed findings are maintained in the Phase 3.3-B reconciliation and traceability docs |
 | Remote schema divergence report | [`REMOTE_SCHEMA_DIVERGENCE_REPORT.md`](REMOTE_SCHEMA_DIVERGENCE_REPORT.md) | Repo baseline vs reported remote drift; classification rules |
 | Remote backup/recovery report | [`REMOTE_BACKUP_RECOVERY_REPORT.md`](REMOTE_BACKUP_RECOVERY_REPORT.md) | Required backup set and recovery gate |
 | Remote reset manifest | [`REMOTE_RESET_MANIFEST.md`](REMOTE_RESET_MANIFEST.md) | Draft preserve/drop scope; no destructive action |
