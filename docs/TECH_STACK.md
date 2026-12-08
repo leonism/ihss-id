@@ -149,7 +149,7 @@ flowchart LR
 
 - **Frontend**: Nuxt.js (latest) + Tailwind + shadcn-vue provides a familiar open-source Vue stack.
 - **Backend/platform**: Supabase gives open-source-friendly PostgreSQL, Auth, Realtime, and Email capabilities.
-- **Deployment**: Cloudflare Workers/Pages provides edge deployment; Supabase provides backend/storage; keep infrastructure config in repo (`wrangler.toml`, env templates, CI workflows).
+- **Deployment**: Cloudflare Workers provides edge deployment; Supabase provides backend/storage. No Wrangler config exists in the repository yet; the CI workflow is the only infrastructure file. Add `wrangler.jsonc` when the first Worker deployment is configured.
 - **Recommended repo hygiene**: add `.env.example`, deployment docs, contribution guide, license, and seed/migration instructions.
 
 ## Deployment Topology (Canonical)
@@ -180,6 +180,8 @@ flowchart LR
 | Storage access model | Private buckets + short-lived signed URLs issued by trusted Nitro routes; bucket policies aligned to RBAC. |
 | Realtime/events | Supabase Realtime for in-app updates; Cloudflare Queues/Cron for async workflows. |
 | Migration tooling | Validate all migration/runbook commands against actual Supabase CLI/project workflow before production. |
+| ORM drift gate | `drizzle-kit pull` output must be checked in CI before types are trusted (ADR 0008). Not implemented. |
+| Super-admin migration | `users.is_super_admin` and its guard do not exist yet (ADR 0009). |
 
 ## Canonical Source of Truth
 
@@ -192,9 +194,11 @@ flowchart LR
 | Decision | Current Choice | Notes |
 | --- | --- | --- |
 | Auth | Supabase Auth (built-in) | Baseline accepted: Supabase Auth identities; login identifier may be email or facility code/username resolved server-side (ADR 0004). No custom password store. |
-| RLS identity | Supabase JWT / `auth.uid()` | Implemented: derive identity from verified JWT/auth.uid() mapping; no client-set `app.*` vars (ADR 0005). |
+| RLS identity | Supabase JWT / `auth.uid()` | Authored baseline: identity derives from the verified JWT via `auth.uid()`; no `app.*` vars (ADR 0005). Not executed yet. |
 | Database | Supabase (managed PostgreSQL) | Canonical data store; use RLS, migrations, and seed scripts via Supabase CLI. |
+| ORM / query layer | Drizzle ORM | Typed schema and server queries; SQL migrations remain canonical (ADR 0008). |
 | File storage | Supabase Storage (built-in) | Private buckets, signed URLs issued by trusted Nitro routes, bucket policies aligned to RBAC. |
 | Realtime | Supabase Realtime | Use for in-app notifications/status updates; use Cloudflare Queues/Cron for async jobs. |
-| Deployment | Cloudflare Workers/Pages | Nuxt/Nitro on Cloudflare; Supabase backend; GitHub Actions CI/CD. |
+| Deployment | Cloudflare Workers (`cloudflare_module`) | Nuxt 4/Nitro on Workers; Supabase backend; GitHub Actions CI/CD. |
+| Super-admin | `PLATFORM_ADMIN` + `is_super_admin` | No sixth role; offline bootstrap; MFA required (ADR 0009). |
 

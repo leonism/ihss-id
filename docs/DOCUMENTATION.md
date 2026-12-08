@@ -6,13 +6,20 @@
 
 | Domain | Canonical doc | Use for |
 |---|---|---|
-| Stack & architecture decisions | [`TECH_STACK.md`](TECH_STACK.md) | Nuxt/Supabase/Cloudflare stack, RBAC/audit controls, architecture defaults |
+| Stack & architecture decisions | [`TECH_STACK.md`](TECH_STACK.md) | Nuxt/Supabase/Cloudflare stack and versions |
+| System architecture | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Components, diagrams, trust boundaries, identity propagation, request lifecycle, runtime compatibility |
+| Implementation blueprint | [`Implementation.md`](Implementation.md) | Repository layout, coding standards, API envelope, error catalogue, delivery sequence, testing gates |
 | Business requirements | [`BRD.md`](BRD.md) | Problem, stakeholders, as-is/to-be, business requirements, KPIs, risks |
 | Product requirements | [`PRD.md`](PRD.md) | Personas, modules, flows, FR/NFR, RBAC, audit log, roadmap, API |
 | Data model | [`ERD.md`](ERD.md) | Tables, relationships, indexes, RLS, audit log schema, SQL patterns |
+| Schema reconciliation | [`RECONCILIATION.md`](RECONCILIATION.md) | ERD-vs-SQL discrepancy matrix, enum and migration inventory |
+| RLS matrix | [`RLS_MATRIX.md`](RLS_MATRIX.md) | Per-table policies, definer review, Storage policies, negative tests |
 | Design system | [`DESIGN.md`](DESIGN.md) | Tokens, components, UI patterns, dark mode/i18n implementation rules |
 | UX guidance | [`UXDS.md`](UXDS.md) | UX principles, accessibility, PWA/offline, implementation guidance |
 | Migrations & DB ops | [`MIGRATION.md`](MIGRATION.md) | Supabase CLI migrations, seeding, RLS/triggers, deployment procedures |
+| Seed data | [`SEEDS.md`](SEEDS.md) | Reference/UAT groups, environment matrix, idempotency, Auth provisioning, verification |
+| Audit log | [`AUDIT.md`](AUDIT.md) | Event catalogue, record structure, capture, immutability, access, testing |
+| KPI dictionary | [`KPI.md`](KPI.md) | KPI formulas, denominators, exclusions, overlap rules, unavailable metrics |
 | Testing / acceptance | [`UAT.md`](UAT.md) | UAT scope, test cases, RBAC/Audit Log coverage, sign-off |
 | User journeys | [`USER_JOURNEY.md`](USER_JOURNEY.md) | Narrative flows, lifecycle, architecture interaction context (subordinate to PRD) |
 | Open decisions | [`OPEN_DECISIONS.md`](OPEN_DECISIONS.md) | Unresolved decisions, owner, impact, evidence needed |
@@ -24,16 +31,20 @@ IHSS (Indonesia Health Systems Strengthening) is an open-source platform for med
 
 ### Core Modules
 
-1. Authentication & User Management
-2. Panduan (Guidance & Documentation Hub)
-3. Distribusi (Distribution & Delivery Tracking)
-4. Uji Fungsi (Functional Testing)
-5. Pelatihan (Operational Training)
-6. Serah Terima (Formal Handover)
-7. Laporan Kendala (Fault Reporting & Ticket Management)
-8. Monitoring Downtime
-9. Preventive Maintenance
-10. Audit Log (Log Audit)
+1. Authentication & Session
+2. User & Access Administration
+3. Panduan (Guidance & Documentation Hub)
+4. Dashboard & Reports
+5. Distribusi (Distribution & Delivery Tracking)
+6. Uji Fungsi (Functional Testing)
+7. Pelatihan (Operational Training)
+8. Serah Terima (Formal Handover)
+9. Laporan Kendala (Fault Reporting & Ticket Management)
+10. Monitoring Downtime
+11. Preventive Maintenance
+12. Notifications
+13. Audit Log Viewer
+14. Reference Data & System Configuration
 
 ### Cross-Cutting Controls
 
@@ -65,9 +76,16 @@ Architecture decisions that are not yet closed are tracked in [`OPEN_DECISIONS.m
 ## Canonical Boundaries
 
 - **BRD**: business needs, KPIs, stakeholders, constraints.
-- **PRD**: product behavior, FR/NFR/AC, RBAC, API, canonical rules.
-- **ERD**: schema, relationships, RLS/storage/data model.
-- **DESIGN/UXDS**: UI/UX rules, tokens, accessibility, PWA patterns.
+- **PRD**: product behavior, module catalogue, workflows, FR/NFR/AC, RBAC, permission catalogue, API, canonical rules.
+- **ARCHITECTURE**: system boundaries, diagrams, identity propagation, runtime.
+- **Implementation**: repository layout, coding standards, envelope, delivery sequence, gates.
+- **ERD**: schema, relationships, indexes, storage/data model.
+- **RLS_MATRIX**: policies, definer review, negative tests.
+- **RECONCILIATION**: ERD-vs-SQL discrepancies and their resolution.
+- **DESIGN/UXDS**: UI/UX rules, tokens, ten states, forms, accessibility, PWA patterns.
 - **TECH_STACK/ADRs**: technology and architecture decisions.
+- **AUDIT**: audit events, capture, immutability, access.
+- **SEEDS**: seed groups, environments, idempotency, verification.
+- **KPI**: metric definitions, denominators, exclusions.
 - **MIGRATION**: executable migration/seed/runbook procedures (validate against Supabase CLI).
 - **UAT**: test cases, execution, defects, sign-off.

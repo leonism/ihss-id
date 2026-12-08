@@ -274,14 +274,15 @@ Master registry of all health facilities participating in IHSS programs. Each fa
 
 ## 3. roles
 
-Defines the five system roles. The permissions field is a JSONB object mapping module names to allowed actions, consumed by the API middleware for authorization checks.
+Defines the five system roles. The permissions field is a JSONB documentation mirror; it is not the authorization source. Authorization is enforced by RLS plus API service checks (PRD H).
 
 | Column | Data Type | Constraints | Description |
 | ------------ | ------------ | -------------------------------------- | -------------------------------------------------------------------------------------------- |
 | id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique role identifier |
 | role_name | VARCHAR(50) | UNIQUE, NOT NULL | Machine name: FACILITY_ADMIN, FIELD_ENGINEER, PLATFORM_ADMIN, DINAS_KESEHATAN, KEMENKES |
 | display_name | VARCHAR(100) | NOT NULL | Human-readable label for UI display |
-| permissions | JSONB | NOT NULL, DEFAULT '{}' | JSON: { "distribusi": \["read","confirm_receipt"\], "laporan_kendala": \["create","read"\] } |
+| permissions | JSONB | NOT NULL, DEFAULT '{}' | Documentation mirror only; authorization is RLS + service checks |
+| is_system | BOOLEAN | NOT NULL, DEFAULT true | Seeded system role; not user-editable |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
 
 ## 4. users
@@ -322,6 +323,22 @@ Maps Field Engineers to facilities they are authorized to access. Required for F
 
 **Unique constraint:** `(user_id, facility_id)` where active (or unique + is_active handling per implementation).
 
+## 4b. user_jurisdictions
+
+Explicit Dinas Kesehatan jurisdiction. A `PROVINCE` row covers every kab/kota in that province; a `CITY` row covers exactly one `regions` row.
+
+| Column | Data Type | Constraints | Description |
+|---|---|---|---|
+| id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Jurisdiction row |
+| user_id | UUID | `FK → users.id, NOT NULL, CASCADE` | Dinas user |
+| level | ENUM `jurisdiction_level` | NOT NULL | `PROVINCE` or `CITY` |
+| province_code | VARCHAR(10) | NOT NULL | BPS 2-digit province code |
+| region_id | UUID | `FK → regions.id, NULLABLE, CASCADE` | Required for `CITY`, null for `PROVINCE` |
+| is_active | BOOLEAN | NOT NULL, DEFAULT true | Active scope |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
+
+Shape constraint: `PROVINCE` → `region_id IS NULL`; `CITY` → `region_id IS NOT NULL`. Unique partial indexes on `(user_id, province_code)` for provinces and `(user_id, region_id)` for cities.
+
 ## 5. equipment_categories
 
 Device type groupings. The maintenance_interval_days drives automatic PM schedule creation upon device activation.
@@ -355,7 +372,9 @@ The central master asset registry. Every physical medical device has exactly one
 | aspak_registered | BOOLEAN | NOT NULL, DEFAULT false | True once Berita Acara ASPAK is uploaded and verified |
 | qr_code_object_path | TEXT | | Stable Storage object path to the generated QR PNG (signed URL on access) |
 | last_maintenance_at | TIMESTAMPTZ | | Timestamp of most recently completed PM checklist |
+| maintenance_counter | INTEGER | NOT NULL, DEFAULT 0, CHECK >= 0 | Lifetime completed PM cycles |
 | notes | TEXT | | General notes on the device |
+| status_reason | TEXT | | Write-only transition reason; cleared by the transition trigger |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
 | updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
 
@@ -371,6 +390,7 @@ Represents a shipment batch dispatched by the platform team to a health facility
 | carrier | VARCHAR(100) | | Logistics carrier name |
 | facility_id | UUID | `FK → facilities.id, NOT NULL, INDEX` | Destination facility |
 | dispatch_date | DATE | NOT NULL | Date shipment dispatched from central warehouse |
+| estimated_delivery_date | DATE | | Planned delivery date |
 | actual_delivery_date | DATE | | Date equipment physically received at facility |
 | status | ENUM | NOT NULL, DEFAULT 'ON_DELIVERY' | ON_DELIVERY \| SELESAI |
 | receiver_name | VARCHAR(200) | | Name of recipient who signed for delivery |
@@ -396,13 +416,13 @@ Junction table linking individual equipment units to their distribution batch. E
 
 ## 9. functional_tests (Uji Fungsi)
 
-Records the installation and functional testing workflow for each device post-delivery. Each device has exactly one functional_test record (one-to-one with equipment).
+Records the installation and functional testing workflow for each device post-delivery. One row per attempt. A failed attempt is kept and a retry creates a new row (one-to-many with equipment).
 
 | Column | Data Type | Constraints | Description |
 | ------------------------ | ----------- | -------------------------------------- | ------------------------------------------------------- |
 | id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Test record identifier |
 | reference_code | VARCHAR(50) | UNIQUE, NOT NULL | e.g., IHSS-MP-001234 (matches product_code) |
-| equipment_id | UUID | `FK → equipment.id, NOT NULL, UNIQUE` | Device under test — UNIQUE enforces 1 record per device |
+| equipment_id | UUID | `FK → equipment.id, NOT NULL, INDEX` | Device under test; multiple attempts allowed |
 | facility_id | UUID | `FK → facilities.id, NOT NULL` | Facility where testing is performed |
 | technician_id | UUID | `FK → users.id` | Field Engineer performing installation/testing |
 | target_installation_date | DATE | | Planned date for installation |
@@ -501,7 +521,7 @@ Threaded messaging log within each fault ticket. Supports the bidirectional comm
 
 ## 14. downtime_records (Monitoring Downtime)
 
-Records each period of device downtime. Created automatically when: (a) Platform Admin assigns a follow-up action on a ticket, OR (b) SLA breach job runs and finds unresponded tickets older than 24 hours.
+Records each period of device downtime. The baseline creates a row when a Platform Admin assigns a follow-up action and the ticket moves to `ON_PROGRESS` (trigger `open_ticket_downtime`). The `AUTO_SLA` enum value exists for a future SLA job, which is not implemented.
 
 | Column | Data Type | Constraints | Description |
 | ---------------- | ------------- | -------------------------------------- | ------------------------------------------------------------- |
@@ -514,7 +534,7 @@ Records each period of device downtime. Created automatically when: (a) Platform
 | problem_type | TEXT | NOT NULL | Copied from fault_tickets.fault_type at creation |
 | follow_up_action | TEXT | | Copied from fault_tickets.follow_up_action |
 | follow_up_note | TEXT | | Platform Admin's follow-up note |
-| trigger_type | ENUM | NOT NULL | MANUAL (Platform Admin assigned follow-up) \| AUTO_SLA (24hr breach) |
+| trigger_type | ENUM | NOT NULL | MANUAL (implemented) \| AUTO_SLA (reserved; no job yet) |
 | resolve_date | DATE | | Calendar date downtime was resolved |
 | resolved_hours | NUMERIC(10,2) | | `Total downtime duration in hours (resolved_at − created_at)` |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Downtime start timestamp |
@@ -565,12 +585,13 @@ Immutable append-only log of all critical data mutations across the platform. Ne
 | id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Log entry identifier |
 | user_id | UUID | `FK → users.id, NULLABLE, INDEX` | User who performed the action; NULL for system/cron actors |
 | actor_type | ENUM | NOT NULL, DEFAULT `USER` | `USER` or `SYSTEM` |
-| action | VARCHAR(50) | NOT NULL | Action type: CREATE \| UPDATE \| DELETE \| STATUS_CHANGE \| LOGIN \| FILE_UPLOAD |
+| action | ENUM `audit_action` | NOT NULL | CREATE \| UPDATE \| DELETE \| STATUS_CHANGE \| LOGIN \| FILE_UPLOAD |
 | table_name | VARCHAR(100) | NOT NULL | Target database table name |
 | record_id | UUID | NOT NULL | ID of the affected record |
 | before_data | JSONB | | State of record before change (NULL for CREATE) |
 | after_data | JSONB | | State of record after change (NULL for DELETE) |
-| ip_address | INET | | Client IP address at time of action |
+| request_id | UUID | | Correlation id; **not populated by row triggers yet** (see AUDIT.md §2.1) |
+| ip_address | INET | | Client IP address at time of action; service events only |
 | user_agent | TEXT | | Browser/client user agent string |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Immutable action timestamp — partition key for archiving |
 
@@ -623,7 +644,7 @@ Explicit lifecycle transition history for equipment. Complements `audit_log` wit
 | facilities | distributions | `1 → N` | distributions.facility_id | A facility receives many distribution batches over time |
 | distributions | distribution_items | `1 → N` | distribution_items.distribution_id | A batch contains 1+ device items |
 | equipment | distribution_items | `1 → 1` | distribution_items.equipment_id (UNIQUE) | Each device appears in exactly one distribution (enforced by UNIQUE) |
-| equipment | functional_tests | `1 → 1` | functional_tests.equipment_id (UNIQUE) | Each device has exactly one Uji Fungsi record |
+| equipment | functional_tests | `1 → N` | functional_tests.equipment_id | One row per attempt; failures are kept and retries create a new row |
 | equipment | trainings | `1 → N` | trainings.equipment_id | A device may have multiple training sessions (e.g., retraining after staff change) |
 | equipment | handovers | `1 → 1` | handovers.equipment_id (UNIQUE) | Each device has exactly one formal handover event |
 | equipment | fault_tickets | `1 → N` | fault_tickets.equipment_id | A device can accumulate many fault tickets over its lifetime |
@@ -734,7 +755,7 @@ Time-sensitive operations (SLA enforcement, PM reminders, notification dispatch)
 | ------------------ | ------------------------------------------------------------------------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | ticket.created | POST /laporan-kendala — fault ticket inserted | NotificationWorker, SLATimer | Insert notifications for Platform Admin users; schedule 24hr SLA check via Cloudflare Queues/Cron |
 | ticket.responded | PATCH /laporan-kendala/:id/followup — follow_up_action set | DowntimeWorker, NotificationWorker | `Insert downtime_records; update fault_tickets.status → ON_PROGRESS; update equipment.status → DOWNTIME; notify Facility Admin` |
-| sla.breached | Cloudflare Cron Triggers every 15min — scan fault_tickets WHERE sla_deadline < now() AND status = PENDING | DowntimeWorker, NotificationWorker | Insert downtime_records (trigger_type=AUTO_SLA); flag ticket; notify Platform Admin manager escalation |
+| sla.breached (target) | Cloudflare Cron Triggers every 15min — scan fault_tickets WHERE sla_deadline < now() AND status = PENDING | DowntimeWorker, NotificationWorker | Insert downtime_records (trigger_type=AUTO_SLA); flag ticket; notify Platform Admin manager escalation. **Not implemented; `AUTO_SLA` is unused.** |
 | ticket.resolved | `PATCH ticket status → SELESAI — ba_penyelesaian_object_path required` | DowntimeWorker, NotificationWorker | `Update downtime_records: status → RESOLVED, resolve_date, resolved_hours; update equipment.status → ACTIVE; notify Facility Admin` |
 | pm.due_soon | Cloudflare Cron Triggers daily 06:00 WIB (23:00 UTC previous day) — scan pm WHERE due_date = today+14 AND status=BELUM_SELESAI | NotificationWorker | Insert notifications for Facility Admin and assigned engineer per facility |
 | pm.completed | POST /preventive-maintenance/:id/checklist — checklist saved | PMSchedulerWorker | Insert new maintenance_schedules record: counter+1, due_date = now + interval, status=BELUM_SELESAI; update equipment.last_maintenance_at |
