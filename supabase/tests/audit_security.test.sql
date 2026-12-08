@@ -73,9 +73,14 @@ SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, ta
 -- Non-null user or record subject.
 SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
   VALUES ('a1000000-0000-0000-0000-000000000001','SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject non-null user_id');
-SELECT lives_ok($INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
-  VALUES ('a1000000-0000-0000-0000-000000000001','USER','LOGIN','auth','a1000000-0000-0000-0000-000000000001',NULL,'{"event":"LOGIN"}'::jsonb,'00000000-0000-0000-0000-000000000002')$,
+SELECT lives_ok($sql$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES ('a1000000-0000-0000-0000-000000000001','USER','LOGIN','auth','a1000000-0000-0000-0000-000000000001',NULL,'{"event":"LOGIN"}'::jsonb,'00000000-0000-0000-0000-000000000002')$sql$,
   'valid non-null subject audit row remains permitted');
+
+-- Ordinary authentication events without a subject must still be rejected.
+SELECT throws_ok($INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES ('a1000000-0000-0000-0000-000000000001','USER','LOGIN','auth',NULL,NULL,'{"event":"LOGIN"}'::jsonb,'00000000-0000-0000-0000-000000000003')$,
+  '23514', NULL, 'reject null record_id on normal auth row');
 
 -- Setup role fixtures using the Auth UUID, not the application profile UUID.
 UPDATE public.users
