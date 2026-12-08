@@ -1,5 +1,9 @@
 export default defineEventHandler(async (event) => {
   const supabase = createSupabaseServerClient(event)
-  await supabase.auth.signOut()
-  return { success: true, meta: { request_id: crypto.randomUUID(), timestamp: new Date().toISOString() } }
+  // Idempotent: ignore signOut errors (already logged out / expired)
+  await supabase.auth.signOut().catch(() => {})
+  // Clear Supabase cookies visible to this helper by expiring common names is handled by signOut;
+  // also clear CSRF cookie? keep CSRF cookie for next login form.
+  setResponseStatus(event, 204)
+  return null
 })
