@@ -1,6 +1,6 @@
 # IHSS authentication rate-limit Worker
 
-This Worker is a private service used by the IHSS application. It uses one Durable Object per SHA-256 rate-limit key and SQLite-backed reservations to serialize attempts for that key.
+This Worker is a private service used by the IHSS application. It uses one Durable Object per HMAC-SHA256 rate-limit key and SQLite-backed reservations to serialize attempts for that key.
 
 ## Required deployment
 

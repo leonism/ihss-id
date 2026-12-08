@@ -169,6 +169,6 @@ Current pgTAP suite covers append-only rejection, trigger presence, and the abse
 2. Anonymous `LOGIN_FAILURE` is blocked by the current `audit_log.record_id NOT NULL` schema.
 3. The current national-scope audit RLS policy conflicts with ADR 0009's super-admin-only full audit requirement.
 4. `audit_action` has no dedicated value for logout, login failure, password change, MFA, export, download, or job events. §3.2 gives the stored action and the `after_data.event` that distinguishes each one until the enum is extended.
-3. No partition or archive job exists.
-4. The viewer is specified but not implemented.
-5. Database-owner tampering cannot be prevented inside the database.
+5. No partition or archive job exists.
+6. The viewer is specified but not implemented.
+7. Database-owner tampering cannot be prevented inside the database.

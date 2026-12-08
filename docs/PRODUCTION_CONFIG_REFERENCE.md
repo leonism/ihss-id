@@ -29,7 +29,7 @@ Required production bindings:
 | `IHSS_RATE_LIMITER` | Service binding to Worker `ihss-rate-limiter` | Shared authentication and recovery rate limits |
 | `IHSS_RATE_LIMIT_HMAC_SECRET` | Worker secret, minimum 32 random characters | HMAC-SHA256 pseudonymization of identifier/IP rate-limit keys |
 
-The separate Worker source is in `cloudflare/rate-limiter/`. It uses one SQLite-backed Durable Object per SHA-256 rate-limit key. Its namespace binding is named `LIMITERS` and targets `RateLimitCounter`.
+The separate Worker source is in `cloudflare/rate-limiter/`. It uses one SQLite-backed Durable Object per HMAC-SHA256 rate-limit key. Its namespace binding is named `LIMITERS` and targets `RateLimitCounter`.
 
 **Deployment blocker:** this repository change does not deploy the rate-limit Worker, create its Durable Object namespace, or attach the `IHSS_RATE_LIMITER` service binding to the application. Production login and password-recovery requests fail closed with `503 DEPENDENCY_UNAVAILABLE` until those platform prerequisites are configured and verified. Do not remove the fail-closed behavior to make local or staging tests pass.
 
