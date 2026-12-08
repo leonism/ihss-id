@@ -15,11 +15,11 @@ This is not a "drop everything in Supabase" procedure.
 
 | Item | Evidence |
 |---|---|
-| Baseline migrations | 14 files: `supabase/migrations/20261207090000_enums.sql` through `20261207091300_security_hardening.sql` |
+| Baseline migrations | 23 files: `supabase/migrations/20261207090000_enums.sql` through `20261208015000_audit_login_failure_payload_shape.sql` |
 | Seed files | `supabase/seeds/001`–`006` + `supabase/seeds/seed.sql` |
-| pgTAP | 1 file, 22 assertions (`supabase/tests/database_contracts.test.sql`) |
-| CI DB job | `.github/workflows/ci.yml` runs `supabase start`, `supabase db lint`, `supabase test db` |
-| Local config | `supabase/config.toml`, `project_id = "ihss"`, DB major version 15, seed enabled |
+| pgTAP | 4 files, 104 assertions (`supabase/tests/*.test.sql`) |
+| CI DB job | `.github/workflows/ci.yml` asserts PG17, then `supabase db reset`, `supabase db lint`, `supabase test db`, seed idempotency, schema contract |
+| Local config | `supabase/config.toml`, `project_id = "ihss"`, DB major version 17, seed enabled |
 | Remote project ref (docs) | `uitozuuuvypkqdnslsij` |
 | Remote region (reported) | `ap-northeast-1` (Tokyo) |
 | Remote migration history (reported) | 55 applied migrations, prototype tables such as `distribution_logs`, `products` |
@@ -87,15 +87,15 @@ No reset starts without a verified backup.
 
 If any check fails: stop.
 
-## 4b. Migration-history reconciliation (51 remote vs 14 repo)
+## 4b. Migration-history reconciliation (51 remote vs 23 repo)
 
-Observed: remote has 51 applied migrations; repo has 14 canonical migrations (`20261207090000`–`20261207091300`). 
+Observed: a historical snapshot reported 51 applied remote migrations; the repository now has 23 canonical migrations (`20261207090000`–`20261208015000`). The remote count was not re-verified in this phase.
 
 Rules:
 - Do **not** run `supabase db reset --linked`.
 - Do **not** delete/rewrite `supabase_migrations.schema_migrations` blindly.
 - After approved app-schema cleanup, use explicit reviewed `supabase migration repair` strategy (or equivalent SQL record reconciliation) so remote history reflects canonical baseline only when safe.
-- Preferred sequence: backup -> cleanup app-owned objects per manifest -> reconcile migration history records explicitly -> apply canonical 14 migrations -> verify.
+- Preferred sequence: backup -> cleanup app-owned objects per manifest -> reconcile migration history records explicitly -> apply canonical 23 migrations -> verify.
 - Record every repair command in execution log.
 
 Acceptance: `supabase migration list` (or equivalent) shows only canonical intended state for the target project.

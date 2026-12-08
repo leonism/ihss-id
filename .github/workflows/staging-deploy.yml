@@ -1,0 +1,112 @@
+name: Staging Deploy (MANUAL / GUARDED)
+
+# Isolated staging only. Hard-coded staging Worker names and a fail-closed
+# config transform prevent this workflow from deploying the production Workers.
+# Requires the GitHub Environment "staging" (reviewers + environment secrets).
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_target:
+        description: "Type STAGING to confirm the isolated staging target"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy isolated staging
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+    env:
+      STAGING_APP_URL: ${{ vars.STAGING_APP_URL }}
+      STAGING_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL }}
+      STAGING_SUPABASE_ANON_KEY: ${{ vars.STAGING_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Guard staging target
+        env:
+          CONFIRM_TARGET: ${{ inputs.confirm_target }}
+        run: |
+          test "$CONFIRM_TARGET" = "STAGING"
+          test -n "$STAGING_APP_URL"
+          test -n "$STAGING_SUPABASE_URL"
+          test -n "$STAGING_SUPABASE_ANON_KEY"
+          case "$STAGING_SUPABASE_URL" in
+            *uitozuuuvypkqdnslsij*) echo "Refusing: staging points at the production Supabase project" >&2; exit 1;;
+          esac
+          echo "Staging target confirmed for $GITHUB_SHA"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Rewrite generated Worker config for staging
+        run: node scripts/prepare-staging-worker-config.mjs
+
+      - name: Validate staging Worker config (dry-run)
+        run: npx --no-install wrangler deploy --dry-run --config .output/server/wrangler.json
+
+      - name: Validate staging rate-limiter config (dry-run)
+        run: npx --no-install wrangler deploy --dry-run --config cloudflare/rate-limiter/wrangler.staging.jsonc
+
+      - name: Deploy staging rate-limiter Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --no-install wrangler deploy --config cloudflare/rate-limiter/wrangler.staging.jsonc
+
+      - name: Deploy staging application Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --no-install wrangler deploy --config .output/server/wrangler.json
+
+      - name: Set staging Worker secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STAGING_SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
+          STAGING_RATE_LIMIT_HMAC_SECRET: ${{ secrets.STAGING_RATE_LIMIT_HMAC_SECRET }}
+        run: |
+          test -n "$STAGING_SUPABASE_SECRET_KEY"
+          test -n "$STAGING_RATE_LIMIT_HMAC_SECRET"
+          printf '%s' "$STAGING_SUPABASE_SECRET_KEY" | npx --no-install wrangler secret put SUPABASE_SECRET_KEY --name ihss-staging
+          printf '%s' "$STAGING_RATE_LIMIT_HMAC_SECRET" | npx --no-install wrangler secret put IHSS_RATE_LIMIT_HMAC_SECRET --name ihss-staging
+          npx --no-install wrangler secret list --name ihss-staging
+
+      - name: Smoke test (health)
+        run: |
+          body="$(curl -fsS "$STAGING_APP_URL/api/health")"
+          echo "$body"
+          node -e "const b=JSON.parse(process.argv[1]); if(b.status!=='ok'||b.service!=='ihss') process.exit(1)" "$body"
+
+      - name: Smoke test (unauthenticated session)
+        run: |
+          code="$(curl -s -o /dev/null -w '%{http_code}' "$STAGING_APP_URL/api/v1/auth/session")"
+          echo "session status=$code"
+          test "$code" = "401"

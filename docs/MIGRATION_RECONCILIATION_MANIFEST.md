@@ -3,7 +3,7 @@
 **No remote migration applied/repaired/reset.**
 
 ## Baseline
-- Local canonical: 16 migrations `20261207090000`..`20261207091500` (main/350c225).
+- Local canonical: 23 migrations `20261207090000`..`20261208015000` (current branch; the earlier 16-migration count described `main/350c225`).
 - Remote (historical, unreverified this session): 51 migration records in `supabase_migrations.schema_migrations`; 28 public tables; custom `audit` schema; 1 storage bucket.
 - Target project: `uitozuuuvypkqdnslsij` (`ihss`, ap-northeast-1).
 

@@ -12,7 +12,7 @@ _Schema Deployment, Facility Onboarding & Zero-Downtime Migration Procedures_
 
 ## 0. Reset / baseline status
 
-- Repository baseline: **16 migrations** `20261207090000`–`20261207091500` (not 23, not `202604...`).
+- Repository baseline: **23 migrations** `20261207090000`–`20261208015000` (not 16, not `202604...`).
 - Remote project state is divergent (OD-01). Project-owner confirmed: existing remote project retained, app data disposable, no project deletion/replacement. No remote reset executed.
 - Clean reset planning: [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md).
 - Do not treat UAT seeds as authoritative national BPS geography (OD-03).
@@ -419,10 +419,10 @@ ALTER TABLE fault_tickets DROP CONSTRAINT chk_priority_level_notnull;
 
 ## **8.5 CI/CD Pipeline Integration**
 
-The repository workflow (`.github/workflows/ci.yml`) runs the app checks and a separate database job. The deploy workflow below is a target; it does not exist yet.
+The repository workflow (`.github/workflows/ci.yml`) runs the app checks and a separate database job. Two guarded workflows exist: `.github/workflows/production-deploy.yml` (a no-op that validates confirmation inputs and performs no deployment) and `.github/workflows/staging-deploy.yml` (manual, staging-only, GitHub `staging` Environment). No workflow applies migrations to a hosted project.
 
 ```yaml
-# .github/workflows/deploy.yml (target; not implemented)
+# Target only: a production migration job does not exist. Do not treat this sketch as implemented.
 name: Deploy
 on:
   push:

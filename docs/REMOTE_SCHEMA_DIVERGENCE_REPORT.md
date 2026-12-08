@@ -6,10 +6,10 @@
 
 ## Repository baseline (actual)
 
-- 14 migrations: `20261207090000_enums.sql` ... `20261207091300_security_hardening.sql`
+- 23 migrations: `20261207090000_enums.sql` ... `20261208015000_audit_login_failure_payload_shape.sql`
 - 21 application tables expected.
 - 16 enums.
-- RLS helpers in `private`; RLS enabled on public tables; append-only audit/history; 6 storage buckets.
+- RLS helpers in `private`; RLS enabled on public tables; append-only audit/history; 8 storage buckets.
 
 ## Remote (observed snapshot)
 
@@ -24,9 +24,9 @@
 
 | Area | Remote | Repo | Action |
 |---|---:|---:|---|
-| Migrations | 51 | 14 | Reconcile history explicitly; do not blindly reset/repair. |
+| Migrations | 51 | 23 | Reconcile history explicitly; do not blindly reset/repair. |
 | Public tables | 28 | 21 | Object-level manifest required; classify legacy vs managed vs app. |
-| DB version | PG17 | config was PG15, now set to PG17 | CI must validate PG17. |
+| DB version | PG17 | config is PG17 | CI must validate PG17. |
 | Auth users | 22 | none committed | Disposable per owner decision; bootstrap plan required before deletion. |
 | Storage | 1 bucket, 0 objects | 6 buckets expected | Reconcile buckets/policies; preserve infra. |
 

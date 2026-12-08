@@ -1,143 +1,98 @@
 # Implementation Readiness
 
-> **Status:** READY WITH CONDITIONS — spec complete; DB/security hardening updated in this pass; **new CI run required** for PG17 + new tests.
-> **Date:** 2026-12-08
-> **Branch:** `codex/ihss-specification-completion`
-> **Verdict rule:** READY requires executed database evidence. Do not claim READY from a previous run after code/config/test changes.
+> **Status:** READY WITH CONDITIONS — the schema and auth foundation are implemented and CI-gated; business modules and hosted reconciliation are not.
+> **Date:** 2026-12-09
+> **Baseline:** `c0b9f6bbe3e8c11b7ba195a89912068fc5ac6731`
+> **Verdict rule:** READY requires executed database evidence and an exact-head green CI run. Do not claim READY from a previous run after code, config, or test changes.
 
 ## 1. Verdict
 
-The specification set is complete enough to start implementation. The Nuxt shell builds and tests clean. The database baseline is authored, statically consistent, and covered by 22 pgTAP assertions, but **it has never run**. No migration, policy, trigger, seed, or RLS test has executed.
-
 | Area | Status | Evidence |
 |---|---|---|
-| Documentation set | Ready | 21 docs (including `API.md`) and 10 ADR files; 0 broken relative links |
-| Schema baseline (authored) | Ready for validation | 16 migrations, 21 tables, 16 enums, 8 storage buckets |
-| Schema baseline (executed) | **Blocked in this session** | No local Docker/Supabase CLI; CI workflow updated to PG17 + enforceable schema contract + 2 pgTAP files (48 assertions total). New CI evidence required. |
-| RLS and trigger tests | **Blocked in this session** | 48 assertions authored across 2 files, 0 executed in this session |
-| Nuxt application shell | Locally verified (this pass) | `npm run typecheck` exit 0; `npm run test` 2/2 passed; `npm run build` complete (2026-12-08 run, local) |
-| CI pipeline | Updated: PG17 config/assertion, enforceable schema contract script, pgTAP + seed idempotency. Not executed in this session (no local Docker; GitHub API rate-limited for polling). | `.github/workflows/ci.yml` |
-| API contract | Ready; 2 endpoint groups deferred | `API.md`: 17 groups A–Q, 98 endpoint rows (83 settled, 8 proposed, 7 deferred), 13 valid JSON examples; no `openapi.yaml` (OD-11/12/13 and unexecuted contract block a settled spec) |
-| Deployment target | **Blocked** | OD-01 schema divergence, OD-02 region mismatch |
+| Documentation set | Reconciled | 37 docs + 10 ADRs; relative links checked |
+| Schema baseline (authored) | Ready for validation | 23 migrations, 21 tables, 16 enums, 8 buckets, 104 pgTAP assertions |
+| Schema baseline (executed) | CI-gated, not executed on this host | GitHub Actions database job: PG17 assert, reset, lint, pgTAP, seed idempotency, schema contract |
+| Auth and session | Implemented | 13 API endpoints (12 under /api/v1 plus health), server RBAC, CSRF/origin guard, audit persistence |
+| Rate limiting | Implemented, mock-tested | Service binding, HMAC keys, Durable Object |
+| Business modules | **Not implemented** | No equipment, distribution, testing, training, handover, ticket, PM, file, or report route |
+| Staging | Specified, not created | [`STAGING_ENVIRONMENT.md`](STAGING_ENVIRONMENT.md) |
+| Production | **Blocked** | OD-01/OD-02, no verified backup, no approved reconciliation |
 
-## 2. Executed Evidence
+## 2. Executed evidence (this host)
 
-Commands run on the build host on 2026-12-08 (Node `v22.23.5`, npm `10.5.0`):
+Commands run on 2026-12-09 with Node `v22.23.5`, npm `10.5.0`:
 
 | Check | Command | Result |
 |---|---|---|
-| Type check | `npm run typecheck` | exit `0`, no diagnostics |
-| Unit tests | `npm run test` | 1 file, 2 tests passed |
-| Production build | `npm run build` | build complete, 24.3 s |
-| Migration inventory | static scan | 16 files, 21 tables, 16 enums |
-| Table order | static scan | 0 forward foreign-key references |
-| RLS enablement | static scan | 21/21 public tables |
-| Policy coverage | static scan | 21/21 public tables have at least one policy |
-| pgTAP assertions | `grep` count | 49 planned/written across 2 files (`database_contracts.test.sql` plan 26, `security_authorization.test.sql` plan 23); not executed this session |
-| Documentation links | relative-link scan (31 Markdown files) | 0 broken links |
-| Markdown fences | fence-parity scan | 0 unbalanced files |
-| Mermaid blocks | `ARCHITECTURE.md` fence count | 11 diagrams, 22 balanced fences |
-| JSON examples | parse every `json` block in `API.md` | 13 blocks, 0 invalid |
-| Success/error envelopes | field check on every JSON example | all carry `success`, `meta.request_id`, `meta.timestamp` |
+| Lint | `npm run lint` | pass |
+| Type check | `npm run typecheck` | pass |
+| Unit tests | `npm run test` | pass, 15 files, 83 tests |
+| Production build | `npm run build` | pass |
+| Worker dry-run (limiter) | `npm run test:worker` | pass |
+| Worker dry-run (app, generated config) | `wrangler deploy --dry-run --config .output/server/wrangler.json` | pass |
+| Worker dry-run (staging limiter) | `wrangler deploy --dry-run --config cloudflare/rate-limiter/wrangler.staging.jsonc` | pass |
+| Prod dependency audit | `npm audit --omit=dev` | pass, 0 vulnerabilities |
 
-Not executed, and therefore not claimed:
+Not executed on this host: `supabase start`, `db reset`, `db lint`, `test db`, seed idempotency, schema contract. Docker is unavailable. These run in the CI database job.
 
-- `supabase start`
-- `supabase db reset`
-- `supabase db lint`
-- `supabase test db`
-- Seed double-run idempotency
-- Storage policy behavior
-- Any RLS negative test at runtime
-
-## 3. Delivered in This Iteration
-
-### 3.1 New specification documents
-
-| Document | Contents |
-|---|---|
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | 11 Mermaid diagrams, layers, request lifecycle, identity and RLS propagation, data access, files, jobs, offline, verified Cloudflare/Nuxt/Supabase facts |
-| [`Implementation.md`](Implementation.md) | Repository layout, coding standards, canonical API envelope, error catalogue, pagination, idempotency, versioning, 16-slice delivery order, testing gates |
-| [`AUDIT.md`](AUDIT.md) | Record structure, trigger vs service capture catalogue, no-duplicate rule, immutability, access, UI, retention, tests, gaps |
-| [`SEEDS.md`](SEEDS.md) | Reference/UAT groups, environment matrix, idempotency, Auth-compatible provisioning, verification |
-| [`KPI.md`](KPI.md) | 12 KPI definitions, event-time model, exclusions, overlap handling, unavailable utilization and national coverage |
-| [`RLS_MATRIX.md`](RLS_MATRIX.md) | Table-by-table policies, `SECURITY DEFINER` review, service-role boundary, Storage policies, 24-case matrix + 48 written assertions (2 files) |
-| [`RECONCILIATION.md`](RECONCILIATION.md) | ERD-vs-SQL discrepancy matrix (D-01..D-24), enum and migration inventory |
-
-### 3.2 Extended documents
-
-| Document | Change |
-|---|---|
-| [`PRD.md`](PRD.md) | Module catalogue (14 modules), 12 end-to-end workflows, permission catalogue, authorization dimensions, enforcement layers, admin self-escalation safeguards, positive/negative tests |
-| [`UXDS.md`](UXDS.md) | Ten mandatory UI states and precedence, five validation layers, validation timing, form lifecycle, safeguards, upload rules, accessibility and localization contracts, 26-form inventory |
-| [`ERD.md`](ERD.md) | Added `user_jurisdictions`; corrected functional-test cardinality, role/equipment/distribution/audit columns, enum types, trigger truth |
-| [`MIGRATION.md`](MIGRATION.md) | Real 14-migration layout, expand/contract, safe NOT NULL, PITR, seed split, Auth-based onboarding |
-| [`TECH_STACK.md`](TECH_STACK.md) | Drizzle, Nuxt 4 on `cloudflare_module`, super-admin model, honest deployment state |
-| [`DOCUMENTATION.md`](DOCUMENTATION.md) | Index covers all new documents |
-| [`README.md`](../README.md) | Current stack, status, and document links |
-
-### 3.3 API contract
-
-| Change | Detail |
-|---|---|
-| New document | [`API.md`](API.md) — canonical wire contract: cookie session, CSRF, headers, envelopes, error mapping, pagination, idempotency, file lifecycle, 17 endpoint groups (A–Q), endpoint RBAC, worked examples, reconciliation |
-| Contract ownership | `Implementation.md` §4 shrinks to implementation notes pointing at `API.md`; envelope and error catalogue are no longer duplicated |
-| Deferred groups | Guidance (no table, no entity type, no MP4 MIME — OD-12); asynchronous exports (no state store — OD-11); bulk import; settings; notification preferences |
-| Blocking schema gaps found | No bucket for `DISTRIBUTION` or `UJI_FUNGSI` documents (OD-13); no idempotency or export store (OD-11); QR SVG allowed by bucket but rejected by metadata MIME constraint |
-
-### 3.4 Decisions
-
-| ADR | Decision |
-|---|---|
-| [0008](adr/0008-orm-drizzle.md) | Drizzle ORM; Supabase CLI SQL remains the only migration owner; no Prisma |
-| [0009](adr/0009-super-admin-bootstrap.md) | Super-admin is `PLATFORM_ADMIN` plus `users.is_super_admin`; offline bootstrap; MFA; no sixth role |
-
-### 3.5 SQL changes
-
-| Change | Reason |
-|---|---|
-| RLS helpers moved to non-exposed `private` schema with `search_path = ''` | Prevent definer helpers from being callable through the Data API |
-| `can_view_ticket` moved to `private` | Same |
-| `users_read` narrowed to own profile or Platform Admin | Stop same-facility peers reading emails and phone numbers |
-| `FUNCTIONAL_TEST_VERIFIED_IMMUTABLE`, `TRAINING_VERIFIED_IMMUTABLE` guards | A verified record was documented as locked but was mutable |
-| `storage_bucket_type_ok` policy predicate | Stop a caller using an allowed bucket with a broader entity path prefix |
-| `_prisma_migrations` reference removed from pgTAP | No Prisma in the project |
-
-## 4. Schema Truth
+## 3. Schema truth
 
 21 tables:
 
-`regions`, `facilities`, `roles`, `users`, `user_jurisdictions`, `engineer_facility_assignments`, `equipment_categories`, `equipment`, `distributions`, `distribution_items`, `functional_tests`, `trainings`, `handovers`, `fault_tickets`, `ticket_messages`, `downtime_records`, `maintenance_schedules`, `notifications`, `audit_log`, `file_attachments`, `equipment_status_history`.
+`regions`, `facilities`, `roles`, `users`, `user_jurisdictions`, `engineer_facility_assignments`, `equipment_categories`, `equipment`, `distributions`, `distribution_items`, `functional_tests`, `trainings`, `handovers`, `fault_tickets`, `ticket_messages`, `downtime_records`, `maintenance_schedules`, `notifications`, `file_attachments`, `equipment_status_history`, `audit_log`.
 
-16 migrations, ordered `20261207090000` to `20261207091500` (includes OD-13 storage/identity guard and ADR 0009 super-admin). No table references a table created later.
+23 migrations, ordered `20261207090000`–`20261208015000`:
 
-Behaviour verified by reading SQL only:
+| Range | Contents |
+|---|---|
+| `20261207090000`–`20261207091300` | 14 baseline migrations: enums through security hardening |
+| `20261207091400` | OD-13 buckets, bucket/entity mapping, attachment identity guard |
+| `20261207091500` | ADR 0009 super-admin column, helper, guard trigger |
+| `20261207091600` | ADR 0005 inactive-user identity guard |
+| `20261208010000`–`20261208015000` | Auth audit: anonymous `LOGIN_FAILURE`, read scope, constraint fixes, payload shape |
+
+Behaviour verified by reading SQL only (execution is CI-gated):
 
 - Equipment transitions are gated: `FUNCTIONAL_TEST` needs `LULUS`; `TRAINING` needs verified `LULUS`; `HANDOVER` needs passed training; `ACTIVE` needs a complete handover with three documents.
 - `PENDING → ON_PROGRESS` needs a follow-up action; `ON_PROGRESS → SELESAI` needs a BA.
 - PM completion creates one successor keyed by `(equipment_id, counter)`.
 - Opening ticket work writes downtime; closing the ticket closes downtime once.
 - Audit rows are append-only; update and delete are rejected.
+- `users.is_super_admin` is guarded by `private.guard_super_admin_flag()`: no self-revoke, no last-super-admin removal, `PLATFORM_ADMIN` role required.
+- Anonymous `LOGIN_FAILURE` rows are allowed only with `table_name='auth'`, `action='LOGIN'`, `actor_type='SYSTEM'`, null user/record, a request id, and a three-key payload with an allowed reason and a 64-hex fingerprint.
 
-## 5. Authorization Posture
+## 4. Authorization posture
 
-Five roles only: `FACILITY_ADMIN`, `FIELD_ENGINEER`, `PLATFORM_ADMIN`, `DINAS_KESEHATAN`, `KEMENKES`.
+Five roles: `FACILITY_ADMIN`, `FIELD_ENGINEER`, `PLATFORM_ADMIN`, `DINAS_KESEHATAN`, `KEMENKES`. Super-admin is a protected `PLATFORM_ADMIN` subset via `users.is_super_admin`.
 
-| Layer | Control |
-|---|---|
-| UI | Hides unavailable actions; not a security boundary |
-| Route middleware | Session and role gate; not a security boundary alone |
-| API | Permission check plus scope check; canonical error envelope |
-| RLS | Per-table predicates from `auth.uid()` |
-| Storage | Bucket/entity-type check plus owning-entity scope |
-| Jobs | Service role, explicit ids, `SYSTEM` audit |
+| Layer | Control | Implemented |
+|---|---|---|
+| UI | Hides unavailable actions; not a security boundary | Partially (auth pages only) |
+| Route middleware | Session, first-login, MFA gate | Yes |
+| API | Session, permission, scope, canonical envelope | Yes for auth routes |
+| RLS | Per-table predicates from `auth.uid()` | Yes (SQL, CI-gated) |
+| Storage | Bucket/entity mapping plus owning-entity scope | Yes (SQL, CI-gated) |
+| Rate limit | HMAC keys, service binding, Durable Object | Yes |
+| Audit | Mandatory persistence for auth events; fail closed | Yes |
 
-Positive and negative tests are enumerated in [`RLS_MATRIX.md`](RLS_MATRIX.md) §7. Twenty-two assertions exist; most negative cases are planned, not written.
+`audit.read` and `audit.export` are super-admin-only in the application, which is stricter than the database scope. Ordinary `PLATFORM_ADMIN` and `KEMENKES` can read their own `auth` audit rows plus approved shared reference rows; super admins read all.
 
-## 6. Seed Status
+## 5. Test coverage
+
+| File | Assertions | Scope |
+|---|---:|---|
+| `supabase/tests/database_contracts.test.sql` | 26 | Tables, enums, buckets, grants, functions, triggers |
+| `supabase/tests/security_authorization.test.sql` | 30 | Role/scope authorization, super-admin guard, append-only |
+| `supabase/tests/audit_security.test.sql` | 42 | Audit constraints, payload shape, read scope, anonymous denial |
+| `supabase/tests/rls_scope.test.sql` | 6 | Seeded facility/jurisdiction scope |
+| **Total** | **104** | |
+
+104 assertions are not proof of full RLS coverage. The negative-case matrix in [`RLS_MATRIX.md`](RLS_MATRIX.md) remains the coverage target.
+
+## 6. Seed status
 
 | Table | Authored expected rows |
-|---|---|
+|---|---:|
 | `roles` | 5 |
 | `regions` | 5 |
 | `facilities` | 10 |
@@ -148,81 +103,48 @@ Positive and negative tests are enumerated in [`RLS_MATRIX.md`](RLS_MATRIX.md) �
 | `fault_tickets` | 5 |
 | `maintenance_schedules` | 12 |
 
-No count is verified. Seeds have never run. The national BPS dataset is absent (OD-03).
+No count is verified on this host. Seeds run twice in CI for idempotency. They are UAT fixtures, not national BPS data (OD-03).
 
-## 7. KPI Status
-
-| KPI | State |
-|---|---|
-| Availability, MTTR, downtime events/hours, SLA compliance, PM compliance, overdue PM, open tickets, status mix, handover completion | Defined; query not implemented |
-| Service utilization | **Unavailable**; no approved source (OD-04) |
-| National coverage | **Unavailable**; no approved national facility master (OD-03) |
-
-No dashboard may render an unavailable KPI as zero.
-
-## 8. Traceability
-
-`Business Requirement → Product Requirement → Journey → DB Entity → API → RBAC → Acceptance Criterion → UAT`
-
-| BR | PRD FR | DB entities | API | Write permission | AC | UAT |
-|---|---|---|---|---|---|---|
-| BR-EQ-01/03 | FR-EQ-01/03 | `equipment`, `equipment_categories`, `equipment_status_history` | `/api/v1/equipment` | Platform Admin | FR-EQ-01/03 | TC-EQ-* |
-| BR-EQ-02, BR-DIST-01 | FR-DIST-01 | `distributions`, `distribution_items` | `/api/v1/distributions` | Platform Admin | FR-DIST-01 | TC-DIST-01/02 |
-| BR-EQ-03 | PRD D.4 | `equipment.status` + trigger | `POST /api/v1/equipment/{id}/status` | Platform Admin, gated | FR-EQ-03 | TC-EQ-* |
-| BR-DIST-02/05 | FR-DIST-02 | `distributions`, `file_attachments` | `POST /api/v1/distributions/{id}/receipt` | Facility Admin, own facility | FR-DIST-02 | TC-DIST-04/05/06 |
-| BR-DIST-03, BR-ST-01 | FR-ST-01 | `handovers`, Storage `handover-docs` | `POST /api/v1/handovers/{id}/complete` | Platform Admin | FR-ST-01 | TC-ST-* |
-| BR-UFT-01/02 | FR-UFT-01/02 | `functional_tests`, `evidence` | `GET/POST /api/v1/functional-tests` | Field Engineer, assigned | FR-UFT-01/02 | TC-UFT-* |
-| BR-PLT-01/02/03 | FR-PLT-01 | `trainings`, `training-docs` | `GET/POST /api/v1/trainings` | Field Engineer, assigned | FR-PLT-01 | TC-PLT-* |
-| BR-LK-01..06 | FR-LK-01/02/03 | `fault_tickets`, `ticket_messages`, `downtime_records` | `GET/POST /api/v1/fault-tickets` | Facility Admin create; Platform Admin progress | FR-LK-01/02/03 | TC-TIX-* |
-| BR-LK-05, BR-DT-01 | FR-SLA-01 | `fault_tickets`, `downtime_records`, `notifications` | Internal cron job; no public route (`API.md` §12) | System | FR-SLA-01 | TC-SLA-* |
-| BR-MNT-01..05 | FR-PM-01/02 | `maintenance_schedules`, `pm-proofs` | `POST /api/v1/maintenance-schedules/{id}/completion` | Platform Admin, Facility Admin, Field Engineer | FR-PM-01/02 | TC-PM-* |
-| BR-RPT-01..05 | FR-DASH-01 | aggregate reads | `GET /api/v1/dashboard/summary` | Role scope | FR-DASH-01 | TC-DASH-* |
-| BR-LK-04, BR-DIST-04 | FR-NOT-01 | `notifications` | Realtime, `/api/v1/notifications` | Own rows | FR-NOT-01 | TC-NOT-* |
-| BR-ST-03, BR-RPT-05 | PRD G | `audit_log`, `equipment_status_history` | read only | Append-only trigger | FR-DIST-02, FR-LK-03 | TC-AUD-* |
-
-## 9. Blockers
+## 7. Blockers
 
 | ID | Blocker | Unblock | Owner |
 |---|---|---|---|
-| B-01 | Docker and Supabase CLI absent | Install both; run `supabase start`, `db reset`, `db lint`, `test db` | Engineering |
-| B-02 | Remote prototype schema differs from baseline (OD-01) | Choose fresh project or approved cutover; never apply baseline over prototype | Product + Engineering |
-| B-03 | Region `ap-northeast-1` mismatches data-residency expectation (OD-02) | Approve region or move project | Product |
-| B-04 | National BPS dataset absent (OD-03) | Import approved snapshot; no invented rows | Product |
-| B-05 | Utilization source absent (OD-04) | Approve source and import contract, or defer KPI-11 | Product |
-| B-06 | UAT dates and participants unset (OD-10) | Schedule and name participants | Product |
-| B-07 | CI database job never executed | Requires B-01 and a CI Supabase setup | Engineering |
-| B-08 | `users.is_super_admin`, guard, and bootstrap script absent | Write migration and script after schema validation | Engineering |
-| B-09 | Audit `request_id`, IP, user agent not populated by row triggers | Add enrichment path or accept documented gap | Engineering |
-| B-10 | SLA job and `AUTO_SLA` not implemented | Build job with idempotency key | Engineering |
-| B-11 | No durable store for idempotency keys or export job state (OD-11) | Choose and add the store; then implement replay and async export | Engineering |
-| B-12 | Guidance hub has no table, entity type, or MP4 MIME (OD-12) | Approve schema and MIME list, or drop the module from v1 | Product + Engineering |
-| B-13 | No Storage bucket maps to `DISTRIBUTION` or `UJI_FUNGSI` (OD-13) | Add buckets and scope policies, or change the entity-to-bucket map | Engineering |
+| B-01 | Hosted schema divergence (OD-01) | Read-only inventory, verified backup, restore rehearsal, reviewed manifest, explicit approval | Engineering + project owner |
+| B-02 | Data residency verification (OD-02) | Record actual project region metadata | Project owner |
+| B-03 | National BPS dataset absent (OD-03) | Approved release with checksum and sign-off | Data owner |
+| B-04 | Utilization source absent (OD-04) | Approved source contract or defer KPI | Programme owner |
+| B-05 | Business modules not implemented | Feature delivery against `API.md` | Engineering |
+| B-06 | No staging environment | [`STAGING_ENVIRONMENT.md`](STAGING_ENVIRONMENT.md) §7 | Platform owner |
+| B-07 | Audit row-trigger correlation (`request_id`/IP/UA) | Add enrichment or accept documented gap | Engineering |
+| B-08 | SLA job and `AUTO_SLA` not implemented | Build idempotent job | Engineering |
+| B-09 | No durable idempotency/export store (OD-11) | Schema decision and migration | Engineering |
+| B-10 | Guidance hub has no persistence (OD-12) | Defer from v1 or approve schema | Product |
+| B-11 | CI evidence unreadable in this session | Repository admin supplies exact-head run links | Repository admin |
 
-## 10. Claims Explicitly Not Made
+OD-13 (distribution and functional-test evidence buckets) is **closed**: the migration and contract test exist.
 
-1. No migration has run against local or remote Supabase in this review.
-2. No RLS policy has been tested at runtime.
-3. No seed has run, and no seeded count is verified.
+## 8. Claims explicitly not made
+
+1. No migration has run against a hosted Supabase project in this phase.
+2. No RLS policy has been tested at runtime on this host.
+3. No seeded count is verified on this host.
 4. No KPI query exists.
 5. No business feature module exists.
 6. No production Auth user exists.
 7. No deployment has occurred.
 8. No load, performance, or penetration test has run.
-9. No API endpoint in `API.md` is implemented; `GET /api/health` is outside that contract.
-10. No remote Supabase reset/cleanup was executed.
-11. No OpenAPI spec was generated; unresolved contract dependencies remain (OD-11/12/13).
+9. No remote CI run is claimed green without a link.
+10. No OpenAPI spec was generated.
 
-## 11. Exit Criteria for READY
+## 9. Exit criteria for READY
 
-1. `supabase db reset` completes from the 14 migrations on the approved clean target.
-2. `supabase db lint` passes.
-3. `supabase test db` passes all written assertions and added negative cases (RLS matrix §7, OD-13 storage mapping, file-attachment identity immutability).
-4. Seeds run twice with unchanged row counts (UAT only where appropriate; no fake national BPS data).
-5. CI database job passes on a clean runner.
-6. OD-01/OD-02 confirmed direction is reflected; actual remote project ref/region verified and recorded; reset manifest + backup verified; explicit remote execution approval obtained.
-7. ADR 0009 super-admin bootstrap (`is_super_admin` + guard) is implemented and tested against a disposable project.
-8. OD-13 migration applied and evidence upload/download authorization tests pass.
-9. Audit request correlation implemented and verified (no correlation claim before then).
-10. First feature slice ships behind `API.md` contract and passes acceptance/security tests.
+1. CI database job passes on the exact release SHA (PG17, reset, lint, pgTAP, seed idempotency, schema contract).
+2. CI application job passes on the same SHA.
+3. Staging deployment completes and the smoke matrix in [`DEPLOYMENT_RUNBOOK.md`](DEPLOYMENT_RUNBOOK.md) §5 passes.
+4. Durable Object reserve/expire/release and concurrency behaviour is proven in the Cloudflare runtime.
+5. Auth MFA, recovery, and email flows are proven in staging.
+6. Hosted production reconciliation is approved and executed per [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md), with a verified backup and restore rehearsal.
+7. Business modules ship behind the `API.md` contract with acceptance and security tests.
+8. OD-01, OD-02, OD-03, OD-04, OD-09, OD-10, OD-11, and OD-12 are closed or explicitly deferred with owner sign-off.
 
-When all hold, verdict can move to READY for scoped release. Until then: **NOT READY / READY WITH CONDITIONS (docs only)**.
+Until then: **NOT READY for production; READY WITH CONDITIONS for staging provisioning.**

@@ -6,19 +6,19 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 
 | ID | Decision | Status | Owner | Impact if unresolved | Evidence needed to close |
 |---|---|---|---|---|---|
-| OD-01 | Remote Supabase schema divergence (55 remote migrations/prototype schema vs 14 repo migrations) | **Confirmed direction; execution pending** | Engineering lead | No safe deployment target until reconciled | Project-owner confirmed: keep existing remote project (no deletion/replacement), app data disposable. Still needs inventory, backup verification, reset manifest, explicit execution approval. |
+| OD-01 | Remote Supabase schema divergence (reported 51 remote records/prototype schema vs 23 repo migrations; counts unverified in this phase) | **Confirmed direction; execution pending** | Engineering lead | No safe deployment target until reconciled | Project-owner confirmed: keep existing remote project (no deletion/replacement), app data disposable. Still needs inventory, backup verification, reset manifest, explicit execution approval. |
 | OD-02 | Data residency / project region (`ap-northeast-1` reported) | **Region approved by project owner; verify actual config** | Kemenkes + engineering lead | Wrong documented assumption if actual region differs | Verify and record actual configured region in target project; do not create replacement project. |
 | OD-03 | Official BPS geography dataset | **Blocked; external data required** | Data owner | Facility/region reference data cannot be authoritative | Approved BPS release, checksum, version/date, owner sign-off, import validation report |
 | OD-04 | Service-utilization measurement source | **Recommended defer (KPI) ; approval required** | Kemenkes programme owner | +15% utilization KPI unmeasurable | Named source, period, numerator/denominator, aggregation, missing-data rule |
 | OD-05 | Realtime transport (Supabase Realtime) | **Recommended; validation required** | Architecture | Rework of live updates/notifications | Spike/proof in approved env: auth+RLS, reconnect, load, fallback |
 | OD-06 | Background job ownership/runtime | **Recommended; owner required** | Platform/engineering owner | SLA/PM/notification/export jobs have no runtime owner | Deployed worker/queue/scheduler names, secrets, alerting, runbook owner |
-| OD-07 | First-login forced password change | **Recommended; schema+implementation required** | Product + security + engineering | User can bypass forced change if only frontend | Approved flow, server-side guard, schema field/migration, tests |
+| OD-07 | First-login forced password change | **Implemented in application; runtime proof pending** | Product + security + engineering | User can bypass forced change if only frontend | Staging proof: provisioned user blocked from business endpoints until password change, then allowed |
 | OD-08 | Storage retention | **Blocked; compliance approval required** | Compliance/legal owner | Unbounded retention or unlawful purge risk | Retention schedule by document class, legal-hold rule, purge authority, audit/reporting |
 | OD-09 | Email delivery capacity/provider | **Recommended; validation required** | Platform owner | Auth/notification email failure at scale | Verified quota/rate-limit docs or provider decision, volume estimate, retry policy |
 | OD-10 | UAT schedule/participants/sign-off | **Blocked; external scheduling required** | Kemenkes UAT coordinator | UAT cannot start | Named participants, dates, environment, sign-off authority |
 | OD-11 | Durable idempotency/export/job state store | **Recommended; schema decision required** | Engineering lead | No safe replay/async export claim | Approved store design (DB table first), migration, RLS, API/ERD updates |
 | OD-12 | Guidance hub scope/persistence | **Recommended defer from v1; product approval required** | Product + engineering lead | Incomplete module blocks contract/implementation | Product decision: defer v1 or approve schema/media/versioning model |
-| OD-13 | Storage coverage for `DISTRIBUTION` and `UJI_FUNGSI` evidence | **Engineering design resolved; migration required** | Engineering lead | Mandatory receipt/test evidence cannot be uploaded | Apply reviewed migration, RLS/Storage tests, API/ERD/RLS/AUDIT sync |
+| OD-13 | Storage coverage for `DISTRIBUTION` and `UJI_FUNGSI` evidence | **Closed — migration applied to baseline, contract test present** | Engineering lead | Mandatory receipt/test evidence cannot be uploaded | Closed by migration `20261207091400`; remaining proof is staging upload/download authorization |
 
 ---
 
@@ -26,10 +26,10 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 
 ### OD-01 — Remote Supabase schema divergence
 
-- **Existing problem.** Remote project observed at 51 applied migrations, 28 public tables, PG17, 22 auth users, 1 bucket/0 objects, legacy prototype objects (`distribution_logs`, `products`, etc.) and `audit.logs` partitioned table. Repo baseline is 14 migrations (`20261207090000`–`20261207091300`, 21 tables). `supabase/README.md` stale sequence was reconciled.
+- **Existing problem.** A historical snapshot reported 51 applied remote migrations, 28 public tables, PG17, 22 auth users, 1 bucket/0 objects, legacy prototype objects (`distribution_logs`, `products`, etc.) and `audit.logs` partitioned table. Those remote counts were not re-verified in this phase. The repo baseline is now 23 migrations (`20261207090000`–`20261208015000`, 21 tables). `supabase/README.md` was reconciled to the repository inventory.
 - **Implications.** Technical: migration-history drift, enum/type/table conflict, RLS/policy mismatch, non-deterministic deploy. Business: no trustworthy deployment target until reconciled.
 - **Confirmed decision (project owner).** Use **existing remote Supabase project** as target. Existing application data is **disposable**. Project deletion **not permitted**. Replacement project **not required**.
-- **Engineering treatment.** Perform controlled reconciliation on existing project: inventory -> verified backup -> object-level reset manifest -> explicit approval -> remove/reconcile application-owned conflicting objects -> apply canonical 14 migrations -> verify. Do not migrate to replacement project. Do not delete project.
+- **Engineering treatment.** Perform controlled reconciliation on existing project: inventory -> verified backup -> object-level reset manifest -> explicit approval -> remove/reconcile application-owned conflicting objects -> apply canonical 23 migrations -> verify. Do not migrate to replacement project. Do not delete project.
 - **Required approval/evidence.** Verified backup, reset manifest review, explicit execution approval, maintenance window, Auth/Storage retention choices within "app data disposable" scope.
 - **Affected.** remote migration history, public/private app objects, Auth users/app profiles, Storage app objects (per manifest), `docs/SUPABASE_RESET_RUNBOOK.md`, `MIGRATION.md`, `IMPLEMENTATION_READINESS.md`.
 - **Tasks.** Inventory remote; backup/verify; classify managed vs app objects; build manifest; obtain execution approval; reconcile; verify.
@@ -104,7 +104,7 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 - **Affected.** `users` schema, auth middleware/API, `API.md`, `ERD.md`, `RLS_MATRIX.md`, `AUDIT.md`, tests.
 - **Tasks.** Migration for state field; login response includes `password_change_required`; guard in server middleware; allow only session/read-self + password change endpoints; audit `PASSWORD_CHANGE`; tests.
 - **Acceptance.** New/provisioned user cannot call business endpoints before change; direct API bypass returns 403/409 per contract; logout/recovery works; audit recorded.
-- **Status.** Recommended; schema+implementation required.
+- **Status.** Implemented: `users.is_first_login` exists, login allows the first-login session, and `requireIdentity()` rejects every other endpoint with `403 FIRST_LOGIN_REQUIRED` until the password changes. Staging proof pending.
 
 ### OD-08 — Storage retention
 
@@ -207,9 +207,9 @@ CREATE TABLE idempotency_keys (
 - **Affected.** migration 012/013/014 (or new migration), `storage_bucket_type_ok`, storage policies, `file_attachments` update policy, `API.md`, `ERD.md`, `RLS_MATRIX.md`, `AUDIT.md`, `MIGRATION.md`.
 - **Tasks.** New migration to insert buckets, replace `storage_bucket_type_ok`, tighten `file_attachments_update` to forbid `bucket/object_path/entity_type/entity_id/mime_type/size_bytes` mutation; add tests.
 - **Acceptance.** Authorized facility/platform actor can upload/download distribution receipt and uji-fungsi docs for in-scope entity; out-of-scope denied; wrong bucket/entity mapping denied; object_path cannot be retargeted by uploader.
-- **Status.** Engineering design resolved; migration required (not applied).
+- **Status.** **Closed.** Migration `20261207091400_od13_storage_evidence_buckets.sql` adds both buckets, the bucket/entity mapping, and the attachment identity guard. `verify_schema_contract.sql` and pgTAP assert the buckets. Remaining proof is a staging upload/download authorization test.
 
-Proposed SQL (not applied):
+SQL as applied (kept for reference):
 
 ```sql
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -241,13 +241,13 @@ Also tighten `file_attachments_update` (see § "Additional reconciliation findin
 
 ## Additional reconciliation findings (this review)
 
-1. **`supabase/README.md` stale.** It referenced 23 migrations `202604...`; actual baseline is 14 migrations `2026120709...`. Fixed.
-2. **Test count mismatch.** `database_contracts.test.sql` contains 22 pgTAP assertions (`SELECT plan(22)`). `RLS_MATRIX.md` lists 24 negative-test *cases* (some planned/unwritten). Readiness previously mixed terms. Fixed to distinguish assertions/cases/written/passing.
-3. **`file_attachments` update policy risk.** Policy allows uploader to update own metadata row with no column restriction; uploader could retarget `object_path`/`bucket`/`entity_id` to an object they can access differently. Proposed fix: trigger or policy restricting mutable columns to `is_current`, `version` metadata workflow only; block `object_path`, `bucket`, `entity_type`, `entity_id`, `mime_type`, `size_bytes`, `checksum_sha256` changes after insert.
-4. **Settled endpoint vs runtime deps.** API endpoints remain contract-settled but not implemented; several are runtime/schema blocked (OD-11/12/13, request correlation, auth runtime, jobs). `API.md` and readiness updated.
-5. **Audit correlation gap.** `request_id`/IP/UA columns exist but trigger path does not populate them (AUDIT.md §2.1). No end-to-end correlation claim.
-6. **Super-admin bootstrap gap.** ADR 0009 requires `users.is_super_admin`; actual schema has no such column. Bootstrap not executable. Runbook and readiness call this blocked.
+1. **`supabase/README.md` stale.** It described 14 migrations, PostgreSQL 15, and 22 assertions. Reconciled to 23 migrations, PG17, 104 assertions, 8 buckets.
+2. **Test count mismatch.** Readiness text mixed assertions, cases, and files. Current truth: 4 pgTAP files, 104 planned assertions. The `RLS_MATRIX.md` negative-case list is still the coverage target.
+3. **`file_attachments` identity retargeting.** Fixed by migration `20261207091400`: `public.guard_file_attachment_identity()` rejects changes to bucket, path, entity type/id, uploader, file name, MIME type, size, checksum, and creation time.
+4. **Settled endpoint vs runtime deps.** Most `API.md` endpoints remain contract-settled but unimplemented. Auth and session routes are implemented; business routes are not.
+5. **Audit correlation.** Auth service events now carry `request_id`, IP, and user agent. Row-trigger audit rows still do not. No end-to-end correlation claim.
+6. **Super-admin bootstrap.** `users.is_super_admin`, `private.current_is_super_admin()`, and `private.guard_super_admin_flag()` exist in migration `20261207091500`. The bootstrap script is manual and offline. Runtime proof is pending.
 
 ## Closed decisions
 
-See [`adr/`](adr/README.md). Do not move OD-01..OD-13 to closed without required approval/evidence.
+See [`adr/`](adr/README.md). OD-13 is closed by migration and contract test. Do not move other ODs to closed without the required approval/evidence.

@@ -54,15 +54,15 @@ ERD now documents all 21. Before this pass it documented 20: `user_jurisdictions
 | D-21 | Seed table `service_reports` in traceability | Referenced in readiness traceability | Table absent | Traceability row marked unavailable | Open gap |
 | D-22 | `fault_tickets` SLA | "24 hr SLA" | `DEFAULT now() + INTERVAL '24 hours'` | Match | None |
 | D-23 | Audit `LOGIN`, `LOGIN_FAILURE`, role events | Named as audit actions | `audit_action` enum has no such values | `AUDIT.md` maps them to closest values until enum extension | Open gap |
-| D-24 | `users.is_super_admin` | ADR 0009 requires it | Column does not exist | Planned migration; bootstrap blocked until then | Open gap |
+| D-24 | `users.is_super_admin` | ADR 0009 requires it | Column, helper, and guard trigger exist in migration `20261207091500` | Implemented; runtime proof pending | Resolved in SQL |
 | D-25 | API contract ownership | `Implementation.md` §4 owned envelopes, errors, headers, pagination, and idempotency; PRD §K owned a second endpoint list | Both duplicated each other and disagreed on auth | `API.md` owns the wire contract; `Implementation.md` §4 and PRD §K/L defer to it | Resolved in docs |
-| D-26 | Storage coverage | `file_attachments` allows `DISTRIBUTION` and `UJI_FUNGSI` | No bucket maps to either; `storage_bucket_type_ok` returns false | Receipt and test evidence blocked; OD-13 opened | Open gap |
+| D-26 | Storage coverage | `file_attachments` allows `DISTRIBUTION` and `UJI_FUNGSI` | Buckets and `storage_bucket_type_ok` mapping added in migration `20261207091400` | OD-13 closed | Resolved in SQL |
 | D-27 | Guidance hub | PRD N.3 requires documents, versions, publish state, MP4 | No table, no `GUIDANCE` entity type, no `video/mp4` MIME | Module deferred; OD-12 opened | Open gap |
 | D-28 | QR media type | Bucket allows PNG and SVG | `file_attachments.mime_type` has no `image/svg+xml` | API serves PNG only | Doc constraint |
 | D-30 | Upload media types | Metadata allows DOC and DOCX | No bucket allows DOC or DOCX | API accepts PDF, JPEG, PNG only | Doc constraint |
-| D-31 | `supabase/README.md` migration sequence | README said 23 migrations `202604...` | Actual 14 migrations `2026120709...` | README replaced with actual inventory | Resolved |
-| D-32 | RLS test-count wording | Readiness implied 22 assertions as full coverage | 22 assertions written, 24 matrix cases, 0 executed | Readiness/RLS matrix reconciled | Resolved in docs |
-| D-33 | `file_attachments` metadata update | Uploader could retarget identity fields | Policy lacks column restriction | OD-13 follow-up fix proposed; not applied | Open gap |
+| D-31 | `supabase/README.md` migration sequence | README described 14 migrations, PG15, 22 assertions | Actual 23 migrations, PG17, 104 assertions, 8 buckets | README replaced with actual inventory | Resolved |
+| D-32 | RLS test-count wording | Readiness implied 22 assertions as full coverage | 104 assertions written across 4 files; 24 matrix cases | Readiness/RLS matrix reconciled | Resolved in docs |
+| D-33 | `file_attachments` metadata update | Uploader could retarget identity fields | `public.guard_file_attachment_identity()` rejects identity changes | Implemented in migration `20261207091400` | Resolved in SQL |
 | D-29 | Idempotency and export state | `Implementation.md` §4.7 promises 24-hour replay; PRD N.4 promises async exports | No idempotency or export table | Semantics kept, storage gap stated; OD-11 opened | Open gap |
 
 ## 4. Enum Inventory
@@ -106,6 +106,15 @@ No enum value is invented by the documentation. Where documentation needs an eve
 | 12 | `20261207091100_triggers.sql` | Lifecycle, ticket, downtime, PM, audit triggers |
 | 13 | `20261207091200_storage_buckets.sql` | Buckets and Storage policies |
 | 14 | `20261207091300_security_hardening.sql` | Append-only guards, role guard, metadata fix |
+| 15 | `20261207091400_od13_storage_evidence_buckets.sql` | Two buckets, bucket/entity mapping, attachment identity guard |
+| 16 | `20261207091500_super_admin.sql` | `is_super_admin`, helper, guard trigger |
+| 17 | `20261207091600_active_user_identity_guard.sql` | Inactive profile cannot resolve an identity |
+| 18 | `20261208010000_auth_login_failure_audit.sql` | Anonymous `LOGIN_FAILURE` audit exception |
+| 19 | `20261208011000_audit_read_scope_hardening.sql` | Audit read scope |
+| 20 | `20261208012000_audit_login_failure_constraint_fix.sql` | Boolean-safe constraint |
+| 21 | `20261208013000_audit_read_scope_tighten.sql` | Tighter audit read scope |
+| 22 | `20261208014000_audit_read_scope_auth_only_personal.sql` | Auth-only personal audit scope |
+| 23 | `20261208015000_audit_login_failure_payload_shape.sql` | Full anonymous payload shape |
 
 Dependency check: no table references a table created later. `equipment` references `facilities` and `equipment_categories`; `distributions` references `users`; tickets reference equipment/facilities/users; history references equipment/users. All earlier.
 
@@ -125,18 +134,17 @@ Dependency check: no table references a table created later. `equipment` referen
 | `TECH_STACK.md` | ORM and runtime notes |
 | `DOCUMENTATION.md` | Index updated |
 
-## 7. Remaining Contradictions
+## 7. Remaining contradictions
 
 None are left unrecorded. The open items are gaps, not conflicting statements:
 
-1. `request_id` not populated by triggers.
-2. SLA job and `AUTO_SLA` not implemented.
-3. `service_reports` absent; utilization unavailable.
-4. `is_super_admin` column and bootstrap script absent.
-5. Audit enum lacks dedicated login/export/role values.
-6. Database has never been executed.
-7. No bucket accepts `DISTRIBUTION` or `UJI_FUNGSI` documents (OD-13).
-8. Guidance hub has no persistence model (OD-12).
-9. Idempotency and export state have no store (OD-11).
+1. Row-trigger audit rows do not populate `request_id`, IP, or user agent. Auth service events do.
+2. SLA job and `AUTO_SLA` are not implemented.
+3. `service_reports` table is absent; utilization KPI is unavailable.
+4. Audit enum has no dedicated login/export/role values; auth events map to `LOGIN`/`UPDATE` with an `after_data.event` discriminator.
+5. The database has not been executed on this host; CI is the execution gate.
+6. Guidance hub has no persistence model (OD-12).
+7. Idempotency and export state have no store (OD-11).
+8. Hosted production schema divergence remains unreconciled (OD-01).
 
 Each is tracked in the readiness report with an owner and an unblock condition.

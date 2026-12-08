@@ -134,7 +134,7 @@ No count is claimed as verified yet. See [`IMPLEMENTATION_READINESS.md`](IMPLEME
 ## 8. Known Gaps
 
 1. The national BPS snapshot is not present (OD-03).
-2. The bootstrap script is specified but not implemented.
-3. Seeds have never been executed; counts are authored expectations.
+2. The super-admin bootstrap script is implemented (`scripts/bootstrap-super-admin.mjs`) and runs manually; it has no automated runtime proof.
+3. Seeds run twice in the CI database job; counts below are authored expectations, not locally verified.
 4. Production Auth invite provisioning is specified, not implemented.
 5. Seed files do not include guidance documents or file objects; those are uploaded through the application.

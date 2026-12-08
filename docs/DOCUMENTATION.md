@@ -31,6 +31,12 @@
 | User journeys | [`USER_JOURNEY.md`](USER_JOURNEY.md) | Narrative flows, lifecycle, architecture interaction context (subordinate to PRD) |
 | Open decisions | [`OPEN_DECISIONS.md`](OPEN_DECISIONS.md) | Unresolved decisions, owner, impact, evidence needed |
 | Implementation readiness | [`IMPLEMENTATION_READINESS.md`](IMPLEMENTATION_READINESS.md) | Verification evidence, blockers, readiness verdict, traceability |
+| Deployment readiness | [`DEPLOYMENT_READINESS_REPORT.md`](DEPLOYMENT_READINESS_REPORT.md) | Current repository and Cloudflare audit, resolved doc inconsistencies, blockers |
+| Staging environment | [`STAGING_ENVIRONMENT.md`](STAGING_ENVIRONMENT.md) | Isolated Cloudflare and Supabase specification, bindings, secrets, isolation checklist |
+| Deployment and rollback | [`DEPLOYMENT_RUNBOOK.md`](DEPLOYMENT_RUNBOOK.md) | Staging deploy, smoke tests, rollback, production boundary |
+| Backup and restore | [`BACKUP_RESTORE_RUNBOOK.md`](BACKUP_RESTORE_RUNBOOK.md) | Backup set, restore rehearsal, verification, production gate |
+| Release candidate checklist | [`RELEASE_CANDIDATE_CHECKLIST.md`](RELEASE_CANDIDATE_CHECKLIST.md) | Exact-SHA CI, staging, smoke, isolation, and approval gates |
+| Dependency security | [`DEPENDENCY_SECURITY.md`](DEPENDENCY_SECURITY.md) | Production audit gate and residual build-time advisory |
 
 ## System Snapshot
 

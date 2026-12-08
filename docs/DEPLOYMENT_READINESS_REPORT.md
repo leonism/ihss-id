@@ -1,212 +1,162 @@
-# Deployment Readiness & Production Integration Audit
+# Deployment Readiness Report
 
-> **Status:** Audit/report only. **No remote Supabase changes made.**
-> **Date:** 2026-12-08
-> **Branch audited:** `main` @ `350c225889ae8cc453e7cbf1c026080d27da6030`
-> **Working branch for this audit artifact:** `audit/deployment-readiness-20261208` (from `origin/main`)
+> **Status:** infrastructure readiness reconciliation. **No deployment was performed. No production resource was modified.**
+> **Date:** 2026-12-09
+> **Baseline commit:** `c0b9f6bbe3e8c11b7ba195a89912068fc5ac6731` (PR #32 head, `codex/ihss-dependency-security-hardening`)
+> **Phase branch:** `codex/ihss-phase-3-3-infrastructure-readiness`, stacked on the PR #32 head with PR #32 as the intended base.
+> **Verdict:** **NOT READY FOR PRODUCTION.** Ready for approval-gated staging provisioning, subject to the external approvals in [`STAGING_ENVIRONMENT.md`](STAGING_ENVIRONMENT.md) §8.
 
-## 1. Executive Summary
+## 1. Executive summary
 
-Clean-room CI is green for the canonical DB baseline and the minimal Nuxt shell. That is **not** production-readiness evidence.
-
-- **Ready (repo/CI):** migrations apply cleanly on PostgreSQL 17, lint/pgTAP/schema-contract/seed-idempotency pass in GitHub Actions; app typecheck/unit/build pass.
-- **Not ready (application):** only `app/pages/index.vue` and `server/api/health.get.ts` exist. No auth flow, no Supabase client, no middleware, no protected routes, no RBAC guards, no storage integration, no audit correlation path, no env validation.
-- **Not ready (remote):** no read-only remote Supabase inspection performed in this session (no credentials/access). Remote migration-history divergence (historical: 51 remote records vs 16 canonical repo migrations) remains unresolved.
-- **Overall:** **Not ready for deployment.** Conditionally ready only for a controlled engineering continuation (implement app integration + read-only remote reconciliation + approved reset/backup plan).
-
-## 2. Verified Repository and CI Baseline
-
-| Item | Evidence |
-|---|---|
-| Main HEAD | `350c225889ae8cc453e7cbf1c026080d27da6030` (`git rev-parse origin/main`) |
-| Latest merged PR | PR #5 `Merge pull request #5 from leonism/codex/ihss-specification-completion` (350c225) |
-| CI run (green) | https://github.com/leonism/ihss-id/actions/runs/48028547219 (main, 350c225, success) |
-| CI run (in progress, same SHA) | https://github.com/leonism/ihss-id/actions/runs/48029666206 |
-| App job | typecheck PASS, unit tests PASS, production build PASS |
-| DB job | PG17 assertion PASS, db reset PASS, db lint PASS, pgTAP PASS, seed idempotency PASS, schema contract PASS |
-| Canonical migrations | 16 files (`supabase/migrations/20261207090000_*`..`20261207091500_*`) |
-| pgTAP | 2 files, 49 assertions (`database_contracts.test.sql` plan 26, `security_authorization.test.sql` plan 23) |
-| Schema contract | `supabase/scripts/verify_schema_contract.sql` (enforceable) |
-
-## 3. Application and Runtime Audit
-
-### 3.1 Runtime surface (actual)
-
-- `nuxt.config.ts`: minimal Nuxt 4 config, `runtimeConfig.public.appEnv` only. No Supabase runtime config, no security headers, no route rules.
-- `server/api/health.get.ts`: returns static `{status,service,timestamp}`. No DB/storage/auth check.
-- `app/pages/index.vue`: static shell page. No auth.
-- No `server/middleware/`, no `app/middleware/`, no `server/utils/` Supabase client, no API modules.
-
-### 3.2 Environment variables
-
-Source: `.env.example`.
-
-| Variable | Purpose | Public/server | Mandatory (prod) | Consumed | Validated | Finding |
-|---|---|---|---|---|---|---|
-| `NUXT_PUBLIC_APP_URL` | app URL | public | yes | not referenced in code | no | P2 missing validation/use |
-| `NUXT_PUBLIC_APP_ENV` | env label | public | yes | config default only | no | P3 |
-| `NUXT_PUBLIC_SUPABASE_URL` | Supabase URL | public | yes | not referenced | no | P1 required for integration |
-| `NUXT_PUBLIC_SUPABASE_ANON_KEY` | anon key | public (by design) | yes | not referenced | no | P1 |
-| `SUPABASE_SERVICE_ROLE_KEY` | privileged server key | server-only | conditional | not referenced | no | P0 if exposed; currently unused |
-| `SUPABASE_DB_URL` | DB connection | server-only | ops only | not referenced | no | P1 secret handling risk |
-| `SUPABASE_JWT_SECRET` | JWT secret | server-only | **should not be used by app** | not referenced | no | P1 remove/avoid; ADR 0005 uses `auth.uid()`/JWT via Supabase, not custom secret handling |
-| bucket vars | storage bucket names | server/public? | yes | not referenced | no | P2 mismatch risk vs migrations |
-| `SIGNED_URL_TTL_SECONDS` | signed URL TTL | server | yes | not referenced | no | P2 |
-| Cloudflare/cron/email/sentry vars | ops | mixed | depends | not referenced | no | P2/P3 |
-
-Findings: no runtime env schema validation; no server-only boundary enforcement in code; `.env.example` includes sensitive placeholders that must never be committed with values. No secrets found in tracked files by this audit.
-
-### 3.3 Supabase client architecture
-
-**Not implemented.** No browser/server Supabase client, no cookie/session handling, no middleware auth, no service-role server client boundary. P1 blocker.
-
-### 3.4 Production build behavior
-
-`npm run build` passes in CI. Nitro preset/output not explicitly configured for target deployment; Cloudflare deployment path not wired. No security headers, no CSP, no rate limiting, no structured logging. P2.
-
-## 4. Authentication and RBAC Audit
-
-### 4.1 Application layer
-
-Not implemented. No login/logout, no Google OAuth flow, no session middleware, no route guards, no server-side role/facility checks. P0/P1 for deployment.
-
-### 4.2 DB/RLS layer (canonical migrations)
-
-Implemented in SQL (not runtime-verified in this session): `private` RLS helpers use `auth.uid()`; active-user checks; role/facility/jurisdiction scope; super-admin guard (`is_super_admin`, trigger); append-only audit/history; storage bucket/path policies. Evidence: migrations 909-915, schema contract, pgTAP 49 assertions (CI-green on main).
-
-### 4.3 Role coverage
-
-Roles present in schema/seed model: `FACILITY_ADMIN`, `FIELD_ENGINEER`, `PLATFORM_ADMIN`, `DINAS_KESEHATAN`, `KEMENKES`. Super-admin is protected subset of `PLATFORM_ADMIN` (`users.is_super_admin` + trigger), not a casual role.
-
-### 4.4 Gaps
-
-| Gap | Severity | Notes |
+| Area | Verdict | Basis |
 |---|---|---|
-| No app authn/authz | P0 | all protected behavior absent |
-| No server-side authorization boundary | P0 | cannot trust UI-only controls when built |
-| Audit request_id/IP/UA not populated by trigger | P1 | columns exist; `write_audit_log()` does not set them |
-| No MFA/bootstrap operational procedure executed | P1 | ADR 0009 requires controlled bootstrap; not implemented/verified |
-| Inactive-user enforcement only in DB helpers | P2 | app must also enforce session denial |
+| Repository build and unit tests | Pass (local) | lint, typecheck, 15 test files, production build, Worker dry-run |
+| Database baseline (clean room) | Authored and CI-gated; not executed on this host | 23 migrations, 104 pgTAP assertions, enforceable schema contract |
+| Application surface | Auth and session only | 13 API endpoints (12 under /api/v1 plus health), 7 pages; no business modules |
+| Cloudflare topology | Code-consistent, not runtime-proven | Service binding, Durable Object class and `v1` SQLite migration verified statically and by dry-run |
+| Hosted Supabase reconciliation | **Blocked** | OD-01/OD-02; no read-only inventory or backup in this phase |
+| Staging environment | Specified, not created | [`STAGING_ENVIRONMENT.md`](STAGING_ENVIRONMENT.md) |
+| Production deployment | **Blocked** | No approved remote reconciliation, backup, or production Cloudflare resources |
 
-## 5. Remote Supabase Inventory
+The repository is internally consistent enough to provision isolated staging. It is not evidence of production readiness.
 
-**Blocked / not executed (read-only access unavailable).** No remote API/DB credentials available; no remote inspection performed.
+## 2. Verified repository state
 
-Historical snapshot (from existing repo docs, not re-verified):
-- Project ref `uitozuuuvypkqdnslsij`, name `ihss`, region `ap-northeast-1`, PG 17.11.
-- ~51 remote migration records, 28 public tables, 22 auth users, 1 storage bucket, 0 objects, custom `audit` schema with partitions.
+| Item | Value | Source |
+|---|---|---|
+| Migrations | 23, ordered `20261207090000`–`20261208015000` | `supabase/migrations/` |
+| Public tables | 21 | `supabase/scripts/verify_schema_contract.sql` |
+| Enums | 16 | schema contract |
+| Storage buckets | 8, all private | migrations 091200 and 091400 |
+| Required functions | 11 | schema contract |
+| Required triggers | 8 | schema contract |
+| pgTAP files | 4 | `supabase/tests/` |
+| pgTAP assertions | 104 (26 + 30 + 42 + 6) | `SELECT plan(n)` |
+| PostgreSQL target | 17 | `supabase/config.toml` `major_version = 17`; CI asserts `17.*` |
+| Node target | 22.22.3 | `.nvmrc`, `engines.node >= 22.22.3` |
+| Nuxt | 4.6.4, **devDependency** (build-time only) | `package.json` |
+| Wrangler | 4.171.1 (devDependency) | `package.json` |
+| Runtime dependencies | 7 | `package.json` |
+| Application Worker name | `ihss` | `wrangler.jsonc` |
+| Rate-limiter Worker name | `ihss-rate-limiter` | `cloudflare/rate-limiter/wrangler.jsonc` |
+| Durable Object | `RateLimitCounter`, binding `LIMITERS`, SQLite migration `v1` | limiter config |
+| Service binding | `IHSS_RATE_LIMITER` → `ihss-rate-limiter` | `wrangler.jsonc` |
+| Compatibility dates | app and limiter `2026-12-08` | both configs |
+| Generated app compat flags | `["no_nodejs_compat_v2"]` | `.output/server/wrangler.json` |
 
-Required read-only inspection before deployment planning:
-- `supabase_migrations.schema_migrations` (or equivalent) rows
-- schemas/tables/views/functions/triggers/policies/grants/extensions
-- Auth users/providers/config
-- Storage buckets/objects/policies
-- compare against clean-room schema from 16 canonical migrations
+## 3. Application surface (actual, not planned)
 
-## 6. Migration Reconciliation Findings
+| Area | Implemented |
+|---|---|
+| Auth routes | login, logout, refresh, session, MFA enroll/verify/status, change-password, password, password forgot/reset |
+| Other API | `GET /api/health`, `GET /api/v1/me` |
+| Server utilities | audit, auth-contract, cloudflare-env, identity, mfa, password-change, permissions, rate-limit, rbac, runtime-env, supabase |
+| Server middleware | CSRF/origin guard |
+| Server plugins | request-scoped environment check |
+| Client | login, MFA, change-password, forgot/reset, dashboard, index; global auth middleware |
+| Business modules | **None.** No equipment, distribution, testing, training, handover, ticket, PM, notification, file, or report route exists. |
 
-| Item | Local | Remote (historical) | Risk | Treatment |
-|---|---:|---:|---|---|
-| Migration files/records | 16 canonical | 51 records | P0 | No reset/push/repair. Build full reconciliation matrix with read-only evidence. |
-| Schema shape | 21 public tables, 16 enums, 8 buckets expected | 28 public tables, 1 bucket, `audit` schema | P0 | Classify legacy/managed/app-owned objects. |
-| Auth users | seed/test only | 22 users | P1 | Preserve; do not delete. Data disposable does not authorize auth deletion. |
-| `audit` schema | not in canonical migrations | exists (partitioned) | P1 | Treat as managed/legacy until classified; do not drop. |
+Consequences: the release candidate cannot be validated against business workflows. Auth, session, RBAC helpers, audit capture, and rate limiting are the only runtime behaviours that can be exercised.
 
-**Prohibited:** `supabase db push`, `supabase db reset --linked`, `supabase migration repair`, remote SQL DDL/DML destructive ops, bucket/auth changes.
+## 4. Cloudflare architecture findings
 
-## 7. Storage and Audit Trail Findings
+Verified statically and by Wrangler dry-run:
 
-### Storage
-- Canonical buckets (migrations 912/914): `evidence`, `pm-proofs`, `handover-docs`, `qr-codes`, `training-docs`, `service-reports`, `distribution-receipts`, `uji-fungsi-docs` (private).
-- Remote historical: 1 bucket, 0 objects. P1 mismatch.
-- No app upload/download code. No signed URL flow implemented. P1.
+1. The application Worker is generated by Nitro `cloudflare_module`; the deployable config is `.output/server/wrangler.json`, not the root `wrangler.jsonc`.
+2. The root `wrangler.jsonc` is a merge template. Running `wrangler deploy --dry-run --config wrangler.jsonc` fails because it has no `main` or `assets`; validation must use the generated config after `npm run build`.
+3. The generated config contains `main`, the `ASSETS` binding, the `IHSS_RATE_LIMITER` service binding, `NUXT_PUBLIC_APP_ENV`, and the `no_nodejs_compat_v2` compatibility flag.
+4. The rate-limiter Worker validates exactly four keys, accepts only a 64-hex key and a 16–128 character token, and bounds `max` to 1–1000 and `windowMs` to 1 s–1 h.
+5. Reservations are serialized per Durable Object. Cross-key atomicity is not claimed.
+6. Failure behavior is fail-closed: missing binding, missing HMAC secret, missing trusted IP, or limiter 5xx returns `503 DEPENDENCY_UNAVAILABLE`.
+7. The app secret `IHSS_RATE_LIMIT_HMAC_SECRET` is never sent to the limiter; only HMAC-SHA256 hashes cross the service boundary.
+8. Neither Worker declares a route or custom domain. The root app config does not set `workers_dev: false`, so an unprotected `workers.dev` URL is possible on first deploy. Staging must disable it or place it behind Cloudflare Access.
 
-### Audit trail
-- DB: `audit_log` append-only trigger + deny mutation trigger; trigger captures user/actor/action/table/record/before/after. P1 gap: request_id/ip/user_agent not populated.
-- App: no audit middleware/context. P1.
+Runtime assumptions that remain unproven: real Durable Object SQLite semantics, concurrency under a burst, service-binding failure propagation, Worker secret availability, Nuxt runtime-config injection, and Supabase Auth MFA/recovery/email flows. See [`STAGING_ENVIRONMENT.md`](STAGING_ENVIRONMENT.md) §3.5.
 
-## 8. Backup and Restore Readiness
+## 5. Documentation inconsistencies found and resolved
 
-No backup/restore executed. Required before any remote action:
-- DB backup (schema + data) with verified restore test in isolated env.
-- Migration history export.
-- Auth config/user export (read-only).
-- Storage bucket config + object manifest.
-- Functions/triggers/policies/extensions/custom schemas (`audit`, `private`) included.
-- Restore verification checklist (counts, constraints, RLS, auth, storage metadata).
+| Document | Inconsistency | Resolution |
+|---|---|---|
+| `supabase/README.md` | 14 migrations, PostgreSQL 15, 22 assertions, no `is_super_admin`, OD-13 buckets missing | Rewritten: 23 migrations, PG17, 104 assertions, super-admin present, 8 buckets |
+| `docs/IMPLEMENTATION_READINESS.md` | Branch `codex/ihss-specification-completion`, 16 migrations, 49 assertions, super-admin absent, "app has 2 tests" | Rewritten to current counts and actual application surface |
+| `docs/DEPLOYMENT_READINESS_REPORT.md` | Audited `main@350c225`; claimed no auth, no middleware, no env validation | Rewritten to `c0b9f6b` with current code |
+| `docs/OPEN_DECISIONS.md` | OD-01 said 55/14 migrations; OD-13 said buckets absent; OD-07 said unimplemented | Statuses corrected; OD-13 closed; OD-07 partially implemented |
+| `docs/TECH_STACK.md` | "No Wrangler config exists"; Drizzle presented as current; super-admin "does not exist" | Corrected: Wrangler configs exist, Drizzle is target-only, super-admin exists |
+| `docs/ARCHITECTURE.md` | Queues/Cron/Sentry/Drizzle/Realtime presented as current; 5 MB upload; 6 buckets | Added implementation-status section; corrected bucket list and limits |
+| `docs/PRODUCTION_CONFIG_REFERENCE.md` | Literal `\n` in a bullet; no staging names | Fixed; staging vars and bindings added |
+| `docs/RELEASE_CANDIDATE_CHECKLIST.md` | 49 assertions; no staging gates | Rewritten with 104 assertions and staging isolation gates |
+| `.github/workflows/production-deploy.yml` | Referenced `docs/DEPLOYMENT_RUNBOOK.md` and `docs/BACKUP_RESTORE_RUNBOOK.md`, which did not exist | Both runbooks created |
 
-## 9. Deployment and Rollback Plan (proposed, not executed)
+## 6. CI status
 
-1. Read-only remote inventory + reconciliation matrix approval.
-2. Backup + restore verification in isolated environment.
-3. Explicit approval gate (project ref, scope, backup proof, maintenance window).
-4. Reconcile migration history strategy (reviewed separately) — no blind repair.
-5. Apply reviewed migration plan (not `db push`/`reset --linked`).
-6. Configure/verify Auth providers and Storage buckets (approved only).
-7. Bootstrap super-admin/MFA (controlled procedure).
-8. Deploy app with validated env.
-9. Run read-only smoke tests first; approved write tests with test accounts only.
-10. Rollback: app rollback first; DB rollback only via backup/PITR/forward-fix per change type.
+Local verification on this branch (macOS, Node `v22.23.5`, npm `10.5.0`):
 
-## 10. Production Smoke-Test Matrix (spec)
+| Check | Result |
+|---|---|
+| `npm run lint` | pass |
+| `npm run typecheck` | pass |
+| `npm run test` | pass, 15 files, 83 tests |
+| `npm run build` | pass |
+| `npm run test:worker` | pass (limiter dry-run) |
+| `wrangler deploy --dry-run --config .output/server/wrangler.json` | pass |
+| `wrangler deploy --dry-run --config cloudflare/rate-limiter/wrangler.staging.jsonc` | pass |
+| `npm audit --omit=dev` | pass, 0 production vulnerabilities |
+| `npm audit` | 1 high (`tar` under the Nuxt build tree), report-only |
 
-| ID | Area | Role | Action | Expected | Evidence |
-|---|---|---|---|---|---|
-| SMK-AUTH-001 | Auth | anon | open protected route | redirect/login required | screenshot/HTTP |
-| SMK-AUTH-002 | Auth | valid user | Google login | session created, active user only | session + audit |
-| SMK-AUTH-003 | Auth | inactive user | login | denied | HTTP/audit |
-| SMK-RBAC-001 | RBAC | FACILITY_ADMIN | read other facility equipment | denied | API/DB result |
-| SMK-RBAC-002 | RBAC | PLATFORM_ADMIN | admin action | allowed per matrix | API/audit |
-| SMK-RBAC-003 | RBAC | non-super-admin | set is_super_admin | denied | DB error |
-| SMK-APP-001 | App | auth user | dashboard/list | loads, scoped | screenshot |
-| SMK-FILE-001 | Storage | authorized | upload/download receipt | signed URL, scoped | object+metadata |
-| SMK-AUDIT-001 | Audit | admin | privileged mutation | audit row created | DB row |
-| SMK-OPS-001 | Ops | anon | /api/health | 200 ok | HTTP |
+Not executed locally:
 
-Read-only-safe now: SMK-OPS-001, unauthenticated route checks once routes exist. All others require implemented app + approved test accounts/data.
+- `supabase start`, `db reset`, `db lint`, `test db`, seed idempotency, schema contract. No Docker on this host.
+- Any hosted Supabase read or write.
+- Any Cloudflare deployment or runtime request.
 
-## 11. Issues Fixed
+Remote CI (GitHub Actions) for this branch could not be read from this session: no `gh` CLI or GitHub token. The workflow definitions are correct by inspection; the exact-head run links must be supplied by someone with repository access. Do not claim a green remote run without a link.
 
-Phase 2 safe repo fixes (no remote changes):
-- Runtime env validation added (`server/utils/runtime-env.ts`, `server/plugins/env-check.ts`, `tests/runtime-env.test.ts`).
-- `.env.example` hardened (removed `SUPABASE_JWT_SECRET`, added missing canonical bucket vars, clarified server-only).
-- `nuxt.config.ts` baseline security headers + explicit runtimeConfig keys.
-- Manual guarded no-op deploy workflow added (`.github/workflows/production-deploy.yml`).
-- Remediation/config/reconciliation/release docs added.
+## 7. Staging readiness
 
-## 12. Outstanding Blockers and Risks
+| Requirement | State |
+|---|---|
+| Isolated Worker names | Defined: `ihss-staging`, `ihss-rate-limiter-staging` |
+| Config transform with production guards | Implemented and unit-tested |
+| Rate-limiter staging config | Added |
+| Staging deployment workflow | Added, `workflow_dispatch` only, GitHub `staging` Environment |
+| Separate Supabase project | **Not created** |
+| Staging secrets | **Not provisioned** |
+| Staging migrations and seeds | **Not applied** |
+| Backup and restore rehearsal | **Not executed** |
+| Cloudflare Access or staging hostname | **Not configured** |
 
-| ID | Sev | Description | Impact |
+## 8. Blockers and risks
+
+| ID | Severity | Description | Unblock |
 |---|---|---|---|
-| BLK-001 | P0 | Remote Supabase not inspected read-only this session | cannot reconcile/deploy |
-| BLK-002 | P0 | Migration history divergence (51 remote vs 16 local, historical) | reset/push unsafe |
-| BLK-003 | P0 | App auth/RBAC/storage/audit integration not implemented | no deployable product |
-| BLK-004 | P1 | Audit correlation fields not populated by trigger | incomplete audit evidence |
-| BLK-005 | P1 | Env validation / secret handling not implemented | runtime/security risk |
-| BLK-006 | P1 | Backup/restore not verified | no safe recovery |
-| BLK-007 | P2 | Production hardening missing (headers/rate limit/logging/health depth) | ops risk |
+| B-01 | P0 | Hosted production schema divergence (OD-01) | Read-only inventory, verified backup, restore rehearsal, reviewed manifest, owner approval |
+| B-02 | P0 | Staging Supabase project does not exist | Owner approval, project creation, ref and region recorded |
+| B-03 | P0 | Business modules are not implemented | Product engineering work; not an infrastructure blocker |
+| B-04 | P1 | No deployed runtime proof of Durable Object or service binding | Staging deployment and concurrency smoke test |
+| B-05 | P1 | `workers_dev` is not disabled in the root app config | Disable or protect with Cloudflare Access before any deploy |
+| B-06 | P1 | Generated app config disables Node compatibility | Confirm the bundle starts; add Node compat only if a required API fails |
+| B-07 | P1 | No production backup/restore rehearsal | [`BACKUP_RESTORE_RUNBOOK.md`](BACKUP_RESTORE_RUNBOOK.md) |
+| B-08 | P1 | Full dependency audit still reports `tar` (build-time) | Track upstream; no compatible safe override today |
+| B-09 | P2 | CI run evidence not readable in this session | Repository admin supplies run URLs for the exact SHA |
+| B-10 | P2 | Email provider and quotas unvalidated (OD-09) | Staging email proof |
 
-## 13. Files Created or Modified
+## 9. Claims explicitly not made
 
-- `docs/DEPLOYMENT_READINESS_REPORT.md`
-- `docs/REMEDIATION_REGISTER.md`
-- `docs/MIGRATION_RECONCILIATION_MANIFEST.md`
-- `docs/PRODUCTION_CONFIG_REFERENCE.md`
-- `docs/RELEASE_CANDIDATE_CHECKLIST.md`
-- `server/utils/runtime-env.ts`
-- `server/plugins/env-check.ts`
-- `tests/runtime-env.test.ts`
-- `.env.example`
-- `nuxt.config.ts`
-- `.github/workflows/production-deploy.yml`
+1. No staging or production deployment occurred.
+2. No Durable Object ran in the Cloudflare runtime.
+3. No service binding was exercised over the network.
+4. No hosted Supabase schema, Auth, or Storage change was made.
+5. No database migration was executed on this host.
+6. No backup or restore was performed.
+7. No remote CI run is claimed green.
+8. No business workflow was tested because none is implemented.
+9. No production-readiness or data-residency compliance claim is made.
 
-## 14. Commits and GitHub Actions Results
+## 10. Production restrictions confirmed
 
-- Audit branch: `audit/deployment-readiness-20261208` (no code changes). 
-- Baseline verified: main `350c225`, CI run 48028547219 success (PG17/lint/pgTAP/seed/schema-contract/app checks all green).
-
-## 15. Final Deployment Readiness Assessment
-
-**Not ready for deployment.**
-
-Clean-room CI is green for the canonical schema baseline, but remote reconciliation is unverified, app integration is not implemented, and no backup/restore/approval gate exists. Next safe step: read-only remote Supabase inspection + migration reconciliation matrix + backup/restore rehearsal in isolated environment.
+- No production deployment.
+- No hosted production Supabase change.
+- No production Cloudflare resource, route, DNS, secret, binding, or Durable Object migration.
+- No destructive remote operation.
+- No merge of PR #32.
+- Staging provisioning remains a separate, approval-gated activity.

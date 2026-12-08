@@ -1,57 +1,104 @@
-# Production Config Reference
+# Production and Staging Config Reference
 
-## Public runtime configuration
+> Values only. No secret value belongs in this repository, a build log, an API response, or a client bundle.
+> Staging resource names and isolation rules: [`STAGING_ENVIRONMENT.md`](STAGING_ENVIRONMENT.md).
 
-- `NUXT_PUBLIC_APP_URL`: canonical browser origin, including scheme and optional port.
-- `NUXT_PUBLIC_APP_ENV`: `development`, `staging`, or `production`.
-- `NUXT_PUBLIC_SUPABASE_URL`: Supabase project URL.
-- `NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: preferred public key; `NUXT_PUBLIC_SUPABASE_ANON_KEY` remains supported for compatibility.
+## 1. Public runtime configuration
 
-Only public Supabase URL and publishable/anon keys may be exposed to browser code.
-
-## Server-only secrets
-
-- `NUXT_SUPABASE_SERVICE_ROLE_KEY`: server-only runtime-config option for Node-compatible hosting.\n- `NUXT_IHSS_RATE_LIMIT_HMAC_SECRET`: private runtime-config secret for local Node development only (minimum 32 random characters); it is ignored outside `development` and never substitutes for the request-scoped Cloudflare Worker secret.
-- `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY`: Cloudflare Worker secret binding exposed through the request-scoped Worker environment.
-- `SUPABASE_DB_URL`: operations/migration use only; never a runtime client secret.
-
-Never prefix a service-role/secret key with `NUXT_PUBLIC_`. Never put it in a browser bundle, API response, client-readable cookie, or application log.
-
-## Cloudflare runtime bindings
-
-The application code reads Worker bindings from request-scoped Nitro Cloudflare context. It does not rely on Node `process.env` at request time.
-
-Required production bindings:
-
-| Binding | Type | Purpose |
+| Variable | Values | Notes |
 |---|---|---|
-| `SUPABASE_SECRET_KEY` | Worker secret | Server-only Supabase Admin API operations |
-| `IHSS_RATE_LIMITER` | Service binding to Worker `ihss-rate-limiter` | Shared authentication and recovery rate limits |
-| `IHSS_RATE_LIMIT_HMAC_SECRET` | Worker secret, minimum 32 random characters | Request-scoped HMAC-SHA256 key for rate-limit key pseudonymization and anonymous login-failure audit identifier fingerprints (never logged; no raw identifier fallback) |
+| `NUXT_PUBLIC_APP_URL` | canonical origin with scheme | Required in production; CSRF origin check uses it |
+| `NUXT_PUBLIC_APP_ENV` | `development`, `staging`, `production` | `production` activates fail-closed checks |
+| `NUXT_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` | Staging must not use the production ref |
+| `NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | public key | Preferred |
+| `NUXT_PUBLIC_SUPABASE_ANON_KEY` | public key | Supported fallback |
 
-The separate Worker source is in `cloudflare/rate-limiter/`. It uses one SQLite-backed Durable Object per HMAC-SHA256 rate-limit key. Its namespace binding is named `LIMITERS` and targets `RateLimitCounter`.
+Only the Supabase URL and publishable/anon key may reach the browser. The environment check rejects public keys whose names imply a service role, DB URL, JWT secret, or password.
 
-**Deployment blocker:** this repository change does not deploy the rate-limit Worker, create its Durable Object namespace, or attach the `IHSS_RATE_LIMITER` service binding to the application. Production login and password-recovery requests fail closed with `503 DEPENDENCY_UNAVAILABLE` until those platform prerequisites are configured and verified. Do not remove the fail-closed behavior to make local or staging tests pass.
+## 2. Server-only secrets
 
-## Supabase SSR cookies
+| Variable | Where | Purpose |
+|---|---|---|
+| `NUXT_SUPABASE_SERVICE_ROLE_KEY` | Node-compatible hosting runtime config | Server-only Supabase admin operations |
+| `SUPABASE_SECRET_KEY` | Cloudflare Worker secret | Preferred Cloudflare service key binding |
+| `SUPABASE_SERVICE_ROLE_KEY` | Cloudflare Worker secret | Supported fallback binding |
+| `IHSS_RATE_LIMIT_HMAC_SECRET` | Cloudflare Worker secret, minimum 32 random characters | HMAC-SHA256 key for rate-limit keys and anonymous login-failure fingerprints |
+| `NUXT_IHSS_RATE_LIMIT_HMAC_SECRET` | local Node development only | Ignored outside `development`; never substitutes for the Worker secret |
+| `SUPABASE_DB_URL` | operations only | Migrations/backup; never a runtime client secret |
 
-The app uses `@supabase/ssr` with request-scoped `getAll` / `setAll` cookie handling. Supabase owns access/refresh token storage and rotation in its cookie family, normally `sb-<project-ref>-auth-token` plus chunks when necessary. The CSRF cookie is separate:
+Never prefix a service-role/secret key with `NUXT_PUBLIC_`. Never place one in a browser bundle, API response, client-readable cookie, or application log.
+
+## 3. Cloudflare runtime bindings
+
+The application reads Worker bindings from the request-scoped Nitro Cloudflare context. It does not rely on `process.env` at request time.
+
+### 3.1 Application Worker
+
+| Binding | Type | Production | Staging |
+|---|---|---|---|
+| `SUPABASE_SECRET_KEY` | Worker secret | `SUPABASE_SECRET_KEY` | staging-only secret |
+| `IHSS_RATE_LIMIT_HMAC_SECRET` | Worker secret, 32+ chars | production value | new staging value |
+| `IHSS_RATE_LIMITER` | Service binding | `ihss-rate-limiter` | `ihss-rate-limiter-staging` |
+| `ASSETS` | Static assets | generated by Nitro | generated by Nitro |
+| `NUXT_PUBLIC_*` | Vars | build/deploy values | injected by `scripts/prepare-staging-worker-config.mjs` |
+
+### 3.2 Rate-limiter Worker
+
+| Item | Value |
+|---|---|
+| Worker | `ihss-rate-limiter` (prod), `ihss-rate-limiter-staging` (staging) |
+| Durable Object binding | `LIMITERS` → `RateLimitCounter` |
+| Storage | SQLite |
+| Migration | tag `v1`, `new_sqlite_classes: ["RateLimitCounter"]` |
+| Public route | none; `workers_dev: false` |
+
+**Deployment blocker:** this repository does not deploy either Worker, create the Durable Object namespace, or attach the service binding. Production auth and password-recovery requests fail closed with `503 DEPENDENCY_UNAVAILABLE` until those platform prerequisites are configured and verified. Do not remove fail-closed behaviour to make local or staging tests pass.
+
+## 4. Supabase SSR cookies
+
+The app uses `@supabase/ssr` with request-scoped `getAll` / `setAll` cookie handling. Supabase owns access/refresh token storage and rotation in its cookie family, normally `sb-<project-ref>-auth-token` plus chunks.
 
 - `ihss_csrf`: readable by the browser, SameSite=Lax, Path=/.
 - Supabase session cookie family: server-managed, HttpOnly, SameSite=Lax, Secure in production, Path=/.
 
 Do not configure artificial short refresh-cookie expiries.
 
-## Storage (canonical bucket names)
+## 5. Storage
 
-- `evidence`, `pm-proofs`, `handover-docs`, `qr-codes`, `training-docs`, `service-reports`, `distribution-receipts`, `uji-fungsi-docs`.
+Canonical private buckets: `evidence`, `pm-proofs`, `handover-docs`, `qr-codes`, `training-docs`, `service-reports`, `distribution-receipts`, `uji-fungsi-docs`.
 
-## Security and operations
+| Limit | Value | Source |
+|---|---|---|
+| Global Storage file size | 10 MiB | `supabase/config.toml` |
+| Most buckets | 10 MiB | migrations |
+| `qr-codes` | 1 MiB | migration |
+| MIME types | PDF, JPEG, PNG; PNG/SVG for `qr-codes` only | migrations |
+| Signed URL TTL | 3600 s | `SIGNED_URL_TTL_SECONDS` |
+
+## 6. Security and operations
 
 - Missing required production Supabase configuration fails closed in the request environment check.
-- Missing rate-limit service binding fails closed for protected auth request paths.
+- Missing rate-limit service binding or HMAC secret fails closed for protected auth paths.
 - All unsafe API requests require a valid Origin matching `NUXT_PUBLIC_APP_URL`. Login and recovery token checks may be exempt from CSRF-token equality but never from Origin validation.
 - Regular logout uses Supabase `local` scope; password change uses `others`; password recovery uses `global`.
 - Super-admin access requires AAL2. First-login users are restricted to the password-change flow.
-- The bootstrap script is offline/manual. It is never invoked by app startup, CI, or production deployment workflows.
-- No remote Supabase configuration, Auth, Storage, database, or application deployment was changed as part of repository remediation.
+- The bootstrap script is offline/manual. It is never invoked by app startup, CI, or a deployment workflow. It refuses a hosted target unless `BOOTSTRAP_ALLOW_PRODUCTION=true` and refuses a project ref other than the pinned one.
+- The staging config transform refuses the production project ref and the production Worker name.
+
+## 7. Staging environment variable checklist
+
+| Name | Kind | Where |
+|---|---|---|
+| `STAGING_APP_URL` | variable | GitHub `staging` Environment |
+| `STAGING_SUPABASE_URL` | variable | GitHub `staging` Environment |
+| `STAGING_SUPABASE_ANON_KEY` | variable | GitHub `staging` Environment |
+| `CLOUDFLARE_API_TOKEN` | secret | GitHub `staging` Environment |
+| `CLOUDFLARE_ACCOUNT_ID` | secret | GitHub `staging` Environment |
+| `STAGING_SUPABASE_SECRET_KEY` | secret | GitHub `staging` Environment |
+| `STAGING_RATE_LIMIT_HMAC_SECRET` | secret | GitHub `staging` Environment |
+
+No production value is reused in staging.
+
+## 8. Change history
+
+No remote Supabase configuration, Auth, Storage, database, or application deployment was changed as part of repository remediation.

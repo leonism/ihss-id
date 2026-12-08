@@ -32,8 +32,28 @@ IHSS is a multi-tenant operational system for the Indonesian primary-health equi
 | Identity provider | Supabase Auth. No parallel password store. |
 | Authoritative data store | Supabase PostgreSQL. |
 | Primary runtime | Nuxt 4 on Cloudflare Workers (Nitro `cloudflare_module` preset). |
-| Async runtime | Cloudflare Queues + Cron Triggers through Nitro hooks. |
-| File store | Supabase Storage, private buckets, signed URLs on demand. |
+| Async runtime | **Target only.** Cloudflare Queues + Cron Triggers are not implemented. |
+| File store | Supabase Storage, private buckets, signed URLs on demand (schema and policies only; no upload route). |
+
+## 1.0 Implementation status (2026-12-09)
+
+This document describes the target architecture. The repository currently implements only the foundation below. Treat every other component in this document as a target, not as deployed behaviour.
+
+| Area | Implemented | Notes |
+|---|---|---|
+| Auth and session | Yes | Supabase Auth, HttpOnly cookies, MFA gate, first-login gate |
+| Server authorization | Yes | Permission and scope helpers; enforced on auth routes |
+| Database schema, RLS, triggers | Yes (CI-gated) | 23 migrations, 21 tables, 104 pgTAP assertions |
+| Audit capture | Yes | Auth events persisted with request id, IP, user agent; row triggers do not populate correlation fields |
+| Authentication rate limiting | Yes (mock-tested) | App Worker → service binding → limiter Worker → Durable Object |
+| Business modules | **No** | No equipment, distribution, testing, training, handover, ticket, PM, file, or report route |
+| Drizzle ORM | **No** | Target decision in ADR 0008; not installed or used |
+| Cloudflare Queues / Cron | **No** | No queue, consumer, or scheduled handler exists |
+| Supabase Realtime | **No** | No subscription code exists |
+| Sentry | **No** | No SDK or configuration exists |
+| Pinia / TanStack Query / Zod / i18n / PWA | **No** | Target client stack; the current client is minimal Vue |
+
+Diagrams below show the intended system. A component appearing in a diagram is not evidence that it exists.
 
 ## 1.1 Business capabilities
 
@@ -341,6 +361,8 @@ flowchart TB
     WK2 -.-> SENTRY
 ```
 
+This diagram is the target topology. Queues, Cron, and Sentry are not implemented. The implemented edge topology is the application Worker plus the rate-limiter Worker and its Durable Object; see [`STAGING_ENVIRONMENT.md`](STAGING_ENVIRONMENT.md) §2.
+
 # 3. Application Layers
 
 | Layer | Location | Responsibility | Must not contain |
@@ -432,8 +454,10 @@ UI visibility is not a security boundary.
 | `training-docs` | Training documents | Field Engineer / Platform Admin | Facility scope |
 | `service-reports` | BA Penyelesaian Keluhan | Platform Admin | Ticket scope |
 | `qr-codes` | Generated QR images | Platform Admin | Scope of equipment |
+| `distribution-receipts` | Distribution receipt evidence | Platform Admin / Facility Admin (own distribution) | Distribution scope |
+| `uji-fungsi-docs` | Functional-test evidence | Field Engineer (assigned) / Platform Admin | Equipment scope |
 
-Rules: private buckets only; 5 MB per file; PDF, JPG, PNG, DOC, DOCX; object path `<entity_type>/<entity_id>/<uuid>-<name>`; metadata in `file_attachments`; signed URL TTL 3600 seconds; uploads validated server-side before a signed URL is issued; rejected files never reach Storage.
+Rules: private buckets only; 10 MiB per file (1 MiB for `qr-codes`); PDF, JPEG, PNG; `qr-codes` also accepts SVG; object path `<entity_type>/<entity_id>/<uuid>-<name>`; metadata in `file_attachments`; signed URL TTL 3600 seconds; uploads validated server-side before a signed URL is issued; rejected files never reach Storage. Each bucket maps to exactly one entity type through `public.storage_bucket_type_ok`.
 
 # 8. Notifications and Background Jobs
 
@@ -474,17 +498,20 @@ Only two workflows are offline-capable in the baseline: **fault-ticket creation 
 
 ## 10.2 Selected deployment
 
-| Item | Decision |
-|---|---|
-| Preset | `cloudflare_module` |
-| Node compatibility | `nodejs_compat` flag enabled by Nitro; CI uses Node 22 |
-| Static assets | Served by the Worker via Nitro |
-| User data path | Supabase HTTPS (PostgREST/Auth/Storage) with user JWT |
-| Reporting data path | Drizzle over Hyperdrive/Supavisor, read-only service scope |
-| Queue | One queue `ihss-jobs` with typed message union |
-| Cron | SLA every 15 minutes; PM daily at 23:00 UTC |
-| Secrets | Worker secrets; never in `wrangler.json` vars or the client bundle |
-| Local dev | `nuxt dev` for UI; `wrangler dev` for Worker bindings; Supabase CLI for the local stack |
+| Item | Decision | Implemented |
+|---|---|---|
+| Preset | `cloudflare_module` | Yes |
+| Node compatibility | The generated Worker config contains `compatibility_flags: ["no_nodejs_compat_v2"]`; Node compatibility is not enabled | Yes (as generated) |
+| Static assets | Served by the Worker via the `ASSETS` binding | Yes |
+| User data path | Supabase HTTPS (PostgREST/Auth/Storage) with user JWT | Yes for auth; no business data path |
+| Reporting data path | Drizzle over Hyperdrive/Supavisor, read-only service scope | No |
+| Queue | One queue `ihss-jobs` with typed message union | No |
+| Cron | SLA every 15 minutes; PM daily at 23:00 UTC | No |
+| Rate limiting | App Worker → `IHSS_RATE_LIMITER` service binding → `ihss-rate-limiter` → `LIMITERS` Durable Object (`RateLimitCounter`, SQLite, migration `v1`) | Yes in code; not deployed |
+| Secrets | Worker secrets; never in `wrangler.json` vars or the client bundle | Yes in code |
+| Local dev | `nuxt dev` for UI; `wrangler dev` for Worker bindings; Supabase CLI for the local stack | Yes |
+
+The deployable app config is generated at `.output/server/wrangler.json`. The root `wrangler.jsonc` is a merge template and cannot be dry-run on its own. Staging names, secrets, and isolation rules are in [`STAGING_ENVIRONMENT.md`](STAGING_ENVIRONMENT.md).
 
 ## 10.3 Known limitations
 
@@ -495,6 +522,8 @@ Only two workflows are offline-capable in the baseline: **fault-ticket creation 
 - The project must run in an approved data-residency region (open decision OD-02).
 
 # 11. Audit and Observability
+
+> **Implementation status (2026-12-09):** audit capture is implemented for authentication service events and by database row triggers. Sentry, structured request logging, and metrics dashboards are **not** implemented. The bullets below mix current behaviour with target behaviour.
 
 - Database triggers capture row-level CREATE/UPDATE/DELETE/STATUS_CHANGE for critical tables.
 - Services capture events with no row change: LOGIN, LOGOUT, LOGIN_FAILURE, PASSWORD_CHANGE, EXPORT, FILE_UPLOAD, FILE_DELETE, ROLE_ASSIGNED, ROLE_REVOKED, PERMISSION_CHANGED, SYSTEM_JOB_EXECUTION.

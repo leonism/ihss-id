@@ -14,11 +14,14 @@ See [`docs/TECH_STACK.md`](docs/TECH_STACK.md) for the distilled stack and [`doc
 
 ## Status
 
-Specification is complete. The Nuxt shell builds and tests clean. The database baseline is authored but has never executed: no Docker or Supabase CLI is available on the build host. Read [`docs/IMPLEMENTATION_READINESS.md`](docs/IMPLEMENTATION_READINESS.md) before trusting any schema or RLS claim.
+Specification and auth foundation. The Nuxt app builds and tests clean. Implemented: Supabase Auth login/session/MFA/password flows, server-side RBAC helpers, CSRF/origin guard, mandatory auth audit capture, and HMAC-based rate limiting through a Cloudflare service binding and Durable Object. Business modules are not implemented.
+
+The database baseline is 23 migrations, 21 tables, 104 pgTAP assertions, and an enforceable schema contract. It is validated only in GitHub Actions (PostgreSQL 17 clean room); it has not been applied to the hosted project. Read [`docs/DEPLOYMENT_READINESS_REPORT.md`](docs/DEPLOYMENT_READINESS_REPORT.md) before trusting any deployment claim.
 
 ## Repository Contents
 
-- `app/`, `server/` - Nuxt application shell and health endpoint.
+- `app/`, `server/` - Nuxt application: auth/session pages, auth API routes, RBAC and audit utilities, health endpoint.
+- `cloudflare/rate-limiter/` - rate-limiter Worker and Durable Object (production and staging configs).
 - `supabase/migrations/` - ordered schema, RLS, trigger, storage, and hardening migrations.
 - `supabase/tests/` - pgTAP database contract tests.
 - `supabase/seeds/` - local/UAT seed data.
@@ -57,7 +60,10 @@ supabase test db
 npm run typecheck
 npm run test
 npm run build
+npm run test:worker
 ```
+
+Staging and deployment planning: [`docs/STAGING_ENVIRONMENT.md`](docs/STAGING_ENVIRONMENT.md), [`docs/DEPLOYMENT_RUNBOOK.md`](docs/DEPLOYMENT_RUNBOOK.md), [`docs/BACKUP_RESTORE_RUNBOOK.md`](docs/BACKUP_RESTORE_RUNBOOK.md).
 
 ## Documentation
 

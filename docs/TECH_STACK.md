@@ -5,6 +5,8 @@
 
 Consolidated technology stack information distilled from all IHSS markdown documents in `docs/`. This version reflects the target open-source stack: **Nuxt.js + Supabase + Cloudflare**, with Supabase providing the backend (PostgreSQL), Auth, Email, and Storage, and platform controls including **RBAC** and an immutable **Audit Log (Log Audit)** trail.
 
+> **Implementation status (2026-12-09):** this is the target stack, not a description of current runtime behaviour. Installed today: Nuxt 4, Supabase SSR/JS, Tailwind 4, Reka UI, and Wrangler. Drizzle, Zod, Pinia, TanStack Query, i18n, PWA, Chart.js, Sentry, Queues, and Cron are **not** installed or implemented. Auth, session, RBAC helpers, audit capture, and rate limiting are implemented. See [`DEPLOYMENT_READINESS_REPORT.md`](DEPLOYMENT_READINESS_REPORT.md) §3 and [`ARCHITECTURE.md`](ARCHITECTURE.md) §1.0.
+
 ## Table of Contents
 
 - [IHSS Tech Stack Distillation](#ihss-tech-stack-distillation)
@@ -152,7 +154,7 @@ flowchart LR
 
 - **Frontend**: Nuxt.js (latest) + Tailwind + shadcn-vue provides a familiar open-source Vue stack.
 - **Backend/platform**: Supabase gives open-source-friendly PostgreSQL, Auth, Realtime, and Email capabilities.
-- **Deployment**: Cloudflare Workers provides edge deployment; Supabase provides backend/storage. No Wrangler config exists in the repository yet; the CI workflow is the only infrastructure file. Add `wrangler.jsonc` when the first Worker deployment is configured.
+- **Deployment**: Cloudflare Workers provides edge deployment; Supabase provides backend/storage. Wrangler configs exist: `wrangler.jsonc` (application Worker template), `cloudflare/rate-limiter/wrangler.jsonc` (rate limiter), and `cloudflare/rate-limiter/wrangler.staging.jsonc` (staging limiter). CI validates the limiter config and the generated application config.
 - **Recommended repo hygiene**: add `.env.example`, deployment docs, contribution guide, license, and seed/migration instructions.
 
 ## Deployment Topology (Canonical)
@@ -187,7 +189,7 @@ flowchart LR
 | Realtime/events | Supabase Realtime for in-app updates; Cloudflare Queues/Cron for async workflows. |
 | Migration tooling | Validate all migration/runbook commands against actual Supabase CLI/project workflow before production. |
 | ORM drift gate | `drizzle-kit pull` output must be checked in CI before types are trusted (ADR 0008). Not implemented. |
-| Super-admin migration | `users.is_super_admin` and its guard do not exist yet (ADR 0009). |
+| Super-admin migration | `users.is_super_admin`, `private.current_is_super_admin()`, and `private.guard_super_admin_flag()` exist in migration `20261207091500`. Bootstrap is a manual offline script. Runtime proof is pending. |
 
 ## Canonical Source of Truth
 
@@ -200,9 +202,9 @@ flowchart LR
 | Decision | Current Choice | Notes |
 | --- | --- | --- |
 | Auth | Supabase Auth (built-in) | Baseline accepted: Supabase Auth identities; login identifier may be email or facility code/username resolved server-side (ADR 0004). No custom password store. |
-| RLS identity | Supabase JWT / `auth.uid()` | Authored baseline: identity derives from the verified JWT via `auth.uid()`; no `app.*` vars (ADR 0005). Not executed yet. |
+| RLS identity | Supabase JWT / `auth.uid()` | Identity derives from the verified JWT via `auth.uid()`; no `app.*` vars (ADR 0005). Authored and CI-gated, not yet proven in staging. |
 | Database | Supabase (managed PostgreSQL) | Canonical data store; use RLS, migrations, and seed scripts via Supabase CLI. |
-| ORM / query layer | Drizzle ORM | Typed schema and server queries; SQL migrations remain canonical (ADR 0008). |
+| ORM / query layer | Drizzle ORM (target) | Typed schema and server queries; SQL migrations remain canonical (ADR 0008). Not installed or used yet; current server code uses `@supabase/supabase-js`. |
 | File storage | Supabase Storage (built-in) | Private buckets, signed URLs issued by trusted Nitro routes, bucket policies aligned to RBAC. |
 | Realtime | Supabase Realtime | Use for in-app notifications/status updates; use Cloudflare Queues/Cron for async jobs. |
 | Deployment | Cloudflare Workers (`cloudflare_module`) | Nuxt 4/Nitro on Workers; Supabase backend; GitHub Actions CI/CD. |

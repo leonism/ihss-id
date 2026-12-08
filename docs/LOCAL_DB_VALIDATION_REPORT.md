@@ -18,7 +18,7 @@
 4. Capture DB URL + assert PostgreSQL 17 (`server_version` must start with `17.`)
 5. `supabase db reset --yes` (migrations + configured seeds)
 6. `supabase db lint`
-7. `supabase test db` (pgTAP: `database_contracts.test.sql` plan 26, `security_authorization.test.sql` plan 23)
+7. `supabase test db` (pgTAP: 4 files, 104 assertions)
 8. Seed idempotency: run `supabase/seeds/seed.sql` twice more with `ON_ERROR_STOP=1`
 9. Enforceable schema contract: `psql -f supabase/scripts/verify_schema_contract.sql`
 10. `supabase stop` (always)
@@ -37,12 +37,12 @@
 
 ## Static evidence (this session)
 
-- 16 migration files present (`20261207090000`–`20261207091500`).
-- 2 pgTAP files, 48 assertions total, 0 executed this session.
+- 23 migration files present (`20261207090000`–`20261208015000`).
+- 4 pgTAP files, 104 assertions total, 0 executed this session.
 - `supabase/config.toml` sets `db.major_version = 17`.
 - Schema contract script added: `supabase/scripts/verify_schema_contract.sql`.
 - Previous green DB CI claimed as run #20 before this pass; changes after that require a new green run.
 
 ## Required next evidence
 
-- CI run URL + commit SHA showing PG17, reset, lint, pgTAP (26+23), seed rerun, schema contract PASS.
+- CI run URL + commit SHA showing PG17, reset, lint, pgTAP (104 assertions), seed rerun, schema contract PASS.

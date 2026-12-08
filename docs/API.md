@@ -926,10 +926,12 @@ authorize → validate → upload → register → audit → authorize download 
 | `training-docs` | `TRAINING` | PDF, JPEG, PNG | 5 MB |
 | `service-reports` | `TICKET` | PDF, JPEG, PNG | 5 MB |
 | `qr-codes` | `EQUIPMENT` | PNG (SVG blocked by metadata constraint) | 1 MB |
+| `distribution-receipts` | `DISTRIBUTION` | PDF, JPEG, PNG | 5 MB |
+| `uji-fungsi-docs` | `UJI_FUNGSI` | PDF, JPEG, PNG | 5 MB |
 
 `file_attachments.mime_type` also allows `application/msword` and `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, but no bucket allows either. The API accepts PDF, JPEG, and PNG only, which is the usable intersection.
 
-Two entity types are allowed by `file_attachments` but have **no bucket**: `DISTRIBUTION` (delivery receipt evidence) and `UJI_FUNGSI` (installation and test documents). `storage_bucket_type_ok` returns false for both, so uploads are refused. Distribution receipt (E7) and functional-test evidence (F4, F5) therefore cannot be implemented until a bucket and policy exist. **OD-13 design (proposed, not applied):** add private buckets `distribution-receipts` and `uji-fungsi-docs` (PDF/JPEG/PNG, 10 MB bucket ceiling; 5 MB app limit), map them in `storage_bucket_type_ok`, and tighten `file_attachments_update` so identity columns cannot be retargeted.
+OD-13 is closed by migration `20261207091400_od13_storage_evidence_buckets.sql`: both evidence buckets exist, `storage_bucket_type_ok` maps them, and `public.guard_file_attachment_identity()` blocks identity-field retargeting after insert. Bucket ceilings are 10 MB (1 MB for `qr-codes`); the application enforces the smaller 5 MB limit.
 
 Hard rules:
 
