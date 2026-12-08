@@ -6,7 +6,7 @@
 \ir legacy_remote_security_fixture.sql
 
 BEGIN;
-SELECT plan(43);
+SELECT plan(50);
 
 -- F-01 anon can read system_settings (legacy exposure) / remediation removes it.
 GRANT SELECT ON public.system_settings TO anon; -- ensure legacy state
@@ -36,6 +36,10 @@ SELECT ok(has_table_privilege('anon', 'public.products', 'INSERT'), 'F-05 legacy
 SELECT ok(has_table_privilege('anon', 'public.products', 'TRUNCATE'), 'F-05 legacy: anon has TRUNCATE on products');
 SELECT ok(has_table_privilege('authenticated', 'public.products', 'DELETE'), 'F-05 legacy: authenticated has DELETE on products');
 SELECT ok(has_table_privilege('authenticated', 'public.products', 'TRIGGER'), 'F-05 legacy: authenticated has TRIGGER on products');
+SELECT ok(has_table_privilege('anon', 'public.products', 'REFERENCES'), 'F-05 legacy: anon has REFERENCES on products');
+SELECT ok(has_table_privilege('authenticated', 'public.products', 'UPDATE'), 'F-05 legacy: authenticated has UPDATE on products');
+SELECT ok(NOT has_table_privilege('anon', 'public.audit_logs', 'UPDATE'), 'F-05 fixture: anon cannot UPDATE append-only audit evidence');
+SELECT ok(NOT has_table_privilege('authenticated', 'public.audit_logs', 'DELETE'), 'F-05 fixture: authenticated cannot DELETE append-only audit evidence');
 SELECT ok(
   NOT EXISTS (
     SELECT 1 FROM pg_class c
@@ -199,6 +203,29 @@ SELECT ok(
 SELECT ok(
   (SELECT client_ip IS NULL AND user_agent IS NULL FROM audit.logs WHERE post_state->>'note' = 'f07-trigger-still-writes' ORDER BY created_at DESC LIMIT 1),
   'F-07 fixed: request metadata is absent when no trusted context was supplied'
+);
+
+-- Trusted server-side path remains able to set request metadata and write audit evidence.
+SET LOCAL ROLE service_role;
+SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000001';
+SET LOCAL request.jwt.claim.role = 'service_role';
+SELECT public.set_audit_context('198.51.100.44', 'trusted-server-agent');
+INSERT INTO public.distribution_logs(note) VALUES ('f07-trusted-context');
+RESET ROLE;
+SELECT is(
+  (SELECT client_ip::text FROM audit.logs WHERE post_state->>'note' = 'f07-trusted-context' ORDER BY created_at DESC LIMIT 1),
+  '198.51.100.44',
+  'F-07 fixed: trusted service_role context records server-supplied IP'
+);
+SELECT is(
+  (SELECT user_agent FROM audit.logs WHERE post_state->>'note' = 'f07-trusted-context' ORDER BY created_at DESC LIMIT 1),
+  'trusted-server-agent',
+  'F-07 fixed: trusted service_role context records server-supplied user agent'
+);
+SELECT is(
+  (SELECT actor_id::text FROM audit.logs WHERE post_state->>'note' = 'f07-trusted-context' ORDER BY created_at DESC LIMIT 1),
+  '90000000-0000-0000-0000-000000000001',
+  'F-07 fixed: trusted-context actor remains auth.uid'
 );
 
 -- F-08 fixture coverage is intentionally partial: get_auth_role() is the
