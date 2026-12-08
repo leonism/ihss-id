@@ -63,7 +63,7 @@ async function callRateLimitService(
     }),
   })
 
-  if (!response.ok) {
+  if (!response.ok && response.status !== 429) {
     throw createError({
       statusCode: 503,
       statusMessage: 'Authentication rate-limit service is unavailable',
@@ -73,7 +73,7 @@ async function callRateLimitService(
 
   const result = await response.json() as { allowed?: boolean; retryAfterSeconds?: number }
   return {
-    allowed: result.allowed === true,
+    allowed: result.allowed === true && response.status !== 429,
     retryAfterSeconds: Math.max(1, Number(result.retryAfterSeconds || 1)),
   }
 }
@@ -148,7 +148,14 @@ export async function reservePasswordRecoveryAttempt(event: H3Event, identifier:
   const identifierLease = await reserve(event, `password-recovery:identifier:${identifier.trim().toLowerCase()}`, 10, 15 * 60 * 1000)
   if (!identifierLease.allowed) return identifierLease
 
-  const ipLease = await reserve(event, `password-recovery:ip:${ip}`, 20, 15 * 60 * 1000)
+  let ipLease: RateLimitLease
+  try {
+    ipLease = await reserve(event, `password-recovery:ip:${ip}`, 20, 15 * 60 * 1000)
+  } catch (error) {
+    await identifierLease.release().catch(() => {})
+    throw error
+  }
+
   if (!ipLease.allowed) {
     await identifierLease.release().catch(() => {})
     return ipLease

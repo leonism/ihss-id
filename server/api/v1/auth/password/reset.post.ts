@@ -1,4 +1,4 @@
-import { fail } from '../../../../utils/auth-contract'
+import { fail, clearAuthCookies } from '../../../../utils/auth-contract'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => null)
@@ -29,6 +29,7 @@ export default defineEventHandler(async (event) => {
     fail(event, 500, 'INTERNAL_ERROR', 'Password diperbarui tetapi sesi belum dapat dicabut. Hubungi administrator.')
   }
 
+  clearAuthCookies(event)
   setResponseStatus(event, 204)
   return null
 })

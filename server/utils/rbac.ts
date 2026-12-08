@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import type { AppIdentity } from './identity'
-import { isSuperAdminOnlyPermission } from './permissions'
+import { isSuperAdminOnlyPermission, permissionsForRole } from './permissions'
 
 function forbidden(): never {
   throw createError({ statusCode: 403, statusMessage: 'FORBIDDEN', data: { code: 'FORBIDDEN' } })
