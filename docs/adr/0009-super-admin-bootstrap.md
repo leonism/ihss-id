@@ -27,7 +27,7 @@ The system also needs a first administrator to exist before any administrator ca
 
 ## Schema change
 
-This decision requires a migration that adds `is_super_admin` to `users`, plus a guard that only a super-admin can change the flag. The migration is **not yet written**; it is the first schema change of the next implementation slice. Until it lands, the schema has no super-admin flag and the bootstrap script cannot set it.
+Implemented by `supabase/migrations/20261207091500_super_admin.sql` (additive). It adds `users.is_super_admin`, partial index, `private.current_is_super_admin()`, and `private.guard_super_admin_flag()` trigger. Runtime proof still requires CI execution evidence for the exact commit.
 
 Planned migration shape (expand-only, no data loss):
 
