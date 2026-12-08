@@ -1,5 +1,7 @@
 # Remote vs Repository Schema Divergence Report
 
+> **Freshness (2026-12-08):** Remote observations below are historical (last inspected earlier; 51 remote migration records / 28 public tables observed then). No new remote inspection or destructive action performed in this session. Reinspect remote before reset planning execution.
+
 > **Status:** Updated with owner-provided remote snapshot. No live re-inspection in this session. No remote project modified.
 
 ## Repository baseline (actual)

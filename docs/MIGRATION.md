@@ -12,70 +12,25 @@ _Schema Deployment, Facility Onboarding & Zero-Downtime Migration Procedures_
 
 ## 0. Reset / baseline status
 
-- Repository baseline: **14 migrations** `20261207090000`–`20261207091300` (not 23, not `202604...`).
+- Repository baseline: **16 migrations** `20261207090000`–`20261207091500` (not 23, not `202604...`).
 - Remote project state is divergent (OD-01). Project-owner confirmed: existing remote project retained, app data disposable, no project deletion/replacement. No remote reset executed.
 - Clean reset planning: [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md).
 - Do not treat UAT seeds as authoritative national BPS geography (OD-03).
 
 ## Table of Contents
 
-- [**1\. Document Purpose & Scope**](#1-document-purpose-scope)
-- [**2\. Database Architecture Overview**](#2-database-architecture-overview)
-  - [**2.1 Infrastructure**](#21-infrastructure)
-  - [**2.2 Schema Design Principles**](#22-schema-design-principles)
-- [**3\. Migration Tool Setup (Supabase CLI migrations)**](#3-migration-tool-setup-supabase-cli-migrations)
-  - [**3.1 Directory Structure**](#31-directory-structure)
-  - [**3.2 Supabase CLI Configuration**](#32-supabase-cli-configuration)
-  - [**3.2 Supabase CLI Configuration**](#32-supabase-cli-configuration)
-  - [**3.3 Migration Naming Convention**](#33-migration-naming-convention)
-- [**4\. Initial Production Schema Deployment**](#4-initial-production-schema-deployment)
-  - [**4.1 Pre-Deployment Checklist**](#41-pre-deployment-checklist)
-  - [**4.2 Database User & Privilege Setup**](#42-database-user-privilege-setup)
-  - [**4.3 Run Initial Migration**](#43-run-initial-migration)
-  - [**4.3 Run Initial Migration**](#43-run-initial-migration)
-- [**3.3 Migration Naming Convention**](#33-migration-naming-convention)
-  - [**3.3 Migration Naming Convention**](#33-migration-naming-convention)
-  - [**3.3 Migration Naming Convention**](#33-migration-naming-convention)
-  - [**3.3 Migration Naming Convention**](#33-migration-naming-convention)
-  - [**3.3 Migration Naming Convention**](#33-migration-naming-convention)
-  - [**3.3 Migration Naming Convention**](#33-migration-naming-convention)
-- [**6\. Seed Data Management**](#6-seed-data-management)
-  - [**6.1 Seed Hierarchy**](#61-seed-hierarchy)
-  - [**6.2 Running Seeds**](#62-running-seeds)
-  - [**6.2 Running Seeds**](#62-running-seeds)
-- [**7\. National-Scale Facility Onboarding**](#7-national-scale-facility-onboarding)
-  - [**7.1 Onboarding Data Sources**](#71-onboarding-data-sources)
-  - [**7.2 Facility Onboarding CSV Template**](#72-facility-onboarding-csv-template)
-  - [**7.2 Facility Onboarding CSV Template**](#72-facility-onboarding-csv-template)
-  - [**7.3 Batch Onboarding Script**](#73-batch-onboarding-script)
-  - [**7.3 Batch Onboarding Script**](#73-batch-onboarding-script)
-  - [**7.4 Onboarding Execution Plan (10,000 Facilities)**](#74-onboarding-execution-plan-10000-facilities)
-  - [**7.5 Post-Onboarding Validation**](#75-post-onboarding-validation)
-  - [**7.5 Post-Onboarding Validation**](#75-post-onboarding-validation)
-- [**8\. Ongoing Schema Migrations (Zero-Downtime)**](#8-ongoing-schema-migrations-zero-downtime)
-  - [**8.1 Zero-Downtime Migration Principles**](#81-zero-downtime-migration-principles)
-  - [**8.2 The Expand / Contract Pattern**](#82-the-expand-contract-pattern)
-  - [**8.3 Adding NOT NULL Columns Safely**](#83-adding-not-null-columns-safely)
-  - [**8.4 Standard Migration Workflow**](#84-standard-migration-workflow)
-  - [**8.5 CI/CD Pipeline Integration**](#85-cicd-pipeline-integration)
-  - [**8.5 CI/CD Pipeline Integration**](#85-cicd-pipeline-integration)
-- [**9\. Rollback Procedures**](#9-rollback-procedures)
-  - [**9.1 Rollback Decision Tree**](#91-rollback-decision-tree)
-  - [**9.2 Application Rollback (Cloudflare Workers)**](#92-application-rollback-cloudflare-workers)
-  - [**9.2 Application Rollback (Cloudflare Workers)**](#92-application-rollback-cloudflare-workers)
-  - [**9.3 Schema Rollback (Undo Migration)**](#93-schema-rollback-undo-migration)
-  - [**9.3 Schema Rollback (Undo Migration)**](#93-schema-rollback-undo-migration)
-  - [**9.4 Point-in-Time Recovery (PITR)**](#94-point-in-time-recovery-pitr)
-  - [**9.4 Point-in-Time Recovery (PITR)**](#94-point-in-time-recovery-pitr)
-- [**10\. Backup & Recovery Strategy**](#10-backup-recovery-strategy)
-  - [**10.1 Backup Verification (Monthly)**](#101-backup-verification-monthly)
-- [**11\. Database Performance Monitoring**](#11-database-performance-monitoring)
-  - [**11.1 Slow Query Detection**](#111-slow-query-detection)
-  - [**11.2 Index Usage Analysis**](#112-index-usage-analysis)
-  - [**11.3 Table Bloat Check**](#113-table-bloat-check)
-  - [**11.4 Connection Pool Health**](#114-connection-pool-health)
-- [**12\. Database Security Controls**](#12-database-security-controls)
-- [**13\. Planned Maintenance Windows**](#13-planned-maintenance-windows)
+- [**1. Document Purpose & Scope**](#1-document-purpose-scope)
+- [**2. Database Architecture Overview**](#2-database-architecture-overview)
+- [**3. Migration Tool Setup (Supabase CLI migrations)**](#3-migration-tool-setup-supabase-cli-migrations)
+- [**4. Initial Production Schema Deployment**](#4-initial-production-schema-deployment)
+- [**6. Seed Data Management**](#6-seed-data-management)
+- [**7. National-Scale Facility Onboarding**](#7-national-scale-facility-onboarding)
+- [**8. Ongoing Schema Migrations (Zero-Downtime)**](#8-ongoing-schema-migrations-zero-downtime)
+- [**9. Rollback Procedures**](#9-rollback-procedures)
+- [**10. Backup & Recovery Strategy**](#10-backup-recovery-strategy)
+- [**11. Database Performance Monitoring**](#11-database-performance-monitoring)
+- [**12. Database Security Controls**](#12-database-security-controls)
+- [**13. Planned Maintenance Windows**](#13-planned-maintenance-windows)
 
 # **1\. Document Purpose & Scope**
 
@@ -128,7 +83,7 @@ Supabase CLI migrations are used for schema management. Migrations live in `supa
 ```text
 ihss/
 ├── supabase/
-│   ├── migrations/              # 14 timestamped migrations (20261207090000–20261207091300)
+│   ├── migrations/              # 16 timestamped migrations (20261207090000–20261207091500)
 │   ├── seeds/                   # 001–006 plus seed.sql local entry point
 │   ├── tests/                   # pgTAP contract tests
 │   └── config.toml              # Supabase CLI local config
@@ -148,7 +103,7 @@ project_id = "ihss"
 
 [db]
 port = 54322
-major_version = 15
+major_version = 17
 ```
 
 The full file in the repository is canonical; this excerpt only shows the shape. Verify every key against the installed CLI version with `supabase start`.
@@ -236,6 +191,8 @@ The SQL source of truth is the migration directory, not this document. This sect
 | 012 | `20261207091100_triggers.sql` | Lifecycle gates, status history, ticket/downtime coupling, PM cycle, audit capture |
 | 013 | `20261207091200_storage_buckets.sql` | Private Storage buckets and object policies |
 | 014 | `20261207091300_security_hardening.sql` | Append-only audit/history guards, role validation, file metadata update policy |
+| 015 | `20261207091400_od13_storage_evidence_buckets.sql` | OD-13 distribution/uji-fungsi buckets, bucket/type mapping, storage policy refresh, attachment identity guard |
+| 016 | `20261207091500_super_admin.sql` | ADR 0009 `users.is_super_admin`, super-admin guard trigger |
 
 Rules:
 
