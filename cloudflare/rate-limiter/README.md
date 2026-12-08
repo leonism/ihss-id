@@ -21,7 +21,7 @@ A login reserves both identifier and IP slots before authentication. A failed lo
 ## Safety
 
 - No public route or user data API is exposed by the application for this service.
-- The application fails closed in production when the service binding is missing or unavailable.
+- The application fails closed in production when the service binding is missing or unavailable. The Worker validates that each internal request is a JSON object with exactly the four expected fields, rejects nulls/primitives/arrays/unknown fields, and accepts only a 64-character lowercase HMAC digest as the key.
 - Durable Object SQLite holds only hashed keys' individual reservation tokens and expiry times.
 - Each object serializes its own synchronous storage operations.
 - The configured maximum window is one hour; IHSS uses 15 minutes for login and recovery limits.
