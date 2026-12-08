@@ -56,12 +56,15 @@ jobs:
       - name: Install psql client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
 
-      - name: Capture DB URL and show Postgres version
+      - name: Capture DB URL and assert PostgreSQL 17
         run: |
           supabase status
           DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '\"')"
           echo "DB_URL=$DB_URL" >> "$GITHUB_ENV"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "show server_version;"
+          PGVER="$(psql "$DB_URL" -v ON_ERROR_STOP=1 -tAc "show server_version;")"
+          echo "Postgres server_version=$PGVER"
+          echo "PGVER=$PGVER" >> "$GITHUB_ENV"
+          case "$PGVER" in 17.*) echo "PG17 OK";; *) echo "Expected PostgreSQL 17.x, got $PGVER" >&2; exit 1;; esac
 
       - name: Reset clean database from repo migrations + seed
         run: supabase db reset --yes
@@ -77,12 +80,8 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/seeds/seed.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/seeds/seed.sql
 
-      - name: Verify schema contract
-        run: |
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "select count(*) as public_tables from information_schema.tables where table_schema='public' and table_type='BASE TABLE';"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "select count(*) as rls_enabled_tables from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity;"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "select count(*) as app_enums from pg_type t join pg_namespace n on n.oid=t.typnamespace where n.nspname='public' and t.typtype='e';"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "select tablename from pg_tables where schemaname='public' and tablename not in (select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity) order by 1;"
+      - name: Verify schema contract (enforceable)
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/scripts/verify_schema_contract.sql
 
       - name: Stop Supabase
         if: always()

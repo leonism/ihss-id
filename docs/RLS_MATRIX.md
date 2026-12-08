@@ -1,8 +1,8 @@
 # RLS and Authorization Matrix
 
 > **Canonical source for:** per-table row-level security, grants, `SECURITY DEFINER` review, service-role boundaries, Storage policies, and negative tests.
-> **Policy SQL:** `supabase/migrations/20261207090900_rls_helpers.sql`, `20261207091000_rls_policies.sql`, `20261207091200_storage_buckets.sql`, `20261207091300_security_hardening.sql`.
-> **Executed?** No. Everything below is a reading of the SQL, not a test result.
+> **Policy SQL:** `supabase/migrations/20261207090900_rls_helpers.sql`, `20261207091000_rls_policies.sql`, `20261207091200_storage_buckets.sql`, `20261207091300_security_hardening.sql`, `20261207091400_od13_storage_evidence_buckets.sql`, `20261207091500_super_admin.sql`.
+> **Executed?** Not in this session. Last claimed green DB CI was run #20 (see `docs/LOCAL_DB_VALIDATION_REPORT.md`); this pass adds/changes tests and config and requires a new CI run for evidence.
 
 ## 1. Identity Model
 
@@ -137,21 +137,26 @@ If a service-role query must touch tenant data, it filters by an explicit id and
 | `training-docs` | `TRAINING` | 10 MB, PDF/JPG/PNG | Training facility scope | Same |
 | `service-reports` | `TICKET` | 10 MB, PDF/JPG/PNG | Ticket scope | Same |
 | `qr-codes` | `EQUIPMENT` | 1 MB, PNG/SVG | Equipment scope | Same |
+| `distribution-receipts` | `DISTRIBUTION` | 10 MB, PDF/JPG/PNG | Distribution facility scope | Same |
+| `uji-fungsi-docs` | `UJI_FUNGSI` | 10 MB, PDF/JPG/PNG | Functional-test facility scope | Same |
 
 Path: `<entity_type>/<entity_id>/<filename>`. The storage policy checks four things: bucket is known, entity id parses as UUID, bucket matches the entity type (`storage_bucket_type_ok`), and the caller passes `can_access_attachment`. Delete is Platform Admin only.
 
 Repository-side limit is 5 MB per [`PRD.md`](PRD.md); the bucket limit is a hard ceiling at 10 MB. The application enforces the smaller number. This difference is intentional and recorded.
 
-## 7. Negative Tests
+## 7. Negative / Security Behavior Tests
 
 The following must exist and pass before any claim of tenant isolation.
 
-**Count reconciliation (actual):** `supabase/tests/database_contracts.test.sql` has **22 pgTAP assertions** (`SELECT plan(22)`). They were **not executed** in this review (no Docker/Supabase CLI, no remote run). This matrix lists **24 cases**; rows marked Written/Partially written correspond to assertions present in that file, rows marked Planned/Blocked are **not written**. Do not report "24 passing" or "22 passing" without execution evidence.
+**Count reconciliation (actual, this pass):**
+- `supabase/tests/database_contracts.test.sql`: **26 pgTAP assertions** (`plan(26)`).
+- `supabase/tests/security_authorization.test.sql`: **22 pgTAP assertions** (`plan(22)`).
+- Total: **48 pgTAP assertions** (written). **Not executed in this session** (no local Docker/Supabase CLI). CI evidence required.
 
 | # | Test | Expected | State |
 |---|---|---|---|
-| 1 | FA reads own equipment | 1 row | Written |
-| 2 | FA reads other facility equipment | 0 rows | Written |
+| 1 | FA reads own equipment | 1 row | Written (contracts + security) |
+| 2 | FA reads other facility equipment | 0 rows | Written (contracts + security) |
 | 3 | FA reads only own profile | 1 row | Written |
 | 4 | FA updates another facility distribution | 0 rows affected | Planned |
 | 5 | FE reads unassigned facility equipment | 0 rows | Planned |
@@ -166,21 +171,24 @@ The following must exist and pass before any claim of tenant isolation.
 | 14 | FA deletes a ticket message | Permission denied | Planned |
 | 15 | Engineer reads ticket list | 0 rows | Planned |
 | 16 | Non-admin updates a region | Rejected | Planned |
-| 17 | User grants self a different role | Rejected | Planned |
-| 18 | Last super-admin demotes self | Rejected (after ADR 0009 migration) | Blocked |
+| 17 | User grants self a different role / privilege field | Rejected | Written (super-admin flag escalation blocked; role escalation still planned explicit case) |
+| 18 | Last super-admin demotes self | Rejected | Written |
 | 19 | Audit update/delete | Rejected | Written |
-| 20 | Verified test update | Rejected | Planned (trigger added) |
-| 21 | Verified training update | Rejected | Planned (trigger added) |
-| 22 | Storage upload with wrong bucket/entity pair | Rejected | Planned |
-| 23 | Storage read outside entity scope | Rejected | Planned |
+| 20 | Verified test update | Rejected | Planned (trigger exists) |
+| 21 | Verified training update | Rejected | Planned (trigger exists) |
+| 22 | Storage upload with wrong bucket/entity pair | Rejected | Written (entity-type mismatch path) |
+| 23 | Storage read outside entity scope | Rejected | Written (cross-facility object read denied) |
 | 24 | Service-role key absent from client bundle | Build check | Planned |
+
+Additional written security-behavior assertions (not in original 24-count list): normal platform admin cannot self-escalate to super-admin; super-admin can grant/revoke another super-admin when another remains; self-revoke forbidden; FA cannot update/insert other-facility equipment; platform admin retains cross-facility equipment update; storage insert wrong owner denied; invalid object path shape denied; attachment object_path/bucket retarget denied; unprivileged role cannot execute audit trigger function; audit trigger records privileged update; audit_log correlation columns exist (request_id/ip/user_agent) — **correlation population not implemented in DB trigger** (gap).
 
 ## 8. Known Gaps
 
-1. No policy has been executed; the matrix is a static reading.
-2. `is_super_admin` and its guard do not exist yet (ADR 0009).
-3. `file_attachments_update` lets an uploader update metadata with no column restriction, including `object_path`/`bucket`/`entity_type`/`entity_id`. Unique index prevents collisions but not retargeting. Proposed fix (OD-13 follow-up, not applied): DB trigger/check restricting updates to version-state fields only (`is_current` and controlled version transition) and rejecting identity-field changes.
-4. Trigger functions in `public` keep `search_path = public`; qualification is present, but pinning is a follow-up.
+1. No policy has been executed in this session; last green CI evidence must be cited from actual run (run #20 previously claimed, new run required after this pass).
+2. `is_super_admin` and guard exist in migration `20261207091500_super_admin.sql` (not applied remotely).
+3. Attachment identity retargeting guard exists (`20261207091400_od13_storage_evidence_buckets.sql`, trigger `trg_file_attachment_identity_guard`); still not runtime-verified in CI for this pass.
+4. Trigger functions in `public` keep `search_path = public` for some; definer trigger functions now revoked from PUBLIC/anon/authenticated (this pass). Qualification remains; search_path pinning still follow-up.
 5. No rate limiting or abuse control exists at the database layer; it belongs to the server.
 6. Storage bucket limits (10 MB) differ from the UX limit (5 MB); the application is authoritative for users.
-7. OD-13: `DISTRIBUTION` and `UJI_FUNGSI` are in file/entity scope but have no matching storage bucket or `storage_bucket_type_ok` mapping. Upload/download for mandatory distribution receipt and uji-fungsi evidence is blocked until migration is applied.
+7. OD-13 bucket/mapping migration exists (`20261207091400_od13_storage_evidence_buckets.sql`), not applied remotely.
+8. Audit correlation population not implemented: `write_audit_log()` does not set `request_id/ip_address/user_agent` (columns exist). App-layer correlation required.

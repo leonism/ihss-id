@@ -1,38 +1,48 @@
-# Local Database Validation Report
+# Local / CI Database Validation Report
 
-> **Status:** Blocked. No local Supabase execution.
+> **Status:** Not executed in this session (no local Docker/Supabase CLI). CI workflow updated for PG17 clean-room validation.
 
-## Environment
+## Environment (this session)
 
 - Node v22.23.5 / npm 10.5.0: present.
-- `supabase` CLI: not installed.
-- Docker: not installed.
-- `psql` (ServBay) 17.9: present, but not a clean disposable Supabase stack.
+- `supabase` CLI: not installed locally.
+- Docker: not installed locally.
+- GitHub API: unauthenticated rate-limited during this session; new CI run not polled.
 
-## Execution results
+## CI workflow (current repo state)
+
+`.github/workflows/ci.yml` performs on GitHub-hosted Ubuntu runner:
+1. npm ci / typecheck / unit test / build
+2. Supabase CLI setup (`SUPABASE_CLI_VERSION=2.62.10`)
+3. `supabase start --debug`
+4. Capture DB URL + assert PostgreSQL 17 (`server_version` must start with `17.`)
+5. `supabase db reset --yes` (migrations + configured seeds)
+6. `supabase db lint`
+7. `supabase test db` (pgTAP: `database_contracts.test.sql` plan 26, `security_authorization.test.sql` plan 22)
+8. Seed idempotency: run `supabase/seeds/seed.sql` twice more with `ON_ERROR_STOP=1`
+9. Enforceable schema contract: `psql -f supabase/scripts/verify_schema_contract.sql`
+10. `supabase stop` (always)
+
+## Local execution results (this session)
 
 | Step | Result |
 |---|---|
-| `supabase start` | not run locally (missing CLI+Docker). CI workflow updated to run on hosted runner. |
-| `supabase db reset` | not run locally. CI workflow configured. |
-| `supabase db lint` | not run locally. CI workflow configured. |
-| `supabase test db` | not run locally. CI workflow configured. |
-| Migration/enum/table/trigger/RLS runtime verification | not run locally. CI schema-contract step added. |
-| Seed run + idempotency (2x) | not run locally. CI runs seed.sql two extra times after reset. |
-| Storage runtime policy test | not run. |
+| `supabase start` | not run locally |
+| `supabase db reset` | not run locally |
+| `supabase db lint` | not run locally |
+| `supabase test db` | not run locally |
+| Seed idempotency rerun | not run locally |
+| Enforceable schema contract script | not run locally |
+| Storage runtime policy test | not run locally |
 
-## Static evidence
+## Static evidence (this session)
 
-- 14 migration files present.
-- 1 pgTAP file, 22 assertions, 0 executed.
-- Seed files 001-006 use `ON CONFLICT DO NOTHING` (idempotent pattern, unproven by run).
+- 16 migration files present (`20261207090000`–`20261207091500`).
+- 2 pgTAP files, 48 assertions total, 0 executed this session.
+- `supabase/config.toml` sets `db.major_version = 17`.
+- Schema contract script added: `supabase/scripts/verify_schema_contract.sql`.
+- Previous green DB CI claimed as run #20 before this pass; changes after that require a new green run.
 
-## Next runnable command set (when tooling available)
+## Required next evidence
 
-```bash
-supabase start
-supabase db reset
-supabase db lint
-supabase test db
-# run seed flow twice; compare counts
-```
+- CI run URL + commit SHA showing PG17, reset, lint, pgTAP (26+22), seed rerun, schema contract PASS.

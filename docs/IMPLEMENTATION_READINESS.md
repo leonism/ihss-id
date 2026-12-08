@@ -1,9 +1,9 @@
 # Implementation Readiness
 
-> **Status:** READY WITH CONDITIONS — specification complete and app shell verified; database baseline never executed.
+> **Status:** READY WITH CONDITIONS — spec complete; DB/security hardening updated in this pass; **new CI run required** for PG17 + new tests.
 > **Date:** 2026-12-08
 > **Branch:** `codex/ihss-specification-completion`
-> **Verdict rule:** READY requires executed database evidence. It is not available, so this report cannot claim READY.
+> **Verdict rule:** READY requires executed database evidence. Do not claim READY from a previous run after code/config/test changes.
 
 ## 1. Verdict
 
@@ -12,11 +12,11 @@ The specification set is complete enough to start implementation. The Nuxt shell
 | Area | Status | Evidence |
 |---|---|---|
 | Documentation set | Ready | 21 docs (including `API.md`) and 10 ADR files; 0 broken relative links |
-| Schema baseline (authored) | Ready for validation | 14 migrations, 21 tables, 16 enums |
-| Schema baseline (executed) | **Blocked** | No Docker, no Supabase CLI |
-| RLS and trigger tests | **Blocked** | 22 assertions authored, 0 executed |
+| Schema baseline (authored) | Ready for validation | 16 migrations, 21 tables, 16 enums, 8 storage buckets |
+| Schema baseline (executed) | **Blocked in this session** | No local Docker/Supabase CLI; CI workflow updated to PG17 + enforceable schema contract + 2 pgTAP files (48 assertions total). New CI evidence required. |
+| RLS and trigger tests | **Blocked in this session** | 48 assertions authored across 2 files, 0 executed in this session |
 | Nuxt application shell | Locally verified (this pass) | `npm run typecheck` exit 0; `npm run test` 2/2 passed; `npm run build` complete (2026-12-08 run, local) |
-| CI pipeline | App commands passed locally; DB job updated for hosted-runner Supabase (PG17, reset/lint/test/seed-idempotency/schema checks) but not executed in this session | `.github/workflows/ci.yml` |
+| CI pipeline | Updated: PG17 config/assertion, enforceable schema contract script, pgTAP + seed idempotency. Not executed in this session (no local Docker; GitHub API rate-limited for polling). | `.github/workflows/ci.yml` |
 | API contract | Ready; 2 endpoint groups deferred | `API.md`: 17 groups A–Q, 98 endpoint rows (83 settled, 8 proposed, 7 deferred), 13 valid JSON examples; no `openapi.yaml` (OD-11/12/13 and unexecuted contract block a settled spec) |
 | Deployment target | **Blocked** | OD-01 schema divergence, OD-02 region mismatch |
 
@@ -29,11 +29,11 @@ Commands run on the build host on 2026-12-08 (Node `v22.23.5`, npm `10.5.0`):
 | Type check | `npm run typecheck` | exit `0`, no diagnostics |
 | Unit tests | `npm run test` | 1 file, 2 tests passed |
 | Production build | `npm run build` | build complete, 24.3 s |
-| Migration inventory | static scan | 14 files, 21 tables, 16 enums |
+| Migration inventory | static scan | 16 files, 21 tables, 16 enums |
 | Table order | static scan | 0 forward foreign-key references |
 | RLS enablement | static scan | 21/21 public tables |
 | Policy coverage | static scan | 21/21 public tables have at least one policy |
-| pgTAP assertions | `grep` count | 22 planned, 22 written |
+| pgTAP assertions | `grep` count | 48 planned/written across 2 files (`database_contracts.test.sql` plan 26, `security_authorization.test.sql` plan 22); not executed this session |
 | Documentation links | relative-link scan (31 Markdown files) | 0 broken links |
 | Markdown fences | fence-parity scan | 0 unbalanced files |
 | Mermaid blocks | `ARCHITECTURE.md` fence count | 11 diagrams, 22 balanced fences |
@@ -61,7 +61,7 @@ Not executed, and therefore not claimed:
 | [`AUDIT.md`](AUDIT.md) | Record structure, trigger vs service capture catalogue, no-duplicate rule, immutability, access, UI, retention, tests, gaps |
 | [`SEEDS.md`](SEEDS.md) | Reference/UAT groups, environment matrix, idempotency, Auth-compatible provisioning, verification |
 | [`KPI.md`](KPI.md) | 12 KPI definitions, event-time model, exclusions, overlap handling, unavailable utilization and national coverage |
-| [`RLS_MATRIX.md`](RLS_MATRIX.md) | Table-by-table policies, `SECURITY DEFINER` review, service-role boundary, Storage policies, 24 negative tests |
+| [`RLS_MATRIX.md`](RLS_MATRIX.md) | Table-by-table policies, `SECURITY DEFINER` review, service-role boundary, Storage policies, 24-case matrix + 48 written assertions (2 files) |
 | [`RECONCILIATION.md`](RECONCILIATION.md) | ERD-vs-SQL discrepancy matrix (D-01..D-24), enum and migration inventory |
 
 ### 3.2 Extended documents
@@ -109,7 +109,7 @@ Not executed, and therefore not claimed:
 
 `regions`, `facilities`, `roles`, `users`, `user_jurisdictions`, `engineer_facility_assignments`, `equipment_categories`, `equipment`, `distributions`, `distribution_items`, `functional_tests`, `trainings`, `handovers`, `fault_tickets`, `ticket_messages`, `downtime_records`, `maintenance_schedules`, `notifications`, `audit_log`, `file_attachments`, `equipment_status_history`.
 
-14 migrations, ordered `20261207090000` to `20261207091300`. No table references a table created later.
+16 migrations, ordered `20261207090000` to `20261207091500` (includes OD-13 storage/identity guard and ADR 0009 super-admin). No table references a table created later.
 
 Behaviour verified by reading SQL only:
 

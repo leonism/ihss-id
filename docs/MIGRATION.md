@@ -12,7 +12,7 @@ _Schema Deployment, Facility Onboarding & Zero-Downtime Migration Procedures_
 
 ## 0. Reset / baseline status
 
-- Repository baseline: **14 migrations** `20261207090000`–`20261207091300` (not 23, not `202604...`).
+- Repository baseline: **16 migrations** `20261207090000`–`20261207091500` (not 23, not `202604...`).
 - Remote project state is divergent (OD-01). Project-owner confirmed: existing remote project retained, app data disposable, no project deletion/replacement. No remote reset executed.
 - Clean reset planning: [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md).
 - Do not treat UAT seeds as authoritative national BPS geography (OD-03).
@@ -128,7 +128,7 @@ Supabase CLI migrations are used for schema management. Migrations live in `supa
 ```text
 ihss/
 ├── supabase/
-│   ├── migrations/              # 14 timestamped migrations (20261207090000–20261207091300)
+│   ├── migrations/              # 16 timestamped migrations (20261207090000–20261207091500)
 │   ├── seeds/                   # 001–006 plus seed.sql local entry point
 │   ├── tests/                   # pgTAP contract tests
 │   └── config.toml              # Supabase CLI local config
@@ -148,7 +148,7 @@ project_id = "ihss"
 
 [db]
 port = 54322
-major_version = 15
+major_version = 17
 ```
 
 The full file in the repository is canonical; this excerpt only shows the shape. Verify every key against the installed CLI version with `supabase start`.
@@ -236,6 +236,8 @@ The SQL source of truth is the migration directory, not this document. This sect
 | 012 | `20261207091100_triggers.sql` | Lifecycle gates, status history, ticket/downtime coupling, PM cycle, audit capture |
 | 013 | `20261207091200_storage_buckets.sql` | Private Storage buckets and object policies |
 | 014 | `20261207091300_security_hardening.sql` | Append-only audit/history guards, role validation, file metadata update policy |
+| 015 | `20261207091400_od13_storage_evidence_buckets.sql` | OD-13 distribution/uji-fungsi buckets, bucket/type mapping, storage policy refresh, attachment identity guard |
+| 016 | `20261207091500_super_admin.sql` | ADR 0009 `users.is_super_admin`, super-admin guard trigger |
 
 Rules:
 

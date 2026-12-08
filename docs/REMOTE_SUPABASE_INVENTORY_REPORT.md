@@ -1,5 +1,7 @@
 # Remote Supabase Inventory Report
 
+> **Freshness (2026-12-08):** Remote inventory below is historical snapshot evidence (project ref `uitozuuuvypkqdnslsij`, PG 17.11 observed earlier). No new remote inspection performed in this session. Reinspect and capture fresh evidence before any destructive/reset action.
+
 > **Status:** Read-only snapshot provided by project owner/tooling context; not re-inspected by authenticated CLI in this session. No remote project modified.
 > **Target (confirmed):** Existing remote Supabase project. Project retained; app data disposable; region approved; no deletion/replacement.
 
