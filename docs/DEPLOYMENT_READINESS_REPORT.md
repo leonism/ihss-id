@@ -1,3 +1,5 @@
+> **Historical snapshot notice (2026-12-09):** This report was originally written against the earlier `350c225` baseline and contains application findings that have since changed. The authentication/RBAC foundation, request security controls, and Cloudflare rate-limit integration have since been implemented and validated in repository CI. The live Supabase inventory has now been verified read-only. For the current source of truth, see [Phase 3.3 Live Supabase Audit](PHASE_3_3_REMOTE_SUPABASE_AUDIT.md) and [Issue #34](https://github.com/leonism/ihss-id/issues/34). Do not use the stale application or remote-inventory statements below as current facts.
+
 # Deployment Readiness & Production Integration Audit
 
 > **Status:** Audit/report only. **No remote Supabase changes made.**
