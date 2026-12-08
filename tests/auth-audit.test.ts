@@ -26,8 +26,8 @@ describe('authentication audit events', () => {
         ...keys(child),
       ])
     }
-    expect(keys(password)).not.toContain(expect.stringMatching(sensitiveKey))
-    expect(keys(mfa)).not.toContain(expect.stringMatching(sensitiveKey))
+    expect(keys(password).some(key => sensitiveKey.test(key))).toBe(false)
+    expect(keys(mfa).some(key => sensitiveKey.test(key))).toBe(false)
     expect(password.after_data).toEqual({ event: 'PASSWORD_CHANGE' })
     expect(mfa.after_data).toEqual({ event: 'MFA_ENROLLED' })
   })
