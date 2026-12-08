@@ -23,7 +23,7 @@ Status: design/verification artifact. No production remediation applied.
 
 - Canonical clean-room CI: `supabase/tests/security_invariants.test.sql` (11 assertions) remains separate from this legacy fixture.
 - Legacy fixture: `supabase/tests_legacy/legacy_security_regression.test.sql` declares and contains **50 pgTAP assertion calls**. It runs only through `scripts/test-legacy-security-fixture.sh`, which provisions a disposable PostgreSQL 17 container with no published port and destroys it on exit.
-- Runner safety tests reject missing opt-in, URL arguments, caller-supplied database URL variables, remote Docker host/context overrides, and an unavailable local Docker daemon before container creation. The runner requires a local Unix-socket endpoint.
+- Runner safety tests reject missing opt-in, URL arguments, caller-supplied database URL variables, remote Docker host/context overrides, a configured remote Docker endpoint, wrong database names, PostgreSQL versions other than 17, non-empty fixture databases, and an unavailable local Docker daemon. The runner requires a local Unix-socket endpoint.
 - F-08 is deliberately partial: only the fixture sentinel `get_auth_role()` receives before/after search-path assertions. The remaining eight remote functions require exact-definition clone verification.
 - F-10 (Auth leaked-password protection), F-11 (index/performance changes), and F-13 (view security-invoker configuration) remain manual hosted-configuration or clone-verification items. No automated coverage is claimed for them.
 - F-12 proves that the synthetic fixture invokes both historical trigger families for one mutation. It does not resolve or reconcile the production row-count discrepancy.
