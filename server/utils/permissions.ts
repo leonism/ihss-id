@@ -2,6 +2,7 @@ const SUPER_ADMIN_ONLY_PERMISSIONS = new Set([
   'user.role.assign',
   'config.manage',
   'audit.read',
+  'audit.export',
 ])
 
 export const ROLE_PERMISSIONS: Record<string, string[]> = {
