@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { missingRequiredEnv } from '../server/utils/runtime-env'
+import { exposedServerOnlyEnv, invalidPublicRuntimeConfig, missingRequiredEnv } from '../server/utils/runtime-env'
 
 describe('missingRequiredEnv', () => {
   it('returns missing required vars in production', () => {
@@ -23,5 +23,25 @@ describe('missingRequiredEnv', () => {
 
   it('does not require production vars outside production', () => {
     expect(missingRequiredEnv({}, 'development')).toEqual([])
+  })
+})
+
+describe('exposedServerOnlyEnv', () => {
+  it('flags server-only secrets exposed as public env names', () => {
+    expect(exposedServerOnlyEnv({ NUXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY: 'secret' })).toEqual([
+      'SUPABASE_SERVICE_ROLE_KEY',
+    ])
+  })
+
+  it('ignores empty values', () => {
+    expect(exposedServerOnlyEnv({ NUXT_PUBLIC_SUPABASE_DB_URL: '' })).toEqual([])
+  })
+})
+
+describe('invalidPublicRuntimeConfig', () => {
+  it('rejects secret-like public runtime keys', () => {
+    expect(invalidPublicRuntimeConfig({ supabaseServiceRoleKey: 'x', appUrl: 'ok' })).toEqual([
+      'supabaseServiceRoleKey',
+    ])
   })
 })
