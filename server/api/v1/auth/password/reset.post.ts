@@ -1,4 +1,5 @@
 import { fail, clearAuthCookies } from '../../../../utils/auth-contract'
+import { writeAuthAuditEvent } from '../../../../utils/audit'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => null)
@@ -19,17 +20,24 @@ export default defineEventHandler(async (event) => {
     fail(event, 400, 'VALIDATION_ERROR', 'Tautan pemulihan tidak valid atau sudah kedaluwarsa.')
   }
 
+  const admin = createSupabaseServiceClient(event)
+  const { data: appUser, error: identityError } = await admin
+    .from('users')
+    .select('id')
+    .eq('auth_user_id', verification.data.user.id)
+    .maybeSingle()
+  if (identityError) fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Profil akun tidak dapat diverifikasi.')
+
   const { error: passwordError } = await supabase.auth.updateUser({ password })
   if (passwordError) fail(event, 400, 'VALIDATION_ERROR', 'Gagal memperbarui kata sandi.')
 
-  // Recovery invalidates all prior sessions, including the temporary recovery
-  // session. Never claim success if Supabase reports that revocation failed.
   const { error: signOutError } = await supabase.auth.signOut({ scope: 'global' })
   if (signOutError) {
     fail(event, 500, 'INTERNAL_ERROR', 'Password diperbarui tetapi sesi belum dapat dicabut. Hubungi administrator.')
   }
 
   clearAuthCookies(event)
+  if (appUser?.id) await writeAuthAuditEvent(event, { id: appUser.id }, 'PASSWORD_CHANGE')
   setResponseStatus(event, 204)
   return null
 })

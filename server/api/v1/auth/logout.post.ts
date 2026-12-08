@@ -20,8 +20,8 @@ export default defineEventHandler(async (event) => {
   const { error } = await supabase.auth.signOut({ scope: 'local' })
   if (error) fail(event, 500, 'INTERNAL_ERROR', 'Gagal keluar sesi.')
 
-  if (appUser?.id) await writeAuthAuditEvent(event, { id: appUser.id }, 'LOGOUT')
   clearAuthCookies(event)
+  if (appUser?.id) await writeAuthAuditEvent(event, { id: appUser.id }, 'LOGOUT')
   setResponseStatus(event, 204)
   return null
 })

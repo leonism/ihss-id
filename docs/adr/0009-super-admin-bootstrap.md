@@ -60,11 +60,12 @@ Inputs (environment only):
 
 Algorithm:
 
-1. Fail closed unless `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are present and the URL is not a production URL unless `BOOTSTRAP_ALLOW_PRODUCTION=true`.
-2. Create the Auth user through the Auth Admin API with `email_confirm = true`. If the email already exists, resolve its id instead of creating a duplicate.
-3. Upsert the `users` row by `auth_user_id`: role `PLATFORM_ADMIN`, `is_super_admin = true`, `is_first_login = true`, `is_active = true`.
-4. Never log the password or the key. Print only the user id and email.
-5. Re-running with the same email is a no-op; re-running with a different email creates a second super-admin only when `BOOTSTRAP_ALLOW_SECOND=true`.
+1. Fail closed unless `SUPABASE_URL` and a server-only secret key are present. The hosted URL must match the hard-coded approved project ref; only loopback local Supabase hosts are otherwise permitted. Hosted execution additionally requires `BOOTSTRAP_ALLOW_PRODUCTION=true`.
+2. Resolve the Auth user and all relevant profile, username, email, role, and existing-super-admin conditions before creating a new Auth user.
+3. Never overwrite an existing application profile. An existing profile is accepted only when its identity, active state, Platform Admin role, and super-admin flag already match the requested bootstrap identity. Preserve its `is_first_login` value on a no-op rerun.
+4. If a new Auth user is created but inserting its application profile fails, attempt to delete the newly created Auth user as a compensating rollback.
+5. Never log the password or key. Print only the Auth user id and project ref.
+6. Re-running an already configured identity is a no-op. Provisioning a second super-admin requires `BOOTSTRAP_ALLOW_SECOND=true`.
 
 The script must not be part of `supabase/seeds/seed.sql`. Local development uses the same script against the local stack, not a committed credential.
 
@@ -78,7 +79,7 @@ The script must not be part of `supabase/seeds/seed.sql`. Local development uses
 | Two super-admins diverge | Re-run is idempotent by email |
 | Self-escalation | RLS + guard trigger; only super-admin grants the flag |
 | Lockout | At least one super-admin must remain; revoking the last one is rejected |
-| Audit | Bootstrap writes `ROLE_ASSIGNED` and `SUPER_ADMIN_GRANTED`, `actor_type = SYSTEM` |
+| Audit | The new `users` row is captured by the database row trigger with `actor_type = SYSTEM`; logical `ROLE_ASSIGNED` / `SUPER_ADMIN_GRANTED` labels are not currently stamped into `after_data.event` |
 
 ## Consequences
 

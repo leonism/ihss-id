@@ -2,7 +2,7 @@
 
 > **Canonical source for:** per-table row-level security, grants, `SECURITY DEFINER` review, service-role boundaries, Storage policies, and negative tests.
 > **Policy SQL:** `supabase/migrations/20261207090900_rls_helpers.sql`, `20261207091000_rls_policies.sql`, `20261207091200_storage_buckets.sql`, `20261207091300_security_hardening.sql`, `20261207091400_od13_storage_evidence_buckets.sql`, `20261207091500_super_admin.sql`.
-> **Executed?** Not in this session. Last claimed green DB CI was run #20 (see `docs/LOCAL_DB_VALIDATION_REPORT.md`); this pass adds/changes tests and config and requires a new CI run for evidence.
+> **Executed?** The database baseline has previously passed GitHub-hosted clean-room CI, but this auth remediation branch adds no database migration. The exact current branch commit still requires its own pull-request CI run before any new claim.
 
 ## 1. Identity Model
 
@@ -113,6 +113,10 @@ Findings:
 - `can_view_ticket` was moved from `public` to `private`; leaving it in `public` exposed a definer function through the Data API.
 - Trigger functions remain in `public` but are revoked from `PUBLIC`; they are only reachable as triggers. Their `search_path` is `public`, which is acceptable only because they qualify referenced objects. A later hardening pass can pin `search_path = ''` and qualify every reference.
 - No definer function accepts a caller-supplied role or user id as authority.
+
+### 4.1 Outstanding policy conflict: full audit access
+
+The current `audit_log_read` policy delegates to `private.is_national_scope()`, which includes both `PLATFORM_ADMIN` and `KEMENKES`. ADR 0009 reserves full cross-tenant audit access for the super-admin subset of Platform Admin. This is an unresolved specification/database conflict. Do not treat the application permission map alone as a fix; a reviewed forward migration and pgTAP negative tests are required.
 
 ## 5. Service-Role Boundary
 

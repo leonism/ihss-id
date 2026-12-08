@@ -2,7 +2,7 @@
 
 > **Canonical source for:** HTTP API surface, authentication and session contract, headers, envelopes, error mapping, pagination, idempotency, file lifecycle, endpoint catalogue, and the endpoint-level RBAC matrix.
 > **Behaviour:** [`PRD.md`](PRD.md). **Schema:** [`ERD.md`](ERD.md). **Policies:** [`RLS_MATRIX.md`](RLS_MATRIX.md). **Audit events:** [`AUDIT.md`](AUDIT.md). **Architecture:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
-> **Status:** Contract settled where requirements and schema agree. No endpoint is implemented; the only route in the repository is `GET /api/health`. Items that need a decision are marked **Proposed** or **Deferred** and listed in §16.
+> **Status:** The authentication foundation is implemented in the repository: login/logout/session, refresh, password change/recovery, MFA, CSRF middleware and identity/RBAC helpers. This does not mean all production prerequisites are configured or all auth flows have runtime integration proof. Business-resource endpoints remain contract-only unless explicitly evidenced below.
 
 ## Table of Contents
 
@@ -74,25 +74,28 @@ Supabase Auth is the only identity and password provider (ADR 0004). The browser
 
 | Item | Where it lives | Never |
 |---|---|---|
-| Access token | Server-set `ihss_access` cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, lifetime ≤ 1 hour | In a response body, URL, `localStorage`, or log |
-| Refresh token | Server-set `ihss_refresh` cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth` | Outside the auth routes |
-| CSRF token | `ihss_csrf` cookie, readable by the page, plus `X-CSRF-Token` header on unsafe methods | In a URL |
-| Service role key | Worker secret only | In any browser bundle or response |
+| Session access and refresh tokens | Supabase SSR cookie storage, normally `sb-<project-ref>-auth-token` plus numbered chunks when required. The cookie is server-managed, HttpOnly, Secure in production, SameSite=Lax, Path=/; Supabase manages token rotation and storage lifetime. | Response bodies, URLs, localStorage, application logs |
+| CSRF token | `ihss_csrf` cookie, readable by the page, plus `X-CSRF-Token` on protected unsafe methods | In a URL |
+| Service role key | Private runtime configuration or Cloudflare Worker secret binding only | Any browser bundle or response |
 
-`Authorization: Bearer <jwt>` is **not accepted for user sessions in v1**. The PRD examples that show a returned JWT are superseded by this section. A personal-access-token scheme for scripts is deferred (§16).
+The application uses `@supabase/ssr` with request-scoped `getAll`/`setAll` cookie handling. Do not assume separate `ihss_access` and `ihss_refresh` cookies. The exact Supabase cookie name is derived from the project and may be chunked. The application does not expose tokens in API response bodies. The browser uses same-origin API routes and does not instantiate a Supabase Auth client.
+
+`Authorization: Bearer <jwt>` is **not accepted for user sessions in v1**. A personal-access-token scheme for scripts is deferred (§16).
 
 ## 3.2 Session rules
 
 - Login accepts `identifier` (username or email, both unique in `users`) and `password`. Facility-code login is deferred: `facility_code` is not unique per user, so no safe mapping exists (§16).
 - The identifier is resolved to the provisioned email server-side. The client never queries the identity mapping.
 - A missing, inactive, or unprovisioned profile denies access with the same generic message as a wrong password.
-- Failed login writes `LOGIN_FAILURE`; success writes `LOGIN`. Rate limits are in §10.A.
-- Every unsafe request (`POST`, `PATCH`, `PUT`, `DELETE`) requires `X-CSRF-Token` to equal the `ihss_csrf` cookie and requires `Origin` to match the deployment origin. A mismatch returns `403 FORBIDDEN`.
-- Refresh rotates both cookies. An expired or revoked session returns `401 SESSION_EXPIRED`; the client redirects to login. It never retries indefinitely.
-- Logout revokes the Supabase session and clears all three cookies.
-- MFA is required for accounts with `users.is_super_admin` (ADR 0009) and recommended for other Platform Admins. A password-only login for such an account returns `200` with `data.mfa_required: true` and no access cookie. Only `/auth/mfa/*` is callable with the interim refresh cookie.
-- Deactivation revokes sessions. The next request returns `401 UNAUTHENTICATED`.
-- No token, password, or reset code is written to a URL, log, audit row, or error message.
+- Successful primary authentication writes a `LOGIN` service audit event when an application identity is resolved. `LOGIN_FAILURE` for an unknown/anonymous subject is blocked by the current non-null `audit_log.record_id` schema and is not claimed as implemented.
+- Login failures are limited to 5 per normalized identifier and 20 per trusted Cloudflare client IP per 15 minutes. Recovery requests are limited to 10 per identifier and 20 per IP per 15 minutes. A Durable Object-backed service is required; production fails closed if the app service binding is unavailable.
+- Every unsafe browser request (`POST`, `PATCH`, `PUT`, `DELETE`) requires an actual `Origin` header matching the configured app origin. CSRF token equality is also required except for login, forgot-password and recovery-reset routes. Those exemptions do not bypass Origin validation. Missing, malformed, `null`, or mismatched origins are rejected.
+- Refresh rotates the Supabase SSR cookie family. An expired or revoked session returns `401 SESSION_EXPIRED`; the client redirects to login. It never retries indefinitely.
+- Logout revokes only the current session (`scope: local`) and clears the CSRF cookie. Supabase SSR clears its session cookie family.
+- Password change requires the current password except for a server-verified first-login user. It revokes other sessions (`scope: others`) and retains the current session. Recovery reset revokes all sessions (`scope: global`).
+- MFA is required for accounts with `users.is_super_admin` (ADR 0009). Password-only login returns a restricted session with only `auth.session`; normal APIs enforce AAL2 server-side. Only the explicitly permitted auth-session and MFA flows remain reachable while MFA is pending.
+- Deactivation must revoke sessions through the user-administration flow; that flow is not yet implemented.
+- One-time recovery codes are removed from the visible URL before the recovery UI proceeds. Tokens, passwords, and OTPs are never written to logs, audit rows, or API response bodies.
 
 ## 3.3 Login identifiers in requests
 
@@ -102,7 +105,7 @@ Supabase Auth is the only identity and password provider (ADR 0004). The browser
 
 | Header | Direction | Required | Contract |
 |---|---|---|---|
-| `Cookie` | Request | Session endpoints | `ihss_access`, `ihss_refresh`, `ihss_csrf` |
+| `Cookie` | Request | Session endpoints | Supabase SSR cookie family (including chunks where required) and `ihss_csrf` |
 | `X-CSRF-Token` | Request | All unsafe methods | Must equal the `ihss_csrf` cookie |
 | `X-Request-ID` | Both | Optional | Accepted only if it matches `^[A-Za-z0-9_-]{8,64}$`; otherwise generated |
 | `Idempotency-Key` | Request | Required on endpoints marked **required** in §10 | UUID or 8–64 safe characters; scoped to actor + route |
@@ -114,7 +117,7 @@ Supabase Auth is the only identity and password provider (ADR 0004). The browser
 | `Retry-After` | Response | `429`, `503` | Seconds |
 | `Deprecation`, `Sunset` | Response | Deprecated routes | RFC 8594 / RFC 9745 values |
 
-Cookies use `HttpOnly` and `Secure` as stated in §3.1. `SameSite=Lax` on the access cookie allows top-level navigation back into the app.
+Supabase SSR session cookies are HttpOnly and SameSite=Lax; Secure is forced for production. Cookie expiry/rotation follows Supabase SSR session configuration rather than an application-imposed one-hour refresh-cookie lifetime. `ihss_csrf` is intentionally readable by the browser.
 
 # 5. Envelopes
 
@@ -226,9 +229,11 @@ Mapping rules:
 
 | Route | Limit | Scope |
 |---|---|---|
-| `POST /auth/login` | 5 failures / 15 min per identifier, 20 failures / 15 min per IP | Failure only |
-| `POST /auth/password/forgot` | Per-identifier and per-IP limit configured in middleware; no number is fixed by the PRD | All attempts |
-| Other routes | Per-actor request limit configured in middleware | Not numerically fixed in the PRD; no endpoint may claim a specific number until set |
+| `POST /auth/login` | 5 failed attempts / 15 min per identifier, 20 failed attempts / 15 min per trusted edge IP | Failed authentication only; successful identity resolution releases reservations |
+| `POST /auth/password/forgot` | 10 requests / 15 min per identifier, 20 requests / 15 min per trusted edge IP | All well-formed requests |
+| Other routes | No numeric per-actor limiter is currently implemented | Do not claim a limit until configured and tested |
+
+Production implementation uses the separate Durable Object Worker under `cloudflare/rate-limiter/`, accessed through the app's private `IHSS_RATE_LIMITER` service binding. The Worker and binding are **not deployed/configured by this repository change**. Production authentication endpoints fail closed with `503 DEPENDENCY_UNAVAILABLE` until that binding is configured and verified.
 
 # 7. Pagination, Sorting, and Filtering
 
@@ -345,9 +350,9 @@ Module: PRD N.1. Permission: public or `auth.session`.
 - **Headers:** `Content-Type`, optional `X-Request-ID`. No CSRF (no session yet).
 - **Body:** `{ "identifier": "santi.puskesmas1", "password": "..." }`. `identifier` required, ≤100 chars (PRD N.1); `password` required, length bound enforced by the identity provider.
 - **Validation:** identifier matched case-insensitively against `users.username` or `users.email`; profile must exist with `is_active = true`; failure is generic.
-- **Success:** `200` with `data` = session summary (§14.1), `Set-Cookie` × 3. If MFA is required: `200` with `{ "mfa_required": true, "enrollment_required": false }` and only the interim refresh cookie.
+- **Success:** `200` with `data` = session summary (§14.1) and Supabase SSR session cookies. If MFA is required: `200` with `{ "mfa_required": true, "enrollment_required": false }`; the session summary is restricted to `auth.session`.
 - **Errors:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `429 RATE_LIMITED`.
-- **Audit:** `LOGIN` (service, `table_name = auth`) or `LOGIN_FAILURE`.
+- **Audit:** `LOGIN` (service, `table_name = auth`) on successful primary authentication. Anonymous `LOGIN_FAILURE` is not supported until the audit schema permits a null subject record.
 - **Side effects:** session created; failure counters incremented.
 - **Idempotency:** not applicable.
 - **Acceptance:** correct credentials create a session; wrong credentials return one generic message; a deactivated user cannot log in; no token appears in the body, URL, or log.
@@ -385,7 +390,7 @@ Module: PRD N.1. Permission: public or `auth.session`.
 
 ### A5 `POST /auth/password`
 
-- **Body:** `{ "current_password": "...", "new_password": "..." }`. The new password must satisfy the identity provider policy and differ from the current one.
+- **Body:** `{ "new_password": "..." }` for a server-verified first-login account; otherwise `{ "current_password": "...", "new_password": "..." }`. The new password must satisfy the identity provider policy and differ from the current one.
 - **Success:** `204`.
 - **Errors:** `400 VALIDATION_ERROR` (a wrong current password is reported on `current_password` to avoid an oracle), `401 UNAUTHENTICATED` when the session is gone.
 - **Audit:** `PASSWORD_CHANGE`.
@@ -403,7 +408,7 @@ Module: PRD N.1. Permission: public or `auth.session`.
 
 ### A7 `POST /auth/password/reset`
 
-- **Body:** `{ "code": "<recovery code>", "password": "..." }`.
+- **Body:** exactly one of `{ "token_hash": "<recovery token hash>", "password": "..." }` or `{ "code": "<PKCE authorization code>", "password": "..." }`.
 - **Success:** `204`.
 - **Errors:** `400 VALIDATION_ERROR` for an invalid or expired code.
 - **Audit:** `PASSWORD_CHANGE`.
@@ -419,7 +424,7 @@ Module: PRD N.1. Permission: public or `auth.session`.
 ### A9 `POST /auth/mfa/verify`
 
 - **Body:** `{ "factor_id": "...", "code": "123456" }`.
-- **Success:** `200` + session summary + full cookies.
+- **Success:** `200` + session summary; the server Supabase SSR client updates its session cookie family. AAL2 must be independently confirmed before ordinary API access.
 - **Errors:** `400 VALIDATION_ERROR` for a wrong or expired code.
 - **Audit:** `MFA_ENROLLED` only when this call completes a first enrolment; a login challenge writes no second event.
 - **Acceptance:** a super-admin cannot obtain an access cookie without a verified factor.

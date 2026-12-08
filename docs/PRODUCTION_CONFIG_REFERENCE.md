@@ -1,25 +1,56 @@
 # Production Config Reference
 
-## Public (client-safe)
-- `NUXT_PUBLIC_APP_URL`
-- `NUXT_PUBLIC_APP_ENV` (`development|staging|production`)
-- `NUXT_PUBLIC_SUPABASE_URL`
-- `NUXT_PUBLIC_SUPABASE_ANON_KEY`
+## Public runtime configuration
 
-## Server-only (never NUXT_PUBLIC_)
-- `SUPABASE_SERVICE_ROLE_KEY` (privileged; server only)
-- `SUPABASE_DB_URL` (ops/migrations only; never runtime client)
+- `NUXT_PUBLIC_APP_URL`: canonical browser origin, including scheme and optional port.
+- `NUXT_PUBLIC_APP_ENV`: `development`, `staging`, or `production`.
+- `NUXT_PUBLIC_SUPABASE_URL`: Supabase project URL.
+- `NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: preferred public key; `NUXT_PUBLIC_SUPABASE_ANON_KEY` remains supported for compatibility.
+
+Only public Supabase URL and publishable/anon keys may be exposed to browser code.
+
+## Server-only secrets
+
+- `NUXT_SUPABASE_SERVICE_ROLE_KEY`: server-only runtime-config option for Node-compatible hosting.
+- `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY`: Cloudflare Worker secret binding exposed through the request-scoped Worker environment.
+- `SUPABASE_DB_URL`: operations/migration use only; never a runtime client secret.
+
+Never prefix a service-role/secret key with `NUXT_PUBLIC_`. Never put it in a browser bundle, API response, client-readable cookie, or application log.
+
+## Cloudflare runtime bindings
+
+The application code reads Worker bindings from request-scoped Nitro Cloudflare context. It does not rely on Node `process.env` at request time.
+
+Required production bindings:
+
+| Binding | Type | Purpose |
+|---|---|---|
+| `SUPABASE_SECRET_KEY` | Worker secret | Server-only Supabase Admin API operations |
+| `IHSS_RATE_LIMITER` | Service binding to Worker `ihss-rate-limiter` | Shared authentication and recovery rate limits |
+
+The separate Worker source is in `cloudflare/rate-limiter/`. It uses one SQLite-backed Durable Object per SHA-256 rate-limit key. Its namespace binding is named `LIMITERS` and targets `RateLimitCounter`.
+
+**Deployment blocker:** this repository change does not deploy the rate-limit Worker, create its Durable Object namespace, or attach the `IHSS_RATE_LIMITER` service binding to the application. Production login and password-recovery requests fail closed with `503 DEPENDENCY_UNAVAILABLE` until those platform prerequisites are configured and verified. Do not remove the fail-closed behavior to make local or staging tests pass.
+
+## Supabase SSR cookies
+
+The app uses `@supabase/ssr` with request-scoped `getAll` / `setAll` cookie handling. Supabase owns access/refresh token storage and rotation in its cookie family, normally `sb-<project-ref>-auth-token` plus chunks when necessary. The CSRF cookie is separate:
+
+- `ihss_csrf`: readable by the browser, SameSite=Lax, Path=/.
+- Supabase session cookie family: server-managed, HttpOnly, SameSite=Lax, Secure in production, Path=/.
+
+Do not configure artificial short refresh-cookie expiries.
 
 ## Storage (canonical bucket names)
-- `evidence`, `pm-proofs`, `handover-docs`, `qr-codes`, `training-docs`, `service-reports`, `distribution-receipts`, `uji-fungsi-docs`
 
-## Rules
-- No secrets in git/logs/client bundles.
-- Missing required prod vars fail startup (`server/plugins/env-check.ts`).
-- Supabase service-role key must not be imported by app/client code.
-- DB auth model uses Supabase Auth/JWT + `auth.uid()` (ADR 0005); do not add custom JWT secret flow.
+- `evidence`, `pm-proofs`, `handover-docs`, `qr-codes`, `training-docs`, `service-reports`, `distribution-receipts`, `uji-fungsi-docs`.
 
-## Auth runtime notes (Phase 3 continuation)
-- CSRF: `ihss_csrf` cookie + `X-CSRF-Token` required for unsafe `/api/v1/*` (exceptions: login/forgot/reset).
-- Rate limiting: current implementation is in-memory (`server/utils/rate-limit.ts`) and NOT production-grade for distributed Workers. Requires Cloudflare binding/strategy before production claim.
-- Super-admin normal access requires MFA AAL2 (server-enforced).
+## Security and operations
+
+- Missing required production Supabase configuration fails closed in the request environment check.
+- Missing rate-limit service binding fails closed for protected auth request paths.
+- All unsafe API requests require a valid Origin matching `NUXT_PUBLIC_APP_URL`. Login and recovery token checks may be exempt from CSRF-token equality but never from Origin validation.
+- Regular logout uses Supabase `local` scope; password change uses `others`; password recovery uses `global`.
+- Super-admin access requires AAL2. First-login users are restricted to the password-change flow.
+- The bootstrap script is offline/manual. It is never invoked by app startup, CI, or production deployment workflows.
+- No remote Supabase configuration, Auth, Storage, database, or application deployment was changed as part of repository remediation.
