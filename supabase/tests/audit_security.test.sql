@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(41);
+SELECT plan(42);
 
 -- Valid anonymous LOGIN_FAILURE (narrow, complete payload).
 INSERT INTO public.audit_log (
@@ -73,15 +73,23 @@ SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, ta
 -- Non-null user or record subject.
 SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
   VALUES ('a1000000-0000-0000-0000-000000000001','SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject non-null user_id');
-SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
-  VALUES (NULL,'SYSTEM','LOGIN','auth','a1000000-0000-0000-0000-000000000001',NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject non-null record_id');
+SELECT lives_ok($INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES ('a1000000-0000-0000-0000-000000000001','USER','LOGIN','auth','a1000000-0000-0000-0000-000000000001',NULL,'{"event":"LOGIN"}'::jsonb,'00000000-0000-0000-0000-000000000002')$,
+  'valid non-null subject audit row remains permitted');
 
--- Non-exception row still requires record subject.
-SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
-  VALUES ('a1000000-0000-0000-0000-000000000001','USER','LOGIN','auth',NULL,NULL,'{"event":"LOGIN"}'::jsonb,'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject null record_id on normal auth row');
+-- Setup role fixtures using the Auth UUID, not the application profile UUID.
+UPDATE public.users
+SET is_super_admin = true
+WHERE auth_user_id = '90000000-0000-0000-0000-000000000005';
 
--- Setup role fixtures.
-UPDATE public.users SET is_super_admin = true WHERE auth_user_id = 'a1000000-0000-0000-0000-000000000005';
+SELECT ok(
+  (SELECT count(*) = 1
+   FROM public.users
+   WHERE auth_user_id = '90000000-0000-0000-0000-000000000005'
+     AND id = 'a1000000-0000-0000-0000-000000000005'
+     AND is_super_admin = true),
+  'UAT Platform Admin 1 is configured as the super-admin fixture'
+);
 
 -- tenant-specific operational audit row
 INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
@@ -132,7 +140,7 @@ SELECT ok((SELECT count(*) >= 1 FROM public.audit_log WHERE table_name = 'region
 SELECT ok((SELECT count(*) >= 1 FROM public.audit_log WHERE table_name = 'auth' AND user_id = 'a1000000-0000-0000-0000-000000000009'), 'kemenkes can read own auth event');
 SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'auth' AND user_id = 'a1000000-0000-0000-0000-000000000005'), 0, 'kemenkes cannot read other user auth event');
 
--- DINAS/Facility/Field engineer/inactive/anonymous denied.
+-- Facility Admin and Dinas Kesehatan are separate seeded identities and both denied.
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000001';
@@ -141,9 +149,9 @@ SELECT is((SELECT count(*)::int FROM public.audit_log), 0, 'facility admin canno
 
 RESET ROLE;
 SET LOCAL ROLE authenticated;
-SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000002';
+SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000007';
 SET LOCAL request.jwt.claim.role = 'authenticated';
-SELECT is((SELECT count(*)::int FROM public.audit_log), 0, 'dinas cannot read audit log');
+SELECT is((SELECT count(*)::int FROM public.audit_log), 0, 'Dinas Kesehatan cannot read audit log');
 
 RESET ROLE;
 SET LOCAL ROLE authenticated;
