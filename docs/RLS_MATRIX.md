@@ -158,8 +158,10 @@ The following must exist and pass before any claim of tenant isolation.
 - `supabase/tests/audit_security.test.sql`: **42 assertions** (`plan(42)`).
 - `supabase/tests/rls_scope.test.sql`: **6 assertions** (`plan(6)`).
 - `supabase/tests/security_invariants.test.sql`: **11 assertions** (`plan(11)`).
-- `supabase/tests_legacy/legacy_security_regression.test.sql`: **18 assertions** (`plan(18)`) — isolated legacy fixture only; run via `scripts/test-legacy-security-fixture.sh`, not canonical clean-room.
-- Total: **115 pgTAP assertions** (written). Canonical clean-room CI has passed previously; this branch still requires its own run. Remote RLS is **not** validated by these tests.
+- `supabase/tests_legacy/legacy_security_regression.test.sql`: **50 assertions** (`plan(50)`) — isolated legacy fixture only; run via `scripts/test-legacy-security-fixture.sh`, not canonical clean-room.
+- Canonical clean-room total: **115 pgTAP assertions** (written across the five canonical files).
+- Separate legacy fixture: **50 pgTAP assertions**. Repository-wide total across canonical and legacy suites: **165 assertions**.
+- The legacy fixture models selected remote behaviors; it does not validate every remote object or replace a disposable-clone probe. Remote RLS is **not** validated by the canonical clean-room suite.
 
 | # | Test | Expected | State |
 |---|---|---|---|
