@@ -25,6 +25,8 @@ export default defineEventHandler(async (event) => {
   const ownedFactor = (factors.data?.totp || []).find(factor => factor.id === factorId)
   if (!ownedFactor) fail(event, 403, 'FORBIDDEN', 'Faktor MFA tidak dimiliki akun ini.')
 
+  const isFirstEnrollment = ownedFactor.status !== 'verified'
+
   const challenge = await supabase.auth.mfa.challenge({ factorId })
   if (challenge.error || !challenge.data) {
     fail(event, 400, 'VALIDATION_ERROR', 'Kode MFA tidak valid atau kedaluwarsa.')
@@ -44,6 +46,6 @@ export default defineEventHandler(async (event) => {
     fail(event, 403, 'FORBIDDEN', 'Verifikasi MFA belum mencapai AAL2.')
   }
 
-  await writeAuthAuditEvent(event, identity, 'MFA_ENROLLED')
+  if (isFirstEnrollment) await writeAuthAuditEvent(event, identity, 'MFA_ENROLLED')
   return ok(event, toSessionSummary(identity, false))
 })
