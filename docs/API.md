@@ -87,7 +87,7 @@ The application uses `@supabase/ssr` with request-scoped `getAll`/`setAll` cooki
 - Login accepts `identifier` (username or email, both unique in `users`) and `password`. Facility-code login is deferred: `facility_code` is not unique per user, so no safe mapping exists (§16).
 - The identifier is resolved to the provisioned email server-side. The client never queries the identity mapping.
 - A missing, inactive, or unprovisioned profile denies access with the same generic message as a wrong password.
-- Successful primary authentication writes a `LOGIN` service audit event when an application identity is resolved. `LOGIN_FAILURE` for an unknown/anonymous subject is blocked by the current non-null `audit_log.record_id` schema and is not claimed as implemented.
+- Successful primary authentication writes a `LOGIN` service audit event. Failed authentication writes a constrained `LOGIN_FAILURE` service event, including for unknown or anonymous subjects; the row uses a null `record_id`, UUID request ID, allow-listed reason, and HMAC identifier fingerprint. Audit persistence failure returns a dependency-unavailable response rather than silently dropping the security event.
 - Login failures are limited to 5 per normalized identifier and 20 per trusted Cloudflare client IP per 15 minutes. Recovery requests are limited to 10 per identifier and 20 per IP per 15 minutes. A Durable Object-backed service is required; production fails closed if the app service binding is unavailable.
 - Every unsafe browser request (`POST`, `PATCH`, `PUT`, `DELETE`) requires an actual `Origin` header matching the configured app origin. CSRF token equality is also required except for login, forgot-password and recovery-reset routes. Those exemptions do not bypass Origin validation. Missing, malformed, `null`, or mismatched origins are rejected.
 - Refresh rotates the Supabase SSR cookie family. An expired or revoked session returns `401 SESSION_EXPIRED`; the client redirects to login. It never retries indefinitely.
@@ -352,7 +352,7 @@ Module: PRD N.1. Permission: public or `auth.session`.
 - **Validation:** identifier matched case-insensitively against `users.username` or `users.email`; profile must exist with `is_active = true`; failure is generic.
 - **Success:** `200` with `data` = session summary (§14.1) and Supabase SSR session cookies. If MFA is required: `200` with `{ "mfa_required": true, "enrollment_required": false }`; the session summary is restricted to `auth.session`.
 - **Errors:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `429 RATE_LIMITED`.
-- **Audit:** `LOGIN` (service, `table_name = auth`) on successful primary authentication. Anonymous `LOGIN_FAILURE` is not supported until the audit schema permits a null subject record.
+- **Audit:** `LOGIN` on successful primary authentication and constrained `LOGIN_FAILURE` for rejected login attempts. The latter stores no raw identifier or fabricated subject UUID.
 - **Side effects:** session created; failure counters incremented.
 - **Idempotency:** not applicable.
 - **Acceptance:** correct credentials create a session; wrong credentials return one generic message; a deactivated user cannot log in; no token appears in the body, URL, or log.

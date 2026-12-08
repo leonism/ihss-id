@@ -67,7 +67,7 @@ Legend: **R** = read policy exists; **I/U/D** = insert/update/delete policy; **�
 | `downtime_records` | R | — | — | — | `can_access_facility(facility_id)`; triggers write as definer |
 | `maintenance_schedules` | R | admin | admin + FA own + FE assigned | — | `can_access_facility(facility_id)` |
 | `notifications` | R | — | own rows | — | `user_id = current_app_user_id()` |
-| `audit_log` | R | — | — | — | `PLATFORM_ADMIN`, `KEMENKES` |
+| `audit_log` | R (super-admin full; Kemenkes scoped own-auth/reference only) | — | — | — | `current_is_super_admin()` or Kemenkes scoped predicate |
 | `file_attachments` | R | uploader or entity scope | uploader or admin | admin | `can_access_attachment` |
 | `equipment_status_history` | R | — | — | — | `can_access_equipment(equipment_id)` |
 
@@ -114,9 +114,9 @@ Findings:
 - Trigger functions remain in `public` but are revoked from `PUBLIC`; they are only reachable as triggers. Their `search_path` is `public`, which is acceptable only because they qualify referenced objects. A later hardening pass can pin `search_path = ''` and qualify every reference.
 - No definer function accepts a caller-supplied role or user id as authority.
 
-### 4.1 Outstanding policy conflict: full audit access
+### 4.1 Resolved audit-read scope
 
-The current `audit_log_read` policy delegates to `private.is_national_scope()`, which includes both `PLATFORM_ADMIN` and `KEMENKES`. ADR 0009 reserves full cross-tenant audit access for the super-admin subset of Platform Admin. This is an unresolved specification/database conflict. Do not treat the application permission map alone as a fix; a reviewed forward migration and pgTAP negative tests are required.
+Migration `20261208011000_audit_read_scope_hardening.sql` implements the ADR 0009 boundary. Super-admin can read all audit rows. Kemenkes is limited by RLS to its own authentication events and shared reference-data events (`regions`, `facilities`, `equipment_categories`, `roles`). Ordinary Platform Admin and all other application roles receive no direct audit-log rows. `audit.read` is granted to Kemenkes for this scoped read-only view and to super-admin for full access; `audit.export` remains super-admin-only. pgTAP includes negative tests for ordinary Platform Admin, foreign auth events, operational events, and Facility Admin.
 
 ## 5. Service-Role Boundary
 
@@ -188,11 +188,11 @@ Additional written security-behavior assertions (not in original 24-count list):
 
 ## 8. Known Gaps
 
-1. No policy has been executed in this session; last green CI evidence must be cited from actual run (run #20 previously claimed, new run required after this pass).
+1. The audit exception and audit-read policy now have dedicated pgTAP coverage; exact-head CI must pass before treating them as verified.
 2. `is_super_admin` and guard exist in migration `20261207091500_super_admin.sql` (not applied remotely).
 3. Attachment identity retargeting guard exists (`20261207091400_od13_storage_evidence_buckets.sql`, trigger `trg_file_attachment_identity_guard`); still not runtime-verified in CI for this pass.
 4. Trigger functions in `public` keep `search_path = public` for some; definer trigger functions now revoked from PUBLIC/anon/authenticated (this pass). Qualification remains; search_path pinning still follow-up.
 5. No rate limiting or abuse control exists at the database layer; it belongs to the server.
 6. Storage bucket limits (10 MB) differ from the UX limit (5 MB); the application is authoritative for users.
 7. OD-13 bucket/mapping migration exists (`20261207091400_od13_storage_evidence_buckets.sql`), not applied remotely.
-8. Audit correlation population not implemented: `write_audit_log()` does not set `request_id/ip_address/user_agent` (columns exist). App-layer correlation required.
+8. Row-trigger audit correlation population is not implemented: `write_audit_log()` does not set `request_id/ip_address/user_agent`. Auth service audit events do populate request ID, trusted edge IP when available, and user agent.
