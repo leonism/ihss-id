@@ -219,6 +219,7 @@ CREATE TABLE IF NOT EXISTS public.distribution_logs (
   note text
 );
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.distribution_logs TO authenticated;
+GRANT INSERT ON public.distribution_logs TO service_role;
 ALTER TABLE public.distribution_logs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS distribution_logs_all ON public.distribution_logs;
 CREATE POLICY distribution_logs_all ON public.distribution_logs FOR ALL TO authenticated USING (true) WITH CHECK (true);
