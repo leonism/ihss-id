@@ -1,7 +1,7 @@
 # Supabase Reset Runbook
 
 > **Status:** Planning document only. No remote Supabase project has been modified.
-> **Target:** Retain the existing Supabase project container, replace its application-owned database schema with the repository-approved baseline.
+> **Target (confirmed):** Existing remote Supabase project is the approved target. App data disposable. Project deletion/replacement not permitted. Replace/reconcile application-owned schema with repository-approved baseline while preserving Supabase-managed infrastructure.
 > **Authority:** Repository migrations in `supabase/migrations/2026120709*.sql` are the executable schema source. This runbook does not override SQL or ADRs.
 > **Hard stop:** Do not run any destructive command until every safety gate in §6 passes.
 
@@ -164,16 +164,13 @@ Until then, "super-admin bootstrap" is blocked.
 
 Rollback decision owner: engineering lead + product owner. Recovery evidence required before reopening traffic.
 
-## 10. Recommended approach for OD-01 / OD-02
+## 10. Confirmed direction (OD-01 / OD-02)
 
-**Recommendation (engineering, pending approval):** provision a new clean Supabase project in the approved region; apply repo baseline there; migrate only explicitly approved data after mapping review; retire old prototype project after verified cutover. 
+**Project-owner decisions (confirmed):** keep existing remote Supabase project; do not delete project; no replacement project; app data disposable; region approved.
 
-Why:
-- Remote has 55 divergent migrations and prototype tables (`distribution_logs`, `products`) — in-place reset carries high drift/repair risk.
-- Region is reported as `ap-northeast-1`; region cannot be changed in place. A clean project also resolves OD-02 once the approved region is selected.
-- Clean baseline gives deterministic migration history (`14` repo migrations).
+**Engineering implication:** perform controlled in-place reconciliation on existing project. Because drift risk is high (55 remote migrations/prototype tables), use object-level manifest + verified backup + explicit execution approval. No blanket drop of managed schemas.
 
-**Not approved by this document:** region choice, data destruction, data migration, project retirement, or any remote action.
+**Still required before execution:** actual project ref/region verification, backup verification, reset manifest review, explicit remote-execution approval, maintenance window.
 
 ## 11. Evidence to attach after execution (future)
 

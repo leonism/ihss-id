@@ -154,7 +154,7 @@ flowchart LR
 
 ## Deployment Topology (Canonical)
 
-> **OD-02 (open):** Existing remote project reported in `ap-northeast-1` (Tokyo). This is not an approved residency decision. Do not treat Tokyo as canonical until written approval/exception exists. Preferred reset path is a clean project in the approved region (see `SUPABASE_RESET_RUNBOOK.md`).
+> **OD-02 (confirmed direction):** Hosting region approved by project owner. Existing remote project is the target (no replacement). Reported region `ap-northeast-1` (Tokyo) must be verified against actual project metadata and recorded; do not assume compliance beyond owner approval. See `SUPABASE_RESET_RUNBOOK.md`.
 
 
 | Layer | Responsibility | Notes |

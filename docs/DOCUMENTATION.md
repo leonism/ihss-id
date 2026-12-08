@@ -19,6 +19,11 @@
 | UX guidance | [`UXDS.md`](UXDS.md) | UX principles, accessibility, PWA/offline, implementation guidance |
 | Migrations & DB ops | [`MIGRATION.md`](MIGRATION.md) | Supabase CLI migrations, seeding, RLS/triggers, deployment procedures |
 | Supabase reset runbook | [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md) | Inventory, backup, safe reset scope, gates, execution order (planning only; no remote action) |
+| Remote Supabase inventory report | [`REMOTE_SUPABASE_INVENTORY_REPORT.md`](REMOTE_SUPABASE_INVENTORY_REPORT.md) | Required remote inventory; current session blocked/no remote access |
+| Remote schema divergence report | [`REMOTE_SCHEMA_DIVERGENCE_REPORT.md`](REMOTE_SCHEMA_DIVERGENCE_REPORT.md) | Repo baseline vs reported remote drift; classification rules |
+| Remote backup/recovery report | [`REMOTE_BACKUP_RECOVERY_REPORT.md`](REMOTE_BACKUP_RECOVERY_REPORT.md) | Required backup set and recovery gate |
+| Remote reset manifest | [`REMOTE_RESET_MANIFEST.md`](REMOTE_RESET_MANIFEST.md) | Draft preserve/drop scope; no destructive action |
+| Local DB validation report | [`LOCAL_DB_VALIDATION_REPORT.md`](LOCAL_DB_VALIDATION_REPORT.md) | Blocked local execution; static evidence |
 | Seed data | [`SEEDS.md`](SEEDS.md) | Reference/UAT groups, environment matrix, idempotency, Auth provisioning, verification |
 | Audit log | [`AUDIT.md`](AUDIT.md) | Event catalogue, record structure, capture, immutability, access, testing |
 | KPI dictionary | [`KPI.md`](KPI.md) | KPI formulas, denominators, exclusions, overlap rules, unavailable metrics |

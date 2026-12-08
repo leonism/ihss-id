@@ -6,8 +6,8 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 
 | ID | Decision | Status | Owner | Impact if unresolved | Evidence needed to close |
 |---|---|---|---|---|---|
-| OD-01 | Remote Supabase schema divergence (55 remote migrations/prototype schema vs 14 repo migrations) | **Recommended; approval required** | Engineering lead | No safe deployment target; schema drift risk | Written approval: new clean project in approved region or in-place reset; backup/export; maintenance window |
-| OD-02 | Data residency / project region (`ap-northeast-1` reported) | **Blocked; approval required** | Kemenkes + engineering lead | Regulatory/compliance exposure; wrong-region deployment | Written residency requirement and approved region; project provisioned in that region |
+| OD-01 | Remote Supabase schema divergence (55 remote migrations/prototype schema vs 14 repo migrations) | **Confirmed direction; execution pending** | Engineering lead | No safe deployment target until reconciled | Project-owner confirmed: keep existing remote project (no deletion/replacement), app data disposable. Still needs inventory, backup verification, reset manifest, explicit execution approval. |
+| OD-02 | Data residency / project region (`ap-northeast-1` reported) | **Region approved by project owner; verify actual config** | Kemenkes + engineering lead | Wrong documented assumption if actual region differs | Verify and record actual configured region in target project; do not create replacement project. |
 | OD-03 | Official BPS geography dataset | **Blocked; external data required** | Data owner | Facility/region reference data cannot be authoritative | Approved BPS release, checksum, version/date, owner sign-off, import validation report |
 | OD-04 | Service-utilization measurement source | **Recommended defer (KPI) ; approval required** | Kemenkes programme owner | +15% utilization KPI unmeasurable | Named source, period, numerator/denominator, aggregation, missing-data rule |
 | OD-05 | Realtime transport (Supabase Realtime) | **Recommended; validation required** | Architecture | Rework of live updates/notifications | Spike/proof in approved env: auth+RLS, reconnect, load, fallback |
@@ -26,27 +26,25 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 
 ### OD-01 — Remote Supabase schema divergence
 
-- **Existing problem.** Remote project reportedly has 55 applied migrations and prototype tables (`distribution_logs`, `products`) while repo baseline is 14 migrations (`20261207090000`–`20261207091300`, 21 tables). `supabase/README.md` was stale (202604 sequence) and is reconciled in this task.
-- **Implications.** Technical: migration-history drift, enum/type/table conflict, RLS/policy mismatch, impossible deterministic `db push`. Business: no trustworthy deployment target; risk to data integrity and auditability.
-- **Options.** (A) In-place reset on existing project after backup. (B) New clean project in approved region, apply baseline, migrate approved data only, retire old project. (C) Manual repair/migration mapping from prototype to baseline.
-- **Recommendation.** **B** (preferred). It resolves OD-01 and OD-02 together, gives clean migration history, avoids prototype-table mapping risk. C only if existing data is business-critical and mapping is approved.
-- **Required approval/evidence.** Written decision (A/B/C), data-retention decision, Auth user/Storage object decision, backup, maintenance window, approved region.
-- **Affected.** `supabase/migrations/*`, `supabase/seeds/*`, `supabase/config.toml`, remote migration history, Auth users, Storage objects, `docs/SUPABASE_RESET_RUNBOOK.md`, `MIGRATION.md`, `IMPLEMENTATION_READINESS.md`.
-- **Tasks.** Inventory remote; backup/verify; provision clean target; apply migrations; verify; decide data migration; retire old project.
-- **Acceptance.** Target project migration history = 14 repo versions; schema objects match baseline; lint/tests/smoke pass; no unapproved data loss.
-- **Status.** Recommended; approval required. No remote action taken.
+- **Existing problem.** Remote project reportedly has 55 applied migrations and prototype tables (`distribution_logs`, `products`) while repo baseline is 14 migrations (`20261207090000`–`20261207091300`, 21 tables). `supabase/README.md` stale sequence was reconciled.
+- **Implications.** Technical: migration-history drift, enum/type/table conflict, RLS/policy mismatch, non-deterministic deploy. Business: no trustworthy deployment target until reconciled.
+- **Confirmed decision (project owner).** Use **existing remote Supabase project** as target. Existing application data is **disposable**. Project deletion **not permitted**. Replacement project **not required**.
+- **Engineering treatment.** Perform controlled reconciliation on existing project: inventory -> verified backup -> object-level reset manifest -> explicit approval -> remove/reconcile application-owned conflicting objects -> apply canonical 14 migrations -> verify. Do not migrate to replacement project. Do not delete project.
+- **Required approval/evidence.** Verified backup, reset manifest review, explicit execution approval, maintenance window, Auth/Storage retention choices within "app data disposable" scope.
+- **Affected.** remote migration history, public/private app objects, Auth users/app profiles, Storage app objects (per manifest), `docs/SUPABASE_RESET_RUNBOOK.md`, `MIGRATION.md`, `IMPLEMENTATION_READINESS.md`.
+- **Tasks.** Inventory remote; backup/verify; classify managed vs app objects; build manifest; obtain execution approval; reconcile; verify.
+- **Acceptance.** Existing project retained; app schema matches 14 repo migrations; managed Supabase schemas intact; smoke/lint/tests pass on target.
+- **Status.** Confirmed direction; execution pending (no destructive action taken).
 
 ### OD-02 — Data residency
 
-- **Existing problem.** `TECH_STACK.md` states Indonesian locality controls / approved-region requirement, but existing project region reported `ap-northeast-1` (Tokyo).
-- **Implications.** Technical: region fixed per project; move requires new project + migration. Business/regulatory: possible non-compliance with Kemenkes/government data-residency expectation.
-- **Options.** (A) New project in approved region (with OD-01). (B) Keep Tokyo with written approved exception. (C) Block deploy until region approved.
-- **Recommendation.** C then A. Do not deploy to Tokyo without written exception. If Indonesia-region Supabase availability/approval is confirmed, use it; otherwise record explicit approved exception.
-- **Required approval/evidence.** Written residency requirement from Kemenkes/compliance owner; approved region; decision on exception if non-ID.
-- **Affected.** `TECH_STACK.md`, `ARCHITECTURE.md`, `MIGRATION.md`, deployment docs, Supabase project selection.
-- **Tasks.** Confirm requirement; confirm Supabase region availability; provision approved project; update docs with actual approved region only after confirmation.
-- **Acceptance.** Project region matches written approval; docs state actual region and evidence reference.
-- **Status.** Blocked; approval required.
+- **Existing problem.** Docs previously mixed "approved region required" with reported `ap-northeast-1` (Tokyo).
+- **Confirmed decision (project owner).** Hosting region is **approved**. Existing project is the target; no replacement project.
+- **Engineering treatment.** Verify actual configured region in Supabase project metadata and record it in deployment docs. Do not block on creating different project. Do not claim Indonesia-residency/legal compliance beyond owner approval.
+- **Required evidence.** Screenshot/API metadata of actual project region; record in readiness/runbook.
+- **Affected.** `TECH_STACK.md`, `ARCHITECTURE.md`, `MIGRATION.md`, `SUPABASE_RESET_RUNBOOK.md`.
+- **Acceptance.** Actual region documented; docs consistent; no replacement-project instruction.
+- **Status.** Region approved by project owner; actual config verification pending.
 
 ### OD-03 — Official BPS geography dataset
 

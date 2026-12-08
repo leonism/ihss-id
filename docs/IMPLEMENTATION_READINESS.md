@@ -219,7 +219,7 @@ No dashboard may render an unavailable KPI as zero.
 3. `supabase test db` passes all written assertions and added negative cases (RLS matrix §7, OD-13 storage mapping, file-attachment identity immutability).
 4. Seeds run twice with unchanged row counts (UAT only where appropriate; no fake national BPS data).
 5. CI database job passes on a clean runner.
-6. OD-01 and OD-02 are closed with written approval and evidence.
+6. OD-01/OD-02 confirmed direction is reflected; actual remote project ref/region verified and recorded; reset manifest + backup verified; explicit remote execution approval obtained.
 7. ADR 0009 super-admin bootstrap (`is_super_admin` + guard) is implemented and tested against a disposable project.
 8. OD-13 migration applied and evidence upload/download authorization tests pass.
 9. Audit request correlation implemented and verified (no correlation claim before then).

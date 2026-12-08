@@ -13,7 +13,7 @@ _Schema Deployment, Facility Onboarding & Zero-Downtime Migration Procedures_
 ## 0. Reset / baseline status
 
 - Repository baseline: **14 migrations** `20261207090000`–`20261207091300` (not 23, not `202604...`).
-- Remote project state is divergent (OD-01). No remote reset executed.
+- Remote project state is divergent (OD-01). Project-owner confirmed: existing remote project retained, app data disposable, no project deletion/replacement. No remote reset executed.
 - Clean reset planning: [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md).
 - Do not treat UAT seeds as authoritative national BPS geography (OD-03).
 
