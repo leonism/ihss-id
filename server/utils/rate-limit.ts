@@ -1,3 +1,4 @@
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
 
 type RateLimitService = {
@@ -31,8 +32,9 @@ export function getTrustedClientIp(event: H3Event): string | undefined {
   const edgeIp = getHeader(event, 'cf-connecting-ip')?.trim()
   if (edgeIp && edgeIp.length <= 64 && !edgeIp.includes(',')) return edgeIp
 
+  if (getCloudflareContext(event)) return undefined
   const appEnv = String(useRuntimeConfig(event).public.appEnv || '').toLowerCase()
-  if (getCloudflareContext(event) || appEnv === 'production') return undefined
+  if (appEnv === 'production') return undefined
   return '127.0.0.1'
 }
 

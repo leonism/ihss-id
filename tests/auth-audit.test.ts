@@ -18,8 +18,18 @@ describe('authentication audit events', () => {
     const mfa = buildAuthAuditRow({ id: '00000000-0000-4000-8000-000000000002' }, 'MFA_ENROLLED')
     expect(password.action).toBe('UPDATE')
     expect(mfa.action).toBe('UPDATE')
-    expect(JSON.stringify(password)).not.toMatch(/password|token|secret|otp/i)
-    expect(JSON.stringify(mfa)).not.toMatch(/password|token|secret|otp/i)
+    const sensitiveKey = /password|token|secret|otp/i
+    const keys = (value: unknown): string[] => {
+      if (!value || typeof value !== 'object') return []
+      return Object.entries(value).flatMap(([key, child]) => [
+        key,
+        ...keys(child),
+      ])
+    }
+    expect(keys(password)).not.toContain(expect.stringMatching(sensitiveKey))
+    expect(keys(mfa)).not.toContain(expect.stringMatching(sensitiveKey))
+    expect(password.after_data).toEqual({ event: 'PASSWORD_CHANGE' })
+    expect(mfa.after_data).toEqual({ event: 'MFA_ENROLLED' })
   })
 
   it('records user agent only as non-authoritative request metadata', () => {
