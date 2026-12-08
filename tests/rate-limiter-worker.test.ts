@@ -36,10 +36,14 @@ function makeState() {
 const good = { key: 'a'.repeat(64), token: 't'.repeat(16), max: 2, windowMs: 1000 }
 
 describe('validateLimitMessage', () => {
-  it('rejects invalid payloads', () => {
+  it('rejects null, arrays, primitives, extra fields and invalid thresholds', () => {
+    expect(validateLimitMessage(null)).toBe(false)
+    expect(validateLimitMessage([])).toBe(false)
+    expect(validateLimitMessage('not-an-object')).toBe(false)
     expect(validateLimitMessage({})).toBe(false)
     expect(validateLimitMessage({ ...good, key: 'bad' })).toBe(false)
     expect(validateLimitMessage({ ...good, max: 0 })).toBe(false)
+    expect(validateLimitMessage({ ...good, extra: true })).toBe(false)
   })
   it('accepts valid payload', () => {
     expect(validateLimitMessage(good)).toBe(true)
