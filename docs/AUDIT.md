@@ -168,7 +168,7 @@ The database policy implements ADR 0009 through the forward migrations. The appl
 | Kemenkes reads audit | Own auth + approved shared reference rows only; no export; no other users' auth/tenant rows |
 | Failed transaction | No audit row persists |
 
-Current pgTAP suite covers append-only rejection, trigger presence, and the absence of `app.*` identity. Correlation-field tests are added with §2.1.
+The authentication audit/RLS pgTAP suite defines 42 assertions covering the constrained anonymous payload, role visibility, and append-only permissions. The authoritative result is the exact-head clean-room CI run. Row-trigger correlation remains a separate gap described in §2.1.
 
 ## 9. Known Limitations
 
