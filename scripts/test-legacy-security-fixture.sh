@@ -90,13 +90,20 @@ printf 'Verified database=%s PostgreSQL=%s\n' "$actual_database" "$server_major"
 # The official PostgreSQL image includes the PGDG apt repository. Install the
 # version-matched pgTAP extension and pg_prove test runner inside this throwaway
 # container only.
-server_version_before_install="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -Atqc 'SHOW server_version;')"
-
-docker exec --user root "$CONTAINER_NAME" sh -lc \
-  'apt-get update -qq && apt-get install -y --no-install-recommends --no-upgrade postgresql-17-pgtap libtap-parser-sourcehandler-pgtap-perl >/dev/null && rm -rf /var/lib/apt/lists/*'
-
-server_version_after_install="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -Atqc 'SHOW server_version;')"
-[[ "$server_version_after_install" == "$server_version_before_install" ]] || fail "Installing pgTAP changed the PostgreSQL server version."
+# Extract only pgTAP's SQL extension files from the matching PostgreSQL 17
+# package. Do not install the server package: that could replace files used by
+# the already-running PostgreSQL container and create a server/library mismatch.
+server_share="$(docker exec "$CONTAINER_NAME" pg_config --sharedir)"
+docker exec --user root --env "SERVER_SHARE=$server_share" "$CONTAINER_NAME" sh -lc \
+  'set -eu
+   apt-get update -qq
+   mkdir -p /tmp/pgtap-download /tmp/pgtap-unpacked
+   cd /tmp/pgtap-download
+   apt-get download postgresql-17-pgtap
+   dpkg-deb -x postgresql-17-pgtap_*.deb /tmp/pgtap-unpacked
+   cp /tmp/pgtap-unpacked/usr/share/postgresql/17/extension/pgtap.control "$SERVER_SHARE/extension/"
+   cp /tmp/pgtap-unpacked/usr/share/postgresql/17/extension/pgtap--*.sql "$SERVER_SHARE/extension/"
+   rm -rf /tmp/pgtap-download /tmp/pgtap-unpacked /var/lib/apt/lists/*'
 
 docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 \
   -c 'CREATE EXTENSION pgtap;'
@@ -105,18 +112,26 @@ extension_present="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABAS
   "SELECT count(*) = 1 FROM pg_extension WHERE extname = 'pgtap';")"
 [[ "$extension_present" == "t" ]] || fail "pgTAP extension was not installed."
 
-# Packages are installed while the container can reach Debian repositories.
-# Detach it from the bridge before loading/executing the SQL fixture. The test
-# process uses only the container-local PostgreSQL Unix socket thereafter.
+# Packages are downloaded while the container can reach Debian repositories.
+# Detach it from the bridge before fixture SQL executes. Tests use only the
+# container-local PostgreSQL Unix socket.
 docker network disconnect bridge "$CONTAINER_NAME"
 
-pg_prove_present="$(docker exec "$CONTAINER_NAME" sh -lc 'command -v pg_prove >/dev/null 2>&1 && echo yes || echo no')"
-[[ "$pg_prove_present" == "yes" ]] || fail "pg_prove is unavailable; refusing to treat psql exit status as a TAP pass."
+printf 'Running legacy security regression with pgTAP TAP-output validation\n'
+set +e
+tap_output="$(docker exec --user postgres "$CONTAINER_NAME" psql \
+  -X -A -t -q -U postgres -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 \
+  -f /workspace/supabase/tests_legacy/legacy_security_regression.test.sql 2>&1)"
+test_status=$?
+set -e
+printf '%s\n' "$tap_output"
+[[ "$test_status" -eq 0 ]] || fail "Legacy pgTAP SQL execution failed with exit code $test_status."
 
-printf 'Running legacy security regression with pg_prove\n'
-docker exec --user postgres "$CONTAINER_NAME" pg_prove \
-  --dbname="$DATABASE_NAME" \
-  --username=postgres \
-  /workspace/supabase/tests_legacy/legacy_security_regression.test.sql
+plan_count="$(printf '%s\n' "$tap_output" | grep -E '^1\.\.[0-9]+$' | tail -n 1 | sed 's/^1\.\.//')"
+ok_count="$(printf '%s\n' "$tap_output" | grep -Ec '^ok [0-9]+($| )' || true)"
+not_ok_count="$(printf '%s\n' "$tap_output" | grep -Ec '^not ok [0-9]+($| )' || true)"
+[[ "$plan_count" == "50" ]] || fail "Expected pgTAP plan 50, received ${plan_count:-missing}."
+[[ "$ok_count" == "50" ]] || fail "Expected 50 successful assertions, received $ok_count."
+[[ "$not_ok_count" == "0" ]] || fail "pgTAP reported $not_ok_count failed assertions."
 
 printf 'Legacy security regression passed. Disposable container will now be destroyed.\n'
