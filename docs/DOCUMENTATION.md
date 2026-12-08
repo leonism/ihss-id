@@ -15,6 +15,7 @@
 | Data model | [`ERD.md`](ERD.md) | Tables, relationships, indexes, RLS, audit log schema, SQL patterns |
 | Schema reconciliation | [`RECONCILIATION.md`](RECONCILIATION.md) | ERD-vs-SQL discrepancy matrix, enum and migration inventory |
 | RLS matrix | [`RLS_MATRIX.md`](RLS_MATRIX.md) | Per-table policies, definer review, Storage policies, negative tests |
+| Legacy remote security fixture | [`../supabase/tests_legacy/legacy_security_regression.test.sql`](../supabase/tests_legacy/legacy_security_regression.test.sql) and [`../scripts/test-legacy-security-fixture.sh`](../scripts/test-legacy-security-fixture.sh) | Isolated PostgreSQL 17 fixture, 50 pgTAP assertions, local-Docker-only runner, explicit opt-in; synthetic legacy evidence only, not canonical or live-project verification |
 | Design system | [`DESIGN.md`](DESIGN.md) | Tokens, components, UI patterns, dark mode/i18n implementation rules |
 | UX guidance | [`UXDS.md`](UXDS.md) | UX principles, accessibility, PWA/offline, implementation guidance |
 | Migrations & DB ops | [`MIGRATION.md`](MIGRATION.md) | Supabase CLI migrations, seeding, RLS/triggers, deployment procedures |
@@ -27,7 +28,7 @@
 | Phase 3.3-B security traceability | [`PHASE_3_3_B_SECURITY_TRACEABILITY.md`](PHASE_3_3_B_SECURITY_TRACEABILITY.md) | F-01..F-14 evidence, SQL, tests, rollback, clone checks, approvals |
 | Remote object reconciliation | [`REMOTE_OBJECT_RECONCILIATION.md`](REMOTE_OBJECT_RECONCILIATION.md) | Verified object-level matrix: tables, enums, functions, triggers, partitions, migrations; classification 1–6 |
 | Remote security remediation plan | [`REMOTE_SECURITY_REMEDIATION_PLAN.md`](REMOTE_SECURITY_REMEDIATION_PLAN.md) | Live findings, function/partition triage, SQL proposals with rollback, strategies, execution gates, clone tests |
-| Remote backup and restore plan | [`REMOTE_BACKUP_RESTORE_PLAN.md`](REMOTE_BACKUP_RESTORE_PLAN.md) | Executable backup set, checksums, encryption, ordering, restore rehearsal, validation |
+| Remote backup and restore plan | [`REMOTE_BACKUP_RESTORE_PLAN.md`](REMOTE_BACKUP_RESTORE_PLAN.md) | Proposed backup set, managed Auth/Storage recovery separation, checksums, encryption, restore rehearsal, owner approvals; designed only, not executed |
 | Local DB validation report | [`LOCAL_DB_VALIDATION_REPORT.md`](LOCAL_DB_VALIDATION_REPORT.md) | Blocked local execution; static evidence |
 | Seed data | [`SEEDS.md`](SEEDS.md) | Reference/UAT groups, environment matrix, idempotency, Auth provisioning, verification |
 | Audit log | [`AUDIT.md`](AUDIT.md) | Event catalogue, record structure, capture, immutability, access, testing |
