@@ -1,4 +1,4 @@
--- Corrective: enforce full anonymous LOGIN_FAILURE payload shape (boolean-safe, no jsonb_object_length).
+-- Corrective: enforce full anonymous LOGIN_FAILURE payload shape using CHECK-safe JSONB operators.
 
 ALTER TABLE public.audit_log
   DROP CONSTRAINT IF EXISTS audit_log_record_required;
@@ -17,13 +17,17 @@ ALTER TABLE public.audit_log
       AND after_data IS NOT NULL
       AND jsonb_typeof(after_data) = 'object'
       AND CASE
-        WHEN jsonb_typeof(after_data) = 'object'
-          THEN (SELECT count(*) = 3 FROM jsonb_object_keys(after_data))
+        WHEN jsonb_typeof(after_data) = 'object' THEN
+          COALESCE(
+            after_data ?& ARRAY['event', 'reason', 'identifier_fingerprint'],
+            false
+          )
+          AND COALESCE(
+            (after_data - 'event' - 'reason' - 'identifier_fingerprint') = '{}'::jsonb,
+            false
+          )
         ELSE false
       END
-      AND COALESCE(after_data ? 'event', false)
-      AND COALESCE(after_data ? 'reason', false)
-      AND COALESCE(after_data ? 'identifier_fingerprint', false)
       AND COALESCE(after_data ->> 'event', '') = 'LOGIN_FAILURE'
       AND COALESCE(after_data ->> 'reason', '') IN ('unknown_identifier', 'inactive_account', 'invalid_credentials', 'identity_unresolved')
       AND COALESCE(after_data ->> 'identifier_fingerprint', '') ~ '^[a-f0-9]{64}$'
