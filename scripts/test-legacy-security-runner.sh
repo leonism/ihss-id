@@ -24,6 +24,39 @@ exit 1
 SH
 chmod +x "$TMP_DIR/bin/docker"
 
+source "$ROOT/scripts/lib/legacy-security-guards.sh"
+
+assert_validity() {
+  local label="$1"
+  shift
+  if "$@"; then
+    printf 'PASS: %s\n' "$label"
+  else
+    printf 'FAIL: %s\n' "$label" >&2
+    exit 1
+  fi
+}
+
+assert_invalidity() {
+  local label="$1"
+  shift
+  if "$@"; then
+    printf 'FAIL: %s unexpectedly passed\n' "$label" >&2
+    exit 1
+  else
+    printf 'PASS: %s\n' "$label"
+  fi
+}
+
+assert_validity "dedicated fixture database name accepted" legacy_security_database_identity_is_valid "ihss_legacy_security_test"
+assert_invalidity "wrong database name rejected" legacy_security_database_identity_is_valid "production"
+assert_validity "PostgreSQL 17 server accepted" legacy_security_postgres17_is_valid "170011"
+assert_invalidity "PostgreSQL 16 rejected" legacy_security_postgres17_is_valid "160009"
+assert_invalidity "PostgreSQL 18 rejected" legacy_security_postgres17_is_valid "180000"
+assert_invalidity "invalid PostgreSQL version string rejected" legacy_security_postgres17_is_valid "17.11"
+assert_validity "empty disposable database accepted" legacy_security_database_is_empty "t"
+assert_invalidity "non-empty disposable database rejected" legacy_security_database_is_empty "f"
+
 assert_rejected_without_docker() {
   local label="$1"
   shift
