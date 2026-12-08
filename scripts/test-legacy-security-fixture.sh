@@ -6,7 +6,7 @@ set -Eeuo pipefail
 readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly DATABASE_NAME="ihss_legacy_security_test"
 readonly POSTGRES_IMAGE="postgres:17.11-bookworm"
-readonly CONTAINER_NAME="ihss-legacy-security-$${BASHPID:-$$}"
+readonly CONTAINER_NAME="ihss-legacy-security-$"
 
 fail() {
   printf 'ERROR: %s\n' "$1" >&2
