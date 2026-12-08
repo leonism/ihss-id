@@ -166,7 +166,7 @@ SELECT is((SELECT count(*)::int FROM public.audit_log), 0, 'field engineer canno
 RESET ROLE;
 SET LOCAL ROLE anon;
 SELECT throws_ok(
-  $SELECT count(*) FROM public.audit_log$,
+  $sql$SELECT count(*) FROM public.audit_log$sql$,
   '42501',
   NULL,
   'anonymous direct audit-log read is denied by table grants'
