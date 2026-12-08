@@ -1,6 +1,6 @@
 import { ok, fail } from '../../../../utils/auth-contract'
 import { toSessionSummary } from '../../../../utils/identity'
-import { writeAuthAuditEvent } from '../../../../utils/audit'
+import { shouldRecordMfaEnrollment, writeAuthAuditEvent } from '../../../../utils/audit'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => null)
@@ -26,6 +26,8 @@ export default defineEventHandler(async (event) => {
   if (!ownedFactor) fail(event, 403, 'FORBIDDEN', 'Faktor MFA tidak dimiliki akun ini.')
 
   const isFirstEnrollment = ownedFactor.status !== 'verified'
+
+  const isFirstEnrollment = shouldRecordMfaEnrollment(ownedFactor.status)
 
   const challenge = await supabase.auth.mfa.challenge({ factorId })
   if (challenge.error || !challenge.data) {

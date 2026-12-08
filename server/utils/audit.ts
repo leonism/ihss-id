@@ -10,6 +10,10 @@ const ACTION_BY_EVENT: Record<AuthAuditEvent, 'LOGIN' | 'UPDATE'> = {
   MFA_ENROLLED: 'UPDATE',
 }
 
+export function shouldRecordMfaEnrollment(previousFactorStatus: string): boolean {
+  return previousFactorStatus !== 'verified'
+}
+
 export function buildAuthAuditRow(identity: AuditIdentity, auditEvent: AuthAuditEvent, userAgent: string | null = null) {
   return {
     user_id: identity.id,
