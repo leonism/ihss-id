@@ -185,10 +185,6 @@ SELECT is(
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999992'; -- platform admin (non-super)
 
-RESET ROLE;
-SET LOCAL ROLE authenticated;
-SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999992'; -- platform admin (non-super)
-
 SELECT lives_ok(
   $$UPDATE public.equipment SET notes = 'admin note' WHERE id = 'a4444444-4444-4444-4444-444444444442'$$,
   'platform admin retains intended cross-facility equipment update privilege'
