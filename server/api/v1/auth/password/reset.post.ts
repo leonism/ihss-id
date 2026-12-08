@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
     .eq('auth_user_id', verification.data.user.id)
     .maybeSingle()
   if (identityError) fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Profil akun tidak dapat diverifikasi.')
+  if (!appUser?.id) fail(event, 400, 'VALIDATION_ERROR', 'Tautan pemulihan tidak valid atau sudah kedaluwarsa.')
 
   const { error: passwordError } = await supabase.auth.updateUser({ password })
   if (passwordError) fail(event, 400, 'VALIDATION_ERROR', 'Gagal memperbarui kata sandi.')
@@ -37,7 +38,7 @@ export default defineEventHandler(async (event) => {
   }
 
   clearAuthCookies(event)
-  if (appUser?.id) await writeAuthAuditEvent(event, { id: appUser.id }, 'PASSWORD_CHANGE')
+  await writeAuthAuditEvent(event, { id: appUser.id }, 'PASSWORD_CHANGE')
   setResponseStatus(event, 204)
   return null
 })

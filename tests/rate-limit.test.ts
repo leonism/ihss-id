@@ -18,11 +18,11 @@ describe('distributed authentication rate limiting helpers', () => {
     expect(getTrustedClientIp(event)).toBe('203.0.113.10')
   })
 
-  it('does not fall back to an arbitrary forwarded-for value', () => {
+  it('does not fall back to an arbitrary forwarded-for value in a Cloudflare runtime', () => {
     const event = {
       node: { req: { headers: { 'x-forwarded-for': '198.51.100.10' } } },
       context: { cloudflare: { env: {} } },
     } as any
-    expect(getTrustedClientIp(event)).toBe('127.0.0.1')
+    expect(getTrustedClientIp(event)).toBeUndefined()
   })
 })

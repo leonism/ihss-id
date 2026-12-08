@@ -1,6 +1,6 @@
 import { ok, fail } from '../../../utils/auth-contract'
 import { reserveAuthenticationAttempts } from '../../../utils/rate-limit'
-import { toSessionSummary } from '../../../utils/identity'
+import { requireIdentity, toSessionSummary, type AppIdentity } from '../../../utils/identity'
 import { writeAuthAuditEvent } from '../../../utils/audit'
 
 function looksLikeEmail(value: string) {
@@ -40,35 +40,35 @@ export default defineEventHandler(async (event) => {
       fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
     }
     if (!data?.email || !data.is_active) {
-      // Counts as a failed credential attempt without exposing account status.
       fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
     }
     email = String(data.email).toLowerCase()
   }
 
   const supabase = createSupabaseServerClient(event)
-  let data
-  let error
+  let signInResult: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>
   try {
-    const result = await supabase.auth.signInWithPassword({ email, password })
-    data = result.data
-    error = result.error
+    signInResult = await supabase.auth.signInWithPassword({ email, password })
   } catch {
     await attemptLease.release().catch(() => {})
     fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
   }
 
-  if (error || !data.session || !data.user) {
-    const status = Number((error as any)?.status || 0)
+  if (signInResult.error) {
+    const status = signInResult.error.status || 0
     if (status >= 500 || status === 429) {
       await attemptLease.release().catch(() => {})
       fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
     }
-    // Invalid credentials retain the reservation until expiry.
     fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
   }
 
-  let identity
+  const { data } = signInResult
+  if (!data.session || !data.user) {
+    fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
+  }
+
+  let identity: AppIdentity
   try {
     identity = await requireIdentity(event, {
       allowMfaPending: true,

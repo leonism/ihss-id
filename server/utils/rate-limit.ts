@@ -4,17 +4,20 @@ type RateLimitService = {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
 }
 
+type CloudflareContext = { env?: { IHSS_RATE_LIMITER?: RateLimitService } }
+
 export type RateLimitLease = {
   allowed: boolean
   retryAfterSeconds: number
   release: () => Promise<void>
 }
 
+function getCloudflareContext(event: H3Event): CloudflareContext | undefined {
+  return (event.context as typeof event.context & { cloudflare?: CloudflareContext }).cloudflare
+}
+
 function getRateLimitService(event: H3Event): RateLimitService | undefined {
-  const context = event.context as typeof event.context & {
-    cloudflare?: { env?: { IHSS_RATE_LIMITER?: RateLimitService } }
-  }
-  return context.cloudflare?.env?.IHSS_RATE_LIMITER
+  return getCloudflareContext(event)?.env?.IHSS_RATE_LIMITER
 }
 
 export function getTrustedClientIp(event: H3Event): string | undefined {
@@ -24,8 +27,8 @@ export function getTrustedClientIp(event: H3Event): string | undefined {
   if (edgeIp && edgeIp.length <= 64 && !edgeIp.includes(',')) return edgeIp
 
   const appEnv = String(useRuntimeConfig(event).public.appEnv || '').toLowerCase()
-  if (appEnv !== 'production') return '127.0.0.1'
-  return undefined
+  if (getCloudflareContext(event) || appEnv === 'production') return undefined
+  return '127.0.0.1'
 }
 
 export async function hashRateLimitKey(value: string): Promise<string> {
@@ -44,7 +47,7 @@ async function callRateLimitService(
   const service = getRateLimitService(event)
   if (!service) {
     const appEnv = String(useRuntimeConfig(event).public.appEnv || '').toLowerCase()
-    if (appEnv !== 'production') return { allowed: true, retryAfterSeconds: 0 }
+    if (!getCloudflareContext(event) && appEnv !== 'production') return { allowed: true, retryAfterSeconds: 0 }
     throw createError({
       statusCode: 503,
       statusMessage: 'Authentication rate-limit service is not configured',

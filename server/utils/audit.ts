@@ -10,6 +10,21 @@ const ACTION_BY_EVENT: Record<AuthAuditEvent, 'LOGIN' | 'UPDATE'> = {
   MFA_ENROLLED: 'UPDATE',
 }
 
+export function buildAuthAuditRow(identity: AuditIdentity, auditEvent: AuthAuditEvent, userAgent: string | null = null) {
+  return {
+    user_id: identity.id,
+    actor_type: 'USER' as const,
+    action: ACTION_BY_EVENT[auditEvent],
+    table_name: 'auth',
+    record_id: identity.id,
+    before_data: null,
+    after_data: { event: auditEvent },
+    request_id: null,
+    ip_address: null,
+    user_agent: userAgent,
+  }
+}
+
 /**
  * Write a logical auth event only when its application user subject exists.
  * Anonymous failures without a subject are not fabricated because the current
@@ -21,18 +36,9 @@ export async function writeAuthAuditEvent(
   auditEvent: AuthAuditEvent,
 ): Promise<void> {
   const admin = createSupabaseServiceClient(event)
-  const { error } = await admin.from('audit_log').insert({
-    user_id: identity.id,
-    actor_type: 'USER',
-    action: ACTION_BY_EVENT[auditEvent],
-    table_name: 'auth',
-    record_id: identity.id,
-    before_data: null,
-    after_data: { event: auditEvent },
-    request_id: null,
-    ip_address: null,
-    user_agent: getHeader(event, 'user-agent') || null,
-  })
+  const { error } = await admin.from('audit_log').insert(
+    buildAuthAuditRow(identity, auditEvent, getHeader(event, 'user-agent') || null),
+  )
 
   if (error) {
     throw createError({
