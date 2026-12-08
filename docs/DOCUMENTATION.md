@@ -23,6 +23,9 @@
 | Remote schema divergence report | [`REMOTE_SCHEMA_DIVERGENCE_REPORT.md`](REMOTE_SCHEMA_DIVERGENCE_REPORT.md) | Repo baseline vs reported remote drift; classification rules |
 | Remote backup/recovery report | [`REMOTE_BACKUP_RECOVERY_REPORT.md`](REMOTE_BACKUP_RECOVERY_REPORT.md) | Required backup set and recovery gate |
 | Remote reset manifest | [`REMOTE_RESET_MANIFEST.md`](REMOTE_RESET_MANIFEST.md) | Draft preserve/drop scope; no destructive action |
+| Remote object reconciliation | [`REMOTE_OBJECT_RECONCILIATION.md`](REMOTE_OBJECT_RECONCILIATION.md) | Verified object-level matrix: tables, enums, functions, triggers, partitions, migrations; classification 1–6 |
+| Remote security remediation | [`REMOTE_SECURITY_REMEDIATION_PLAN.md`](REMOTE_SECURITY_REMEDIATION_PLAN.md) | Live findings, function/partition triage, SQL proposals with rollback, strategies, execution gates, clone tests |
+| Remote backup and restore | [`REMOTE_BACKUP_RESTORE_PLAN.md`](REMOTE_BACKUP_RESTORE_PLAN.md) | Executable backup set, checksums, encryption, ordering, restore rehearsal, validation |
 | Local DB validation report | [`LOCAL_DB_VALIDATION_REPORT.md`](LOCAL_DB_VALIDATION_REPORT.md) | Blocked local execution; static evidence |
 | Seed data | [`SEEDS.md`](SEEDS.md) | Reference/UAT groups, environment matrix, idempotency, Auth provisioning, verification |
 | Audit log | [`AUDIT.md`](AUDIT.md) | Event catalogue, record structure, capture, immutability, access, testing |

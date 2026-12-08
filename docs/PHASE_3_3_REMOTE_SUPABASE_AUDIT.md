@@ -22,7 +22,7 @@ A critical Supabase advisor finding also identifies 24 monthly child partitions 
 | Project status | `ACTIVE_HEALTHY` |
 | Region | `ap-northeast-1` |
 | PostgreSQL | `17.11.0.003` |
-| Remote migration records | 51 |
+| Remote migration records | 52 |
 | Latest remote migration | `20260505144513` |
 | Public tables | 28 |
 | Canonical public table names present | 3 of 21 |
@@ -33,7 +33,7 @@ A critical Supabase advisor finding also identifies 24 monthly child partitions 
 | Audit child partitions | 24 |
 | Edge Functions | 0 |
 
-The canonical repository baseline has 16 migrations dated 2026-12-07/08 and defines 21 application tables. Only three canonical table names overlap the current remote public schema. The remote schema includes legacy tables such as `products`, `distribution_logs`, `test_logs`, `training_logs`, `handover_records`, `issue_reports`, `maintenance_logs`, and `system_settings`.
+The canonical repository baseline has 23 migrations dated 2026-12-07/08 and defines 21 application tables. Only three canonical table names overlap the current remote public schema. The remote schema includes legacy tables such as `products`, `distribution_logs`, `test_logs`, `training_logs`, `handover_records`, `issue_reports`, `maintenance_logs`, and `system_settings`.
 
 The 22 Auth users and existing Storage bucket are preservation-sensitive assets. Do not delete, replace, or recreate them as part of schema reconciliation.
 
@@ -106,7 +106,26 @@ Nine functions are flagged for mutable `search_path`. Review each function's bod
 
 Supabase Auth leaked-password protection is disabled. Review and enable the feature through the approved Auth configuration process after considering sign-in and password-reset policy.
 
-### 4.4 Performance observations
+### 4.4 Verified policy and grant findings (Phase 3.3-B)
+
+The earlier pass checked only the `audit` child partitions. A full ACL and policy read found additional live exposures. Details and proposed SQL are in the [security remediation plan](REMOTE_SECURITY_REMEDIATION_PLAN.md).
+
+| ID | Finding | Severity | Evidence |
+|---|---|---|---|
+| F-01 | `anon` can read `public.system_settings` | High | Anon probe returned 1 row; policy `Anon read system settings` is `SELECT … USING true` |
+| F-02 | `anon` can read `public.products` | Medium | Anon probe returned 106 rows; policy `Public Read Access Products` |
+| F-03 | Any authenticated user can write the product catalog and reference tables | High | `ALL` policies for role `PUBLIC` with `auth.role() = 'authenticated'` on `products`, `product_categories`, `product_manufacturers`, `product_models` |
+| F-04 | Any authenticated user can read all `public.audit_logs` | High | Permissive policy `Authenticated users can view audit logs` with `USING true` |
+| F-05 | `anon` and `authenticated` hold full DML grants on all 28 public tables | Medium | Supabase default ACL; RLS is the only gate |
+| F-09 | `anon` and `authenticated` have `USAGE` on schema `audit` | Low | `nspacl` |
+
+Both public views (`v_audit_logs`, `v_dashboard_stats`) use `security_invoker=on`; they do not bypass RLS. `anon` cannot read `audit.logs` (`42501`), so the `audit` partition exposure remains defense-in-depth, not a current read path.
+
+### 4.5 Corrected counts
+
+The remote migration count is **52** (latest `20260505144513`), not 51. The canonical baseline is **23 migrations** (`20261207090000`–`20261208015000`), not 16. Verified inventory: 28 public tables, 2 public views, 12 public enums, 15 functions (10 `SECURITY DEFINER`), 34 triggers, 50 foreign keys (42 unindexed), 7 extensions, 1 publication, 22 Auth users, 1 private Storage bucket with 0 objects, 24 audit partitions, 1427 `audit.logs` rows (all in `logs_2026_05`), 3696 `public.audit_logs` rows.
+
+### 4.6 Performance observations
 
 The advisor also reports 24 audit partitions without primary keys, 42 unindexed foreign keys, and 106 unused indexes. These are observations, not automatic change instructions. Review partition-key uniqueness, workload, and index usage before changing them.
 
@@ -158,10 +177,13 @@ The Worker and Durable Object are not deployed or bound in the live Cloudflare e
 
 ## 8. Evidence and limitations
 
-Evidence was obtained from the Supabase project inventory, migration listing, table listing, security advisor, extension listing, edge-function listing, branch listing, and SELECT-only SQL queries. The API exposed-schema configuration was not independently verified through the management API. No application login or production request was exercised against the live project.
+Evidence was obtained from the Supabase project inventory, migration listing, table listing, security advisor, extension listing, edge-function listing, branch listing, and SELECT-only SQL queries. The Phase 3.3-B pass added full `pg_catalog`/`information_schema` reads for tables, columns, constraints, indexes, enums, functions, triggers, policies, grants, roles, sequences, publications, extensions, partitions, Auth counts, and Storage definitions, plus `BEGIN; SET LOCAL ROLE anon; SELECT …; ROLLBACK;` probes. The API exposed-schema configuration was not independently verified through the management API. Auth leaked-password protection was not re-read in this pass; it remains the earlier dashboard observation. No application login or production request was exercised against the live project.
 
 Related documents:
 
+- [Object reconciliation matrix](REMOTE_OBJECT_RECONCILIATION.md)
+- [Security remediation plan](REMOTE_SECURITY_REMEDIATION_PLAN.md)
+- [Backup and restore plan](REMOTE_BACKUP_RESTORE_PLAN.md)
 - [Migration reconciliation manifest](MIGRATION_RECONCILIATION_MANIFEST.md)
 - [Remote backup and recovery report](REMOTE_BACKUP_RECOVERY_REPORT.md)
 - [Production config reference](PRODUCTION_CONFIG_REFERENCE.md)

@@ -1,4 +1,6 @@
-> **Current verification update (2026-12-09):** The prior sections below are a historical snapshot and contain stale statements that the app has no auth flow and that the database baseline has never executed. Since that snapshot, the authentication/RBAC foundation and security middleware have been implemented. Exact-head CI run [#94](https://github.com/leonism/ihss-id/actions/runs/48170606059) passed: 14 unit-test files / 79 tests, Nuxt build, Worker dry-run, PostgreSQL 17.6 clean-room reset, database lint, pgTAP, seed idempotency, and schema-contract verification. This confirms the canonical schema executes in an isolated CI database only. It does **not** mean the live Supabase project has been reconciled. The live project remains a legacy schema with 51 migration records, 28 public tables, 22 Auth users, and one Storage bucket; see [Phase 3.3 Live Supabase Audit](PHASE_3_3_REMOTE_SUPABASE_AUDIT.md). Production deployment remains blocked.
+> **Phase 3.3-B update (2026-12-09):** The live-project investigation is complete at object level. Verified remote state: **52** migration records, 28 public tables, 2 views, 12 enums, 15 functions, 34 triggers, 50 foreign keys (42 unindexed), 22 Auth users, 1 private Storage bucket with 0 objects, and 24 `audit.logs` partitions. Canonical baseline is **23** migrations, 21 tables, 16 enums. Full evidence and the remediation strategy are in [REMOTE_OBJECT_RECONCILIATION.md](REMOTE_OBJECT_RECONCILIATION.md), [REMOTE_SECURITY_REMEDIATION_PLAN.md](REMOTE_SECURITY_REMEDIATION_PLAN.md), and [REMOTE_BACKUP_RESTORE_PLAN.md](REMOTE_BACKUP_RESTORE_PLAN.md). New verified live exposures: `anon` reads `system_settings` and `products`; any authenticated user can write catalog tables and read all `public.audit_logs`; 9 `SECURITY DEFINER` functions are RPC-callable by `anon`/`authenticated`. No remote change was made. Production deployment remains blocked pending backup rehearsal and Strategy A approval (OD-14).
+
+> **Current verification update (2026-12-09):** The prior sections below are a historical snapshot and contain stale statements that the app has no auth flow and that the database baseline has never executed. Since that snapshot, the authentication/RBAC foundation and security middleware have been implemented. Exact-head CI run [#94](https://github.com/leonism/ihss-id/actions/runs/48170606059) passed: 14 unit-test files / 79 tests, Nuxt build, Worker dry-run, PostgreSQL 17.6 clean-room reset, database lint, pgTAP, seed idempotency, and schema-contract verification. This confirms the canonical schema executes in an isolated CI database only. It does **not** mean the live Supabase project has been reconciled. The live project remains a legacy schema with **52** migration records, 28 public tables, 22 Auth users, and one Storage bucket; see [Phase 3.3 Live Supabase Audit](PHASE_3_3_REMOTE_SUPABASE_AUDIT.md). Production deployment remains blocked.
 
 # Implementation Readiness
 
@@ -14,7 +16,7 @@ The specification set is complete enough to start implementation. The Nuxt shell
 | Area | Status | Evidence |
 |---|---|---|
 | Documentation set | Ready | 21 docs (including `API.md`) and 10 ADR files; 0 broken relative links |
-| Schema baseline (authored) | Ready for validation | 16 migrations, 21 tables, 16 enums, 8 storage buckets |
+| Schema baseline (authored) | Ready for validation | 23 migrations, 21 tables, 16 enums, 8 storage buckets |
 | Schema baseline (executed) | **Blocked in this session** | No local Docker/Supabase CLI; CI workflow updated to PG17 + enforceable schema contract + 2 pgTAP files (48 assertions total). New CI evidence required. |
 | RLS and trigger tests | **Blocked in this session** | 48 assertions authored across 2 files, 0 executed in this session |
 | Nuxt application shell | Locally verified (this pass) | `npm run typecheck` exit 0; `npm run test` 2/2 passed; `npm run build` complete (2026-12-08 run, local) |
@@ -111,7 +113,7 @@ Not executed, and therefore not claimed:
 
 `regions`, `facilities`, `roles`, `users`, `user_jurisdictions`, `engineer_facility_assignments`, `equipment_categories`, `equipment`, `distributions`, `distribution_items`, `functional_tests`, `trainings`, `handovers`, `fault_tickets`, `ticket_messages`, `downtime_records`, `maintenance_schedules`, `notifications`, `audit_log`, `file_attachments`, `equipment_status_history`.
 
-16 migrations, ordered `20261207090000` to `20261207091500` (includes OD-13 storage/identity guard and ADR 0009 super-admin). No table references a table created later.
+23 migrations, ordered `20261207090000` to `20261208015000` (includes OD-13 storage/identity guard, ADR 0009 super-admin, and the audit login-failure hardening set). No table references a table created later.
 
 Behaviour verified by reading SQL only:
 
@@ -199,6 +201,7 @@ No dashboard may render an unavailable KPI as zero.
 | B-11 | No durable store for idempotency keys or export job state (OD-11) | Choose and add the store; then implement replay and async export | Engineering |
 | B-12 | Guidance hub has no table, entity type, or MP4 MIME (OD-12) | Approve schema and MIME list, or drop the module from v1 | Product + Engineering |
 | B-13 | No Storage bucket maps to `DISTRIBUTION` or `UJI_FUNGSI` (OD-13) | Add buckets and scope policies, or change the entity-to-bucket map | Engineering |
+| B-14 | Live project has verified security exposures and legacy schema (OD-14) | Approve Strategy A; produce verified backup; rehearse restore and probe matrix on a clone; execute after sign-off | Engineering + Security |
 
 ## 10. Claims Explicitly Not Made
 
@@ -216,7 +219,7 @@ No dashboard may render an unavailable KPI as zero.
 
 ## 11. Exit Criteria for READY
 
-1. `supabase db reset` completes from the 14 migrations on the approved clean target.
+1. `supabase db reset` completes from the 23 migrations on the approved clean target.
 2. `supabase db lint` passes.
 3. `supabase test db` passes all written assertions and added negative cases (RLS matrix §7, OD-13 storage mapping, file-attachment identity immutability).
 4. Seeds run twice with unchanged row counts (UAT only where appropriate; no fake national BPS data).
