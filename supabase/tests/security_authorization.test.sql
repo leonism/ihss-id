@@ -151,13 +151,39 @@ SELECT is(
   'facility admin A cannot update other-facility equipment'
 );
 
-SELECT throws_ok(
-  $$INSERT INTO public.equipment (id, product_code, serial_number, product_name, category_id, facility_id, status)
-    VALUES ('a4444444-4444-4444-4444-444444444449','X','SEC-SN-X','X','a3333333-3333-3333-3333-333333333333','a2222222-2222-2222-2222-222222222222','ACTIVE')$$,
-  '42501',
-  NULL,
+DO $
+BEGIN
+  INSERT INTO public.equipment (
+    id, product_code, serial_number, product_name, category_id, facility_id, status
+  )
+  VALUES (
+    'a4444444-4444-4444-4444-444444444449',
+    'X',
+    'SEC-SN-X',
+    'X',
+    'a3333333-3333-3333-3333-333333333333',
+    'a2222222-2222-2222-2222-222222222222',
+    'ACTIVE'
+  );
+
+  -- Reaching this line means the unauthorized insert unexpectedly succeeded.
+  PERFORM set_config('ihss_test.cross_facility_equipment_insert_denied', 'no', true);
+EXCEPTION
+  WHEN insufficient_privilege THEN
+    -- RLS WITH CHECK violations raise SQLSTATE 42501.
+    PERFORM set_config('ihss_test.cross_facility_equipment_insert_denied', 'yes', true);
+END;
+$;
+
+RESET ROLE;
+SELECT is(
+  current_setting('ihss_test.cross_facility_equipment_insert_denied', true),
+  'yes',
   'facility admin A cannot insert equipment into other facility'
 );
+
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999992'; -- platform admin (non-super)
 
 RESET ROLE;
 SET LOCAL ROLE authenticated;
