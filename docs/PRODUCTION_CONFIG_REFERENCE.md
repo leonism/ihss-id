@@ -27,7 +27,7 @@ Required production bindings:
 |---|---|---|
 | `SUPABASE_SECRET_KEY` | Worker secret | Server-only Supabase Admin API operations |
 | `IHSS_RATE_LIMITER` | Service binding to Worker `ihss-rate-limiter` | Shared authentication and recovery rate limits |
-| `IHSS_RATE_LIMIT_HMAC_SECRET` | Worker secret, minimum 32 random characters | HMAC-SHA256 pseudonymization of identifier/IP rate-limit keys |
+| `IHSS_RATE_LIMIT_HMAC_SECRET` | Worker secret, minimum 32 random characters | Request-scoped HMAC-SHA256 key for rate-limit key pseudonymization and anonymous login-failure audit identifier fingerprints (never logged; no raw identifier fallback) |
 
 The separate Worker source is in `cloudflare/rate-limiter/`. It uses one SQLite-backed Durable Object per HMAC-SHA256 rate-limit key. Its namespace binding is named `LIMITERS` and targets `RateLimitCounter`.
 

@@ -64,7 +64,7 @@ Until this lands, the audit viewer shows `request_id` as empty for trigger-captu
 |---|---|---|---|---|
 | `LOGIN` | `LOGIN` | `auth` | user id | `LOGIN` |
 | `LOGOUT` | `LOGIN` | `auth` | user id | `LOGOUT` |
-| `LOGIN_FAILURE` | `LOGIN` | `auth` | Unsupported with current `record_id NOT NULL` constraint | `LOGIN_FAILURE` |
+| `LOGIN_FAILURE` | `LOGIN` | `auth` | Narrow exception only: `actor_type='SYSTEM'`, `user_id NULL`, `record_id NULL`, `after_data.event='LOGIN_FAILURE'`; identifier stored only as HMAC-SHA256 fingerprint | `LOGIN_FAILURE` |
 | `PASSWORD_CHANGE` | `UPDATE` | `auth` | user id | `PASSWORD_CHANGE` |
 | `MFA_ENROLLED` | `UPDATE` | `auth` | user id | `MFA_ENROLLED` |
 | `EXPORT_REQUESTED` | `CREATE` | `export` | export id | `EXPORT_REQUESTED` |
@@ -80,7 +80,7 @@ Rows whose logical name is `CREATE`, `UPDATE`, `DELETE`, or `STATUS_CHANGE` carr
 
 The auth service writes `LOGIN`, `LOGOUT`, `PASSWORD_CHANGE`, and `MFA_ENROLLED` events for known, resolved application users using `table_name = 'auth'` and the subject user's real `users.id` as `record_id`. Passwords, tokens, OTPs, and recovery credentials are excluded. The current application helper records the user agent when present; request ID and IP correlation are not yet populated.
 
-Anonymous/unknown-user `LOGIN_FAILURE` cannot be faithfully inserted because `audit_log.record_id` is declared `NOT NULL`. Do not fabricate a UUID or assign the attempted user's id as the actor. A forward schema migration permitting a null subject record is required before this event can be implemented safely.
+Anonymous/unknown-user `LOGIN_FAILURE` is supported only by the narrow boolean-safe constraint exception (`20261208012000`): `table_name='auth'`, `action='LOGIN'`, `actor_type='SYSTEM'`, `user_id IS NULL`, `record_id IS NULL`, `after_data` object contains `event='LOGIN_FAILURE'`. The raw identifier is never stored; only an HMAC-SHA256 fingerprint derived from the request-scoped `IHSS_RATE_LIMIT_HMAC_SECRET` is stored. Mandatory audit persistence failure returns generic `503 DEPENDENCY_UNAVAILABLE` (no enumeration leak).
 
 Role and super-admin changes are captured by the existing `users` row trigger. The current trigger stores the changed row, but does not stamp `after_data.event` with the logical alias `ROLE_ASSIGNED`, `ROLE_REVOKED`, or `SUPER_ADMIN_GRANTED`; do not claim those labels are currently persisted.
 
@@ -166,7 +166,7 @@ Current pgTAP suite covers append-only rejection, trigger presence, and the abse
 ## 9. Known Limitations
 
 1. Row triggers do not populate `request_id`, IP, or user agent. Auth service events currently populate user agent only; request ID/IP correlation remains open.
-2. Anonymous `LOGIN_FAILURE` is blocked by the current `audit_log.record_id NOT NULL` schema.
+2. Anonymous `LOGIN_FAILURE` is allowed only for the narrow SYSTEM/auth/LOGIN_FAILURE null-subject exception; all other null `record_id` rows are rejected by the boolean-safe CHECK constraint.
 3. The current national-scope audit RLS policy conflicts with ADR 0009's super-admin-only full audit requirement.
 4. `audit_action` has no dedicated value for logout, login failure, password change, MFA, export, download, or job events. §3.2 gives the stored action and the `after_data.event` that distinguishes each one until the enum is extended.
 5. No partition or archive job exists.

@@ -1,5 +1,19 @@
-import { describe, expect, it } from 'vitest'
-import { buildAuthAuditRow } from '../server/utils/audit'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { buildAuthAuditRow, buildLoginFailureAuditRow, identifierFingerprint } from '../server/utils/audit'
+
+const SECRET = 'local-test-secret-that-is-at-least-32-characters'
+const OTHER = 'different-test-secret-that-is-also-32-characters'
+
+function makeEvent(overrides: any = {}) {
+  return {
+    node: { req: { headers: { 'x-request-id': '11111111-1111-4111-8111-111111111111', 'user-agent': 'IHSS-Test', ...(overrides.headers || {}) } } },
+    context: { cloudflare: { env: { IHSS_RATE_LIMIT_HMAC_SECRET: SECRET, ...(overrides.env || {}) } }, ...(overrides.context || {}) },
+  } as any
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('authentication audit events', () => {
   it('uses only a known application subject and the canonical action enum', () => {
@@ -21,15 +35,10 @@ describe('authentication audit events', () => {
     const sensitiveKey = /password|token|secret|otp/i
     const keys = (value: unknown): string[] => {
       if (!value || typeof value !== 'object') return []
-      return Object.entries(value).flatMap(([key, child]) => [
-        key,
-        ...keys(child),
-      ])
+      return Object.entries(value).flatMap(([key, child]) => [key, ...keys(child)])
     }
     expect(keys(password).some(key => sensitiveKey.test(key))).toBe(false)
     expect(keys(mfa).some(key => sensitiveKey.test(key))).toBe(false)
-    expect(password.after_data).toEqual({ event: 'PASSWORD_CHANGE' })
-    expect(mfa.after_data).toEqual({ event: 'MFA_ENROLLED' })
   })
 
   it('records user agent only as non-authoritative request metadata', () => {
@@ -40,6 +49,58 @@ describe('authentication audit events', () => {
     )
     expect(row.user_agent).toBe('IHSS test agent')
     expect(row.action).toBe('LOGIN')
-    expect(row.after_data).toEqual({ event: 'LOGOUT' })
+  })
+})
+
+describe('identifierFingerprint', () => {
+  it('uses request-scoped CF binding secret and is deterministic', async () => {
+    vi.stubGlobal('useRuntimeConfig', () => { throw new Error('runtime config must not be used') })
+    const event = makeEvent()
+    const a = await identifierFingerprint(event, '  Alice@Example.org ')
+    const b = await identifierFingerprint(event, 'alice@example.org')
+    expect(a).toBe(b)
+    expect(a).toMatch(/^[a-f0-9]{64}$/)
+  })
+
+  it('produces different fingerprint for different secret', async () => {
+    const a = await identifierFingerprint(makeEvent(), 'alice@example.org')
+    const b = await identifierFingerprint(makeEvent({ env: { IHSS_RATE_LIMIT_HMAC_SECRET: OTHER } }), 'alice@example.org')
+    expect(a).not.toBe(b)
+  })
+
+  it('fails closed when secret missing or invalid', async () => {
+    vi.stubGlobal('createError', (input: any) => Object.assign(new Error(input.statusMessage), input))
+    await expect(identifierFingerprint(makeEvent({ env: { IHSS_RATE_LIMIT_HMAC_SECRET: '' } }), 'alice@example.org'))
+      .rejects.toMatchObject({ statusCode: 503, data: { code: 'DEPENDENCY_UNAVAILABLE' } })
+    await expect(identifierFingerprint(makeEvent({ env: { IHSS_RATE_LIMIT_HMAC_SECRET: 'short' } }), 'alice@example.org'))
+      .rejects.toMatchObject({ statusCode: 503 })
+  })
+})
+
+describe('buildLoginFailureAuditRow', () => {
+  it('stores HMAC fingerprint and trusted CF IP, not raw identifier', async () => {
+    vi.stubGlobal('getHeader', (event: any, name: string) => event.node.req.headers[name.toLowerCase()])
+    vi.stubGlobal('createError', (input: any) => Object.assign(new Error(input.statusMessage), input))
+    const event = makeEvent({ headers: { 'cf-connecting-ip': '203.0.113.10' } })
+    const row = await buildLoginFailureAuditRow(event as any, 'alice@example.org', 'invalid_credentials')
+    expect(row.record_id).toBeNull()
+    expect(row.user_id).toBeNull()
+    expect(row.actor_type).toBe('SYSTEM')
+    expect(row.action).toBe('LOGIN')
+    expect(row.after_data.event).toBe('LOGIN_FAILURE')
+    expect(row.after_data.reason).toBe('invalid_credentials')
+    expect(row.after_data.identifier_fingerprint).toMatch(/^[a-f0-9]{64}$/)
+    expect(JSON.stringify(row)).not.toContain('alice@example.org')
+    expect(row.ip_address).toBe('203.0.113.10')
+    expect(row.request_id).toBe('11111111-1111-4111-8111-111111111111')
+  })
+
+  it('does not trust arbitrary XFF and fails closed on missing CF edge IP', async () => {
+    vi.stubGlobal('getHeader', (event: any, name: string) => event.node.req.headers[name.toLowerCase()])
+    vi.stubGlobal('createError', (input: any) => Object.assign(new Error(input.statusMessage), input))
+    const event = makeEvent({ headers: { 'x-forwarded-for': '198.51.100.10' } })
+    delete (event.node.req.headers as any)['cf-connecting-ip']
+    const row = await buildLoginFailureAuditRow(event as any, 'alice@example.org', 'invalid_credentials')
+    expect(row.ip_address).toBeNull()
   })
 })

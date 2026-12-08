@@ -31,9 +31,11 @@ export function validateLimitMessage(input: LimitMessage): input is Required<Lim
 
 export class RateLimitCounter {
   private readonly state: DurableObjectStateLike
+  private readonly now: () => number
 
-  constructor(state: DurableObjectStateLike) {
+  constructor(state: DurableObjectStateLike, now: () => number = () => Date.now()) {
     this.state = state
+    this.now = now
     state.blockConcurrencyWhile(async () => {
       state.storage.sql.exec(
         'CREATE TABLE IF NOT EXISTS attempts (token TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)',
@@ -66,7 +68,7 @@ export class RateLimitCounter {
       return Response.json({ error: 'not_found' }, { status: 404 })
     }
 
-    const now = Date.now()
+    const now = this.now()
     this.state.storage.sql.exec('DELETE FROM attempts WHERE expires_at <= ?', now)
 
     // All SQL operations here are synchronous and execute in one Durable

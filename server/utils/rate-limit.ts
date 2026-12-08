@@ -1,25 +1,11 @@
 import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
-
-type RateLimitService = {
-  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
-}
-
-type CloudflareContext = {
-  env?: {
-    IHSS_RATE_LIMITER?: RateLimitService
-    IHSS_RATE_LIMIT_HMAC_SECRET?: string
-  }
-}
+import { getCloudflareContext, getRateLimitHmacSecret, type RateLimitService } from './cloudflare-env'
 
 export type RateLimitLease = {
   allowed: boolean
   retryAfterSeconds: number
   release: () => Promise<void>
-}
-
-function getCloudflareContext(event: H3Event): CloudflareContext | undefined {
-  return (event.context as typeof event.context & { cloudflare?: CloudflareContext }).cloudflare
 }
 
 function getRateLimitService(event: H3Event): RateLimitService | undefined {
@@ -56,6 +42,18 @@ export async function hashRateLimitKey(value: string, secret: string): Promise<s
   return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
+function requireHmacSecret(event: H3Event): string {
+  const secret = getRateLimitHmacSecret(event)
+  if (!secret || secret.length < 32) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Authentication rate-limit key is not configured',
+      data: { code: 'DEPENDENCY_UNAVAILABLE' },
+    })
+  }
+  return secret
+}
+
 async function callRateLimitService(
   event: H3Event,
   action: 'reserve' | 'release',
@@ -75,14 +73,7 @@ async function callRateLimitService(
     })
   }
 
-  const secret = getCloudflareContext(event)?.env?.IHSS_RATE_LIMIT_HMAC_SECRET
-  if (!secret || secret.length < 32) {
-    throw createError({
-      statusCode: 503,
-      statusMessage: 'Authentication rate-limit key is not configured',
-      data: { code: 'DEPENDENCY_UNAVAILABLE' },
-    })
-  }
+  const secret = requireHmacSecret(event)
 
   const response = await service.fetch(`https://ihss-rate-limiter/${action}`, {
     method: 'POST',
