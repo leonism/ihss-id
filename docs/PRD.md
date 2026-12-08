@@ -33,10 +33,7 @@ _Equipment Lifecycle & Service Utilization Management_
   - [I.1 Audit Log Requirements](#i1-audit-log-requirements)
 - [J. Product Roadmap (Phased)](#j-product-roadmap-phased)
 - [K. API Design — REST Endpoints](#k-api-design-rest-endpoints)
-- [L. Sample JSON Payload](#l-sample-json-payload)
-  - [L.1 Create Fault Ticket — Request](#l1-create-fault-ticket-request)
-  - [L.2 Create Fault Ticket — Response](#l2-create-fault-ticket-response)
-  - [L.3 Complete Preventive Maintenance — Request & Response](#l3-complete-preventive-maintenance-request-response)
+- [L. Sample JSON Payloads](#l-sample-json-payloads)
 - [M. AI & Predictive Analytics Use Cases](#m-ai-predictive-analytics-use-cases)
 - [N. Module Catalogue](#n-module-catalogue)
 - [O. End-to-End Workflows](#o-end-to-end-workflows)
@@ -487,59 +484,38 @@ The platform provides an immutable audit log for accountability, compliance, and
 
 # K. API Design — REST Endpoints
 
-Base URL: <https://ihss.example.org/api/v1>. All endpoints require Authorization: Bearer &lt;jwt&gt; unless marked Public. Standard response envelope: { success: bool, data: any, error?: string }.
+The canonical HTTP contract is [`API.md`](API.md). It owns the base path, authentication and session model, headers, success and error envelopes, error codes and trigger mapping, pagination, idempotency, file lifecycle, and one contract per endpoint.
 
-| Method | Endpoint | Description | Access Scope |
-| --------- | ------------------------------------- | ------------------------------------------------------------ | ------------------------ |
-| **POST** | /auth/login | Authenticate; return JWT + role | Public |
-| **POST** | /auth/change-password | Change user password | Authenticated |
-| **GET** | /facilities/:id | Get facility profile | Platform Admin, Dinas Kesehatan, Kemenkes, Facility Admin (own facility) |
-| **GET** | /equipment | List equipment (filters: facility, status, category, search) | Role-scoped (see RBAC) |
-| **POST** | /equipment | Register new equipment asset | Platform Admin |
-| **GET** | /distributions | List distribution batches (paginated) | Role-scoped (see RBAC) |
-| **POST** | /distributions | Create new distribution batch with serial items | Platform Admin |
-| **PATCH** | /distributions/:id/receipt | Confirm delivery receipt (Tanda Terima) | Facility Admin |
-| **GET** | /uji-fungsi | List functional test records | Role-scoped (see RBAC) |
-| **PATCH** | /uji-fungsi/:id/instalasi | Log installation result + document | Field Engineer, Platform Admin |
-| **PATCH** | /uji-fungsi/:id/hasil | Log functional test result + document | Field Engineer, Platform Admin |
-| **PATCH** | /uji-fungsi/:id/verifikasi | Admin verification of test record | Platform Admin |
-| **GET** | /pelatihan | List training records | Role-scoped (see RBAC) |
-| **PATCH** | /pelatihan/:id/hasil | Log training outcome + document | Field Engineer, Platform Admin |
-| **GET** | /serah-terima | List handover records | Role-scoped (see RBAC) |
-| **PATCH** | /serah-terima/:id/complete | Complete handover; upload/generate STTB, BASTO handover, BA ASPAK | Platform Admin |
-| **GET** | /laporan-kendala | List fault tickets (paginated, filtered) | Role-scoped (see RBAC) |
-| **POST** | /laporan-kendala | Create new fault ticket | Facility Admin, Platform Admin |
-| **PATCH** | /laporan-kendala/:id/followup | Assign follow-up action; trigger downtime | Platform Admin |
-| **POST** | /laporan-kendala/:id/messages | Post message to ticket thread | Facility Admin, Platform Admin |
-| **PATCH** | /laporan-kendala/:id/resolve | Mark ticket Selesai (requires BA doc) | Platform Admin |
-| **GET** | /downtime | List downtime records | Role-scoped (see RBAC) |
-| **GET** | /preventive-maintenance | List PM schedules (filters: due, facility, status) | Role-scoped (see RBAC) |
-| **POST** | /preventive-maintenance/:id/checklist | Complete PM; upload proof; auto-create next schedule | Facility Admin, Field Engineer |
-| **GET** | /notifications | List notifications for current user | Authenticated |
-| **POST** | /uploads | Upload file to Supabase Storage; return signed URL | Authenticated (role-scoped bucket policies enforced) |
-| **GET** | /reports/equipment-status | KPI summary: uptime %, MTTR, downtime count | Platform Admin, Dinas Kesehatan, Kemenkes |
-| **GET** | /reports/aspak-export | Generate ASPAK-compatible CSV for facility/region | Facility Admin (own facility), Platform Admin, Dinas Kesehatan, Kemenkes |
-| **POST** | /equipment/import | Bulk import equipment from CSV/Excel | Platform Admin |
-| **GET** | /equipment/:id/qr | Generate/download equipment QR code | Platform Admin, Field Engineer |
-| **PATCH** | /equipment/:id/status | Transition equipment status (maintenance/decommission) with reason | Platform Admin (all); Field Engineer (maintenance only, if policy allows) |
+This section previously carried a second API definition with a JWT-returning login and a per-module payload format. That definition conflicted with the cookie session model and with the canonical envelopes, so it is superseded, not duplicated.
 
-# L. Sample JSON Payload
+Module-to-API-group mapping:
 
-## L.1 Create Fault Ticket — Request
+| Module (section N) | API group (`API.md` §10) |
+|---|---|
+| N.1 Authentication and session | A |
+| N.2 User and access administration | B |
+| N.3 Guidance hub | C — deferred; no schema (OD-12) |
+| N.4 Dashboard and reports | D |
+| N.5 Distribution and receipt | E |
+| N.6 Functional testing | F |
+| N.7 Training | G |
+| N.8 Handover | H |
+| N.9 Fault tickets | I |
+| N.10 Downtime | J |
+| N.11 Preventive maintenance | K |
+| N.12 Notifications | L |
+| N.13 Audit viewer | N |
+| N.14 Reference data | O |
+| Equipment registry (section C) | P |
+| Internal jobs and cron | `API.md` §12 |
 
-POST /api/v1/laporan-kendalaAuthorization: Bearer &lt;jwt&gt;{ "equipment_id": "eq_IHSS-MP-001234", "serial_number": "TESTING-123456", "facility_id": "fac_PSKMS-BDG-001", "fault_type": "HARDWARE", "description": "Hardware rusak. Layar tidak menyala saat dihidupkan.", "admin_name": "Santi", "admin_phone": "08123456789", "evidence_object_path": "<https://<project-ref>.supabase.co/storage/v1/object/sign/evidence/6c894fd1.pdf?token=<signed-token>"}>
+# L. Sample JSON Payloads
 
-## L.2 Create Fault Ticket — Response
-
-{ "success": true, "data": { "ticket_id": "tk_20260113_001", "ticket_number": "#20260113", "status": "PENDING", "sla_deadline": "2026-01-14T09:30:00Z", "equipment": { "product_name": "Neonatal Straight Blade Laryngoscopes", "product_code": "IHSS-MP-001234", "serial_number": "TESTING-123456" }, "facility": { "name": "Puskesmas 1", "code": "PSKMS-BDG-001" }, "created_at": "2026-01-13T09:30:00Z" }}
-
-## L.3 Complete Preventive Maintenance — Request & Response
-
-// RequestPOST /api/v1/preventive-maintenance/pm_001/checklist{ "execution_date": "2026-01-15", "proof_document_url": "https://<project-ref>.supabase.co/storage/v1/object/sign/pm/6c894fd1-pm.pdf?token=<signed-token>", "notes": "Maintenance Overhaul selesai. Kondisi alat baik."}// Response{ "success": true, "message": "Checklist berhasil diselesaikan. Preventive maintenance telah ditandai sebagai selesai.", "data": { "completed_pm": { "id": "pm_001", "status": "SELESAI", "counter": 2 }, "next_schedule": { "pm_id": "pm_002", "due_date": "2026-07-15", "counter": 3, "status": "BELUM_SELESAI", "maintenance_type": "Overhaul" } }}
+Canonical request and response examples live in [`API.md` §14](API.md#14-worked-examples). They use real column names, real enum labels, and the canonical envelope. Examples in this document that used `Bearer` tokens, signed URLs in request bodies, or non-UUID ids were removed because they contradicted the schema.
 
 # N. Module Catalogue
 
-Each module below specifies its screens, operations, validation, permissions, notifications, audit events, error behaviour, and acceptance criteria. Error codes refer to [`Implementation.md` §4.4](Implementation.md#44-error-codes). Permission keys refer to section P. Where a rule is enforced by a database trigger, the trigger name is named so the reader can find it in the migration.
+Each module below specifies its screens, operations, validation, permissions, notifications, audit events, error behaviour, and acceptance criteria. Error codes refer to [`API.md` §6](API.md#6-error-model). Permission keys refer to section P. Where a rule is enforced by a database trigger, the trigger name is named so the reader can find it in the migration.
 
 ## N.1 Authentication and Session
 

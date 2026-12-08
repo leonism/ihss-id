@@ -8,9 +8,10 @@
 |---|---|---|
 | Stack & architecture decisions | [`TECH_STACK.md`](TECH_STACK.md) | Nuxt/Supabase/Cloudflare stack and versions |
 | System architecture | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Components, diagrams, trust boundaries, identity propagation, request lifecycle, runtime compatibility |
-| Implementation blueprint | [`Implementation.md`](Implementation.md) | Repository layout, coding standards, API envelope, error catalogue, delivery sequence, testing gates |
+| Implementation blueprint | [`Implementation.md`](Implementation.md) | Repository layout, coding standards, delivery sequence, testing gates |
+| HTTP API contract | [`API.md`](API.md) | Authentication and session, headers, envelopes, error mapping, pagination, idempotency, endpoint catalogue, file lifecycle, endpoint RBAC |
 | Business requirements | [`BRD.md`](BRD.md) | Problem, stakeholders, as-is/to-be, business requirements, KPIs, risks |
-| Product requirements | [`PRD.md`](PRD.md) | Personas, modules, flows, FR/NFR, RBAC, audit log, roadmap, API |
+| Product requirements | [`PRD.md`](PRD.md) | Personas, modules, flows, FR/NFR, RBAC, permission catalogue, audit log, roadmap |
 | Data model | [`ERD.md`](ERD.md) | Tables, relationships, indexes, RLS, audit log schema, SQL patterns |
 | Schema reconciliation | [`RECONCILIATION.md`](RECONCILIATION.md) | ERD-vs-SQL discrepancy matrix, enum and migration inventory |
 | RLS matrix | [`RLS_MATRIX.md`](RLS_MATRIX.md) | Per-table policies, definer review, Storage policies, negative tests |
@@ -76,9 +77,10 @@ Architecture decisions that are not yet closed are tracked in [`OPEN_DECISIONS.m
 ## Canonical Boundaries
 
 - **BRD**: business needs, KPIs, stakeholders, constraints.
-- **PRD**: product behavior, module catalogue, workflows, FR/NFR/AC, RBAC, permission catalogue, API, canonical rules.
+- **PRD**: product behavior, module catalogue, workflows, FR/NFR/AC, RBAC, permission catalogue, canonical rules.
 - **ARCHITECTURE**: system boundaries, diagrams, identity propagation, runtime.
-- **Implementation**: repository layout, coding standards, envelope, delivery sequence, gates.
+- **API**: wire contract, endpoint catalogue, auth/session, envelopes, errors, files, endpoint RBAC.
+- **Implementation**: repository layout, coding standards, delivery sequence, gates.
 - **ERD**: schema, relationships, indexes, storage/data model.
 - **RLS_MATRIX**: policies, definer review, negative tests.
 - **RECONCILIATION**: ERD-vs-SQL discrepancies and their resolution.

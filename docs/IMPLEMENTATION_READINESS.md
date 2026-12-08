@@ -11,12 +11,13 @@ The specification set is complete enough to start implementation. The Nuxt shell
 
 | Area | Status | Evidence |
 |---|---|---|
-| Documentation set | Ready | 21 docs including 6 new specification docs |
+| Documentation set | Ready | 21 docs (including `API.md`) and 10 ADR files; 0 broken relative links |
 | Schema baseline (authored) | Ready for validation | 14 migrations, 21 tables, 16 enums |
 | Schema baseline (executed) | **Blocked** | No Docker, no Supabase CLI |
 | RLS and trigger tests | **Blocked** | 22 assertions authored, 0 executed |
 | Nuxt application shell | Ready | typecheck, 2 unit tests, production build pass |
 | CI pipeline | App job verified locally; DB job never ran | `.github/workflows/ci.yml` |
+| API contract | Ready; 2 endpoint groups deferred | `API.md`: 17 groups A–Q, 98 endpoint rows (83 settled, 8 proposed, 7 deferred), 13 valid JSON examples; no `openapi.yaml` (OD-11/12/13 and unexecuted contract block a settled spec) |
 | Deployment target | **Blocked** | OD-01 schema divergence, OD-02 region mismatch |
 
 ## 2. Executed Evidence
@@ -33,8 +34,11 @@ Commands run on the build host on 2026-12-08 (Node `v22.23.5`, npm `10.5.0`):
 | RLS enablement | static scan | 21/21 public tables |
 | Policy coverage | static scan | 21/21 public tables have at least one policy |
 | pgTAP assertions | `grep` count | 22 planned, 22 written |
-| Documentation links | relative-link scan | 0 broken links |
+| Documentation links | relative-link scan (31 Markdown files) | 0 broken links |
 | Markdown fences | fence-parity scan | 0 unbalanced files |
+| Mermaid blocks | `ARCHITECTURE.md` fence count | 11 diagrams, 22 balanced fences |
+| JSON examples | parse every `json` block in `API.md` | 13 blocks, 0 invalid |
+| Success/error envelopes | field check on every JSON example | all carry `success`, `meta.request_id`, `meta.timestamp` |
 
 Not executed, and therefore not claimed:
 
@@ -72,14 +76,23 @@ Not executed, and therefore not claimed:
 | [`DOCUMENTATION.md`](DOCUMENTATION.md) | Index covers all new documents |
 | [`README.md`](../README.md) | Current stack, status, and document links |
 
-### 3.3 Decisions
+### 3.3 API contract
+
+| Change | Detail |
+|---|---|
+| New document | [`API.md`](API.md) — canonical wire contract: cookie session, CSRF, headers, envelopes, error mapping, pagination, idempotency, file lifecycle, 17 endpoint groups (A–Q), endpoint RBAC, worked examples, reconciliation |
+| Contract ownership | `Implementation.md` §4 shrinks to implementation notes pointing at `API.md`; envelope and error catalogue are no longer duplicated |
+| Deferred groups | Guidance (no table, no entity type, no MP4 MIME — OD-12); asynchronous exports (no state store — OD-11); bulk import; settings; notification preferences |
+| Blocking schema gaps found | No bucket for `DISTRIBUTION` or `UJI_FUNGSI` documents (OD-13); no idempotency or export store (OD-11); QR SVG allowed by bucket but rejected by metadata MIME constraint |
+
+### 3.4 Decisions
 
 | ADR | Decision |
 |---|---|
 | [0008](adr/0008-orm-drizzle.md) | Drizzle ORM; Supabase CLI SQL remains the only migration owner; no Prisma |
 | [0009](adr/0009-super-admin-bootstrap.md) | Super-admin is `PLATFORM_ADMIN` plus `users.is_super_admin`; offline bootstrap; MFA; no sixth role |
 
-### 3.4 SQL changes
+### 3.5 SQL changes
 
 | Change | Reason |
 |---|---|
@@ -155,15 +168,15 @@ No dashboard may render an unavailable KPI as zero.
 |---|---|---|---|---|---|---|
 | BR-EQ-01/03 | FR-EQ-01/03 | `equipment`, `equipment_categories`, `equipment_status_history` | `/api/v1/equipment` | Platform Admin | FR-EQ-01/03 | TC-EQ-* |
 | BR-EQ-02, BR-DIST-01 | FR-DIST-01 | `distributions`, `distribution_items` | `/api/v1/distributions` | Platform Admin | FR-DIST-01 | TC-DIST-01/02 |
-| BR-EQ-03 | PRD D.4 | `equipment.status` + trigger | `/api/v1/equipment/:id/status` | Platform Admin, gated | FR-EQ-03 | TC-EQ-* |
-| BR-DIST-02/05 | FR-DIST-02 | `distributions`, `file_attachments` | `/api/v1/distributions/:id/confirm` | Facility Admin, own facility | FR-DIST-02 | TC-DIST-04/05/06 |
-| BR-DIST-03, BR-ST-01 | FR-ST-01 | `handovers`, Storage `handover-docs` | `/api/v1/handovers/:id/complete` | Platform Admin | FR-ST-01 | TC-ST-* |
-| BR-UFT-01/02 | FR-UFT-01/02 | `functional_tests`, `evidence` | `/api/v1/equipment/:id/tests` | Field Engineer, assigned | FR-UFT-01/02 | TC-UFT-* |
-| BR-PLT-01/02/03 | FR-PLT-01 | `trainings`, `training-docs` | `/api/v1/equipment/:id/trainings` | Field Engineer, assigned | FR-PLT-01 | TC-PLT-* |
-| BR-LK-01..06 | FR-LK-01/02/03 | `fault_tickets`, `ticket_messages`, `downtime_records` | `/api/v1/tickets` | Facility Admin create; Platform Admin progress | FR-LK-01/02/03 | TC-TIX-* |
-| BR-LK-05, BR-DT-01 | FR-SLA-01 | `fault_tickets`, `downtime_records`, `notifications` | `/api/v1/jobs/sla-scan` | System | FR-SLA-01 | TC-SLA-* |
-| BR-MNT-01..05 | FR-PM-01/02 | `maintenance_schedules`, `pm-proofs` | `/api/v1/pm/:id/complete` | Platform Admin, Facility Admin, Field Engineer | FR-PM-01/02 | TC-PM-* |
-| BR-RPT-01..05 | FR-DASH-01 | aggregate reads | `/api/v1/dashboard` | Role scope | FR-DASH-01 | TC-DASH-* |
+| BR-EQ-03 | PRD D.4 | `equipment.status` + trigger | `POST /api/v1/equipment/{id}/status` | Platform Admin, gated | FR-EQ-03 | TC-EQ-* |
+| BR-DIST-02/05 | FR-DIST-02 | `distributions`, `file_attachments` | `POST /api/v1/distributions/{id}/receipt` | Facility Admin, own facility | FR-DIST-02 | TC-DIST-04/05/06 |
+| BR-DIST-03, BR-ST-01 | FR-ST-01 | `handovers`, Storage `handover-docs` | `POST /api/v1/handovers/{id}/complete` | Platform Admin | FR-ST-01 | TC-ST-* |
+| BR-UFT-01/02 | FR-UFT-01/02 | `functional_tests`, `evidence` | `GET/POST /api/v1/functional-tests` | Field Engineer, assigned | FR-UFT-01/02 | TC-UFT-* |
+| BR-PLT-01/02/03 | FR-PLT-01 | `trainings`, `training-docs` | `GET/POST /api/v1/trainings` | Field Engineer, assigned | FR-PLT-01 | TC-PLT-* |
+| BR-LK-01..06 | FR-LK-01/02/03 | `fault_tickets`, `ticket_messages`, `downtime_records` | `GET/POST /api/v1/fault-tickets` | Facility Admin create; Platform Admin progress | FR-LK-01/02/03 | TC-TIX-* |
+| BR-LK-05, BR-DT-01 | FR-SLA-01 | `fault_tickets`, `downtime_records`, `notifications` | Internal cron job; no public route (`API.md` §12) | System | FR-SLA-01 | TC-SLA-* |
+| BR-MNT-01..05 | FR-PM-01/02 | `maintenance_schedules`, `pm-proofs` | `POST /api/v1/maintenance-schedules/{id}/completion` | Platform Admin, Facility Admin, Field Engineer | FR-PM-01/02 | TC-PM-* |
+| BR-RPT-01..05 | FR-DASH-01 | aggregate reads | `GET /api/v1/dashboard/summary` | Role scope | FR-DASH-01 | TC-DASH-* |
 | BR-LK-04, BR-DIST-04 | FR-NOT-01 | `notifications` | Realtime, `/api/v1/notifications` | Own rows | FR-NOT-01 | TC-NOT-* |
 | BR-ST-03, BR-RPT-05 | PRD G | `audit_log`, `equipment_status_history` | read only | Append-only trigger | FR-DIST-02, FR-LK-03 | TC-AUD-* |
 
@@ -181,6 +194,9 @@ No dashboard may render an unavailable KPI as zero.
 | B-08 | `users.is_super_admin`, guard, and bootstrap script absent | Write migration and script after schema validation | Engineering |
 | B-09 | Audit `request_id`, IP, user agent not populated by row triggers | Add enrichment path or accept documented gap | Engineering |
 | B-10 | SLA job and `AUTO_SLA` not implemented | Build job with idempotency key | Engineering |
+| B-11 | No durable store for idempotency keys or export job state (OD-11) | Choose and add the store; then implement replay and async export | Engineering |
+| B-12 | Guidance hub has no table, entity type, or MP4 MIME (OD-12) | Approve schema and MIME list, or drop the module from v1 | Product + Engineering |
+| B-13 | No Storage bucket maps to `DISTRIBUTION` or `UJI_FUNGSI` (OD-13) | Add buckets and scope policies, or change the entity-to-bucket map | Engineering |
 
 ## 10. Claims Explicitly Not Made
 
@@ -192,6 +208,7 @@ No dashboard may render an unavailable KPI as zero.
 6. No production Auth user exists.
 7. No deployment has occurred.
 8. No load, performance, or penetration test has run.
+9. No API endpoint in `API.md` is implemented; `GET /api/health` is outside that contract.
 
 ## 11. Exit Criteria for READY
 
