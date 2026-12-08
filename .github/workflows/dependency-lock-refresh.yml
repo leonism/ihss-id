@@ -27,7 +27,9 @@ jobs:
           cache: npm
 
       - name: Regenerate lockfile without running lifecycle scripts
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: |
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Verify clean install from regenerated lockfile
         run: npm ci --ignore-scripts
