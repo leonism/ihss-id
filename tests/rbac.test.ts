@@ -15,8 +15,18 @@ describe('permissionsForRole', () => {
     expect(perms).not.toContain('user.create')
   })
 
-  it('gives audit.read only to super-admin platform admin', () => {
-    expect(permissionsForRole('PLATFORM_ADMIN', false)).not.toContain('audit.read')
-    expect(permissionsForRole('PLATFORM_ADMIN', true)).toContain('audit.read')
+  it('gives audit.read and audit.export only to super-admin platform admin', () => {
+    const ordinaryAdmin = permissionsForRole('PLATFORM_ADMIN', false)
+    const superAdmin = permissionsForRole('PLATFORM_ADMIN', true)
+
+    expect(ordinaryAdmin).not.toContain('audit.read')
+    expect(ordinaryAdmin).not.toContain('audit.export')
+    expect(superAdmin).toContain('audit.read')
+    expect(superAdmin).toContain('audit.export')
+  })
+
+  it('does not grant audit export to Kemenkes or Dinas', () => {
+    expect(permissionsForRole('KEMENKES')).not.toContain('audit.export')
+    expect(permissionsForRole('DINAS_KESEHATAN')).not.toContain('audit.export')
   })
 })
