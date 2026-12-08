@@ -7,7 +7,7 @@
 | RR-003 | P2 | No baseline security headers | `nuxt.config.ts` | Added nosniff/frame/referrer/permissions headers | Fixed |
 | RR-004 | P2 | No explicit public runtime config shape for Supabase | `nuxt.config.ts` | Added public runtimeConfig keys (empty defaults) | Fixed |
 | RR-005 | P1 | No deploy safeguard workflow | `.github/workflows/` | Added manual guarded `production-deploy.yml` (no-op, no remote supabase commands) | Fixed |
-| RR-006 | P0 | Remote migration history divergence unresolved | audit report, historical 51 vs 16 | Manifest created; remote inspection blocked (no access) | Documented/blocked |
+| RR-006 | P0 | Remote migration history divergence unresolved | Phase 3.3-B read-only inventory: 52 remote vs 23 canonical | Object matrix + migration manifest written; execution blocked pending backup rehearsal and approval (OD-14) | Designed/blocked |
 | RR-007 | P0 | App auth/RBAC/storage integration not implemented | codebase shell only | Not implemented (out of safe scope) | Blocked |
 | RR-008 | P1 | Audit request_id/IP/UA not populated by DB trigger | `write_audit_log()` | Documented; needs app/DB design decision | Documented |
-| RR-009 | P1 | Backup/restore not verified | no access | Runbook/checklist required before any remote action | Documented/blocked |
+| RR-009 | P1 | Backup/restore not verified | no backup taken | Backup set + restore rehearsal procedure written; execution requires authorization | Designed/blocked |

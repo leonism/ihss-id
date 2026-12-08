@@ -1,20 +1,22 @@
 # Implementation Readiness
 
-> **Status:** READY WITH CONDITIONS — spec complete; DB/security hardening updated in this pass; **new CI run required** for PG17 + new tests.
-> **Date:** 2026-12-08
-> **Branch:** `codex/ihss-specification-completion`
+> **Phase 3.3-B update (2026-12-09):** Live-project investigation is complete at object level. Verified remote state: **52** migration records, 28 public tables, 2 views, 12 enums, 15 functions, 35 triggers, 50 foreign keys (42 unindexed), 22 Auth users, 1 private Storage bucket with 0 objects, 24 `audit.logs` partitions, 1427 `audit.logs` rows, 3696 `public.audit_logs` rows. Canonical baseline is **23** migrations, 21 tables, 16 enums. Evidence and strategy: [Phase 3.3-B design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md), [object reconciliation](REMOTE_OBJECT_RECONCILIATION.md), [security plan](REMOTE_SECURITY_REMEDIATION_PLAN.md), [backup plan](REMOTE_BACKUP_RESTORE_PLAN.md). Verified live exposures: `anon` reads `system_settings` and `products`; any authenticated user can write catalog tables and read all `public.audit_logs`; 9 `SECURITY DEFINER` functions are RPC-callable by `anon`/`authenticated`. **No remote change was made.** Production deployment remains blocked pending backup rehearsal and Strategy A approval (OD-14).
+
+> **Status:** READY WITH CONDITIONS — spec complete; Phase 3.3-B reconciliation and security design complete; production blocked by remote reconciliation (OD-14).
+> **Date:** 2026-12-09
+> **Branch:** `codex/ihss-phase-3-3-b-security-remediation`
 > **Verdict rule:** READY requires executed database evidence. Do not claim READY from a previous run after code/config/test changes.
 
 ## 1. Verdict
 
-The specification set is complete enough to start implementation. The Nuxt shell builds and tests clean. The database baseline is authored, statically consistent, and covered by 22 pgTAP assertions, but **it has never run**. No migration, policy, trigger, seed, or RLS test has executed.
+The specification set is complete enough to start implementation. The Nuxt shell builds and tests clean. The database baseline is authored, statically consistent, and covered by 104 canonical pgTAP assertions (110 after the Phase 3.3-B security invariants). The canonical schema has executed in GitHub-hosted PostgreSQL 17 clean-room CI; the hosted project has not been reconciled.
 
 | Area | Status | Evidence |
 |---|---|---|
 | Documentation set | Ready | 21 docs (including `API.md`) and 10 ADR files; 0 broken relative links |
-| Schema baseline (authored) | Ready for validation | 16 migrations, 21 tables, 16 enums, 8 storage buckets |
-| Schema baseline (executed) | **Blocked in this session** | No local Docker/Supabase CLI; CI workflow updated to PG17 + enforceable schema contract + 2 pgTAP files (48 assertions total). New CI evidence required. |
-| RLS and trigger tests | **Blocked in this session** | 48 assertions authored across 2 files, 0 executed in this session |
+| Schema baseline (authored) | Ready for validation | 23 migrations, 21 tables, 16 enums, 8 storage buckets |
+| Schema baseline (executed) | Clean-room CI verified; **remote not reconciled** | Canonical schema runs on PostgreSQL 17 in GitHub CI. No local Docker/Supabase CLI in this session. Remote project remains legacy. |
+| RLS and trigger tests | Authored; **remote not validated** | 115 assertions across 5 files (26 + 30 + 42 + 6 + 11), 0 executed in this session |
 | Nuxt application shell | Locally verified (this pass) | `npm run typecheck` exit 0; `npm run test` 2/2 passed; `npm run build` complete (2026-12-08 run, local) |
 | CI pipeline | Updated: PG17 config/assertion, enforceable schema contract script, pgTAP + seed idempotency. Not executed in this session (no local Docker; GitHub API rate-limited for polling). | `.github/workflows/ci.yml` |
 | API contract | Ready; 2 endpoint groups deferred | `API.md`: 17 groups A–Q, 98 endpoint rows (83 settled, 8 proposed, 7 deferred), 13 valid JSON examples; no `openapi.yaml` (OD-11/12/13 and unexecuted contract block a settled spec) |
@@ -109,7 +111,7 @@ Not executed, and therefore not claimed:
 
 `regions`, `facilities`, `roles`, `users`, `user_jurisdictions`, `engineer_facility_assignments`, `equipment_categories`, `equipment`, `distributions`, `distribution_items`, `functional_tests`, `trainings`, `handovers`, `fault_tickets`, `ticket_messages`, `downtime_records`, `maintenance_schedules`, `notifications`, `audit_log`, `file_attachments`, `equipment_status_history`.
 
-16 migrations, ordered `20261207090000` to `20261207091500` (includes OD-13 storage/identity guard and ADR 0009 super-admin). No table references a table created later.
+23 migrations, ordered `20261207090000` to `20261208015000` (includes OD-13 storage/identity guard, ADR 0009 super-admin, and the audit login-failure hardening set). No table references a table created later.
 
 Behaviour verified by reading SQL only:
 
@@ -197,6 +199,7 @@ No dashboard may render an unavailable KPI as zero.
 | B-11 | No durable store for idempotency keys or export job state (OD-11) | Choose and add the store; then implement replay and async export | Engineering |
 | B-12 | Guidance hub has no table, entity type, or MP4 MIME (OD-12) | Approve schema and MIME list, or drop the module from v1 | Product + Engineering |
 | B-13 | No Storage bucket maps to `DISTRIBUTION` or `UJI_FUNGSI` (OD-13) | Add buckets and scope policies, or change the entity-to-bucket map | Engineering |
+| B-14 | Live project has verified security exposures and a legacy schema (OD-14) | Approve Strategy A; produce verified backup; rehearse restore and probe matrix on a clone; execute after sign-off | Engineering + Security |
 
 ## 10. Claims Explicitly Not Made
 
@@ -214,7 +217,7 @@ No dashboard may render an unavailable KPI as zero.
 
 ## 11. Exit Criteria for READY
 
-1. `supabase db reset` completes from the 14 migrations on the approved clean target.
+1. `supabase db reset` completes from the 23 migrations on the approved clean target.
 2. `supabase db lint` passes.
 3. `supabase test db` passes all written assertions and added negative cases (RLS matrix §7, OD-13 storage mapping, file-attachment identity immutability).
 4. Seeds run twice with unchanged row counts (UAT only where appropriate; no fake national BPS data).

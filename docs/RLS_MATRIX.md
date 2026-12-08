@@ -152,10 +152,13 @@ Repository-side limit is 5 MB per [`PRD.md`](PRD.md); the bucket limit is a hard
 
 The following must exist and pass before any claim of tenant isolation.
 
-**Count reconciliation (actual, this pass):**
-- `supabase/tests/database_contracts.test.sql`: **26 pgTAP assertions** (`plan(26)`).
-- `supabase/tests/security_authorization.test.sql`: **23 pgTAP assertions** (`plan(23)`).
-- Total: **49 pgTAP assertions** (written). **Not executed in this session** (no local Docker/Supabase CLI). CI evidence required.
+**Count reconciliation (actual, Phase 3.3-B):**
+- `supabase/tests/database_contracts.test.sql`: **26 assertions** (`plan(26)`).
+- `supabase/tests/security_authorization.test.sql`: **30 assertions** (`plan(30)`).
+- `supabase/tests/audit_security.test.sql`: **42 assertions** (`plan(42)`).
+- `supabase/tests/rls_scope.test.sql`: **6 assertions** (`plan(6)`).
+- `supabase/tests/security_invariants.test.sql`: **11 assertions** (`plan(11)`).
+- Total: **115 pgTAP assertions** (written). Canonical clean-room CI has passed previously; this branch still requires its own run. Remote RLS is **not** validated by these tests.
 
 | # | Test | Expected | State |
 |---|---|---|---|
@@ -188,7 +191,7 @@ Additional written security-behavior assertions (not in original 24-count list):
 
 ## 8. Known Gaps
 
-1. No policy has been executed in this session; last green CI evidence must be cited from actual run (run #20 previously claimed, new run required after this pass).
+1. Canonical policies are validated only by clean-room CI. Remote RLS is unverified; the clone probe matrix in the [security plan](REMOTE_SECURITY_REMEDIATION_PLAN.md) §6.2 is the only remote proof.
 2. `is_super_admin` and guard exist in migration `20261207091500_super_admin.sql` (not applied remotely).
 3. Attachment identity retargeting guard exists (`20261207091400_od13_storage_evidence_buckets.sql`, trigger `trg_file_attachment_identity_guard`); still not runtime-verified in CI for this pass.
 4. Trigger functions in `public` keep `search_path = public` for some; definer trigger functions now revoked from PUBLIC/anon/authenticated (this pass). Qualification remains; search_path pinning still follow-up.

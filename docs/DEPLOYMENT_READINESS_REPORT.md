@@ -1,7 +1,8 @@
 # Deployment Readiness & Production Integration Audit
 
 > **Status:** Audit/report only. **No remote Supabase changes made.**
-> **Date:** 2026-12-08
+> **Date:** 2026-12-08 (remote inventory superseded by Phase 3.3-B read-only verification, 2026-12-09)
+> **Phase 3.3-B update:** remote inventory is now complete: **52** migration records, 28 public tables, 2 views, 12 enums, 15 functions, 35 triggers, 50 FKs (42 unindexed), 22 Auth users, 1 private bucket with 0 objects, 24 `audit.logs` partitions, 1427 `audit.logs` rows, 3696 `public.audit_logs` rows. Canonical repo baseline is **23** migrations, 21 tables, 16 enums. See [Phase 3.3-B design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md) and [object reconciliation](REMOTE_OBJECT_RECONCILIATION.md).
 > **Branch audited:** `main` @ `350c225889ae8cc453e7cbf1c026080d27da6030`
 > **Working branch for this audit artifact:** `audit/deployment-readiness-20261208` (from `origin/main`)
 
@@ -11,7 +12,7 @@ Clean-room CI is green for the canonical DB baseline and the minimal Nuxt shell.
 
 - **Ready (repo/CI):** migrations apply cleanly on PostgreSQL 17, lint/pgTAP/schema-contract/seed-idempotency pass in GitHub Actions; app typecheck/unit/build pass.
 - **Not ready (application):** only `app/pages/index.vue` and `server/api/health.get.ts` exist. No auth flow, no Supabase client, no middleware, no protected routes, no RBAC guards, no storage integration, no audit correlation path, no env validation.
-- **Not ready (remote):** no read-only remote Supabase inspection performed in this session (no credentials/access). Remote migration-history divergence (historical: 51 remote records vs 16 canonical repo migrations) remains unresolved.
+- **Not ready (remote):** read-only remote inspection is complete (Phase 3.3-B), but no remediation has been applied. Migration-history divergence (**52** remote records vs **23** canonical repo migrations) and verified security exposures remain unresolved.
 - **Overall:** **Not ready for deployment.** Conditionally ready only for a controlled engineering continuation (implement app integration + read-only remote reconciliation + approved reset/backup plan).
 
 ## 2. Verified Repository and CI Baseline
@@ -90,24 +91,21 @@ Roles present in schema/seed model: `FACILITY_ADMIN`, `FIELD_ENGINEER`, `PLATFOR
 
 ## 5. Remote Supabase Inventory
 
-**Blocked / not executed (read-only access unavailable).** No remote API/DB credentials available; no remote inspection performed.
+**Read-only inspection completed in Phase 3.3-B (2026-12-09).** No write was executed.
 
-Historical snapshot (from existing repo docs, not re-verified):
-- Project ref `uitozuuuvypkqdnslsij`, name `ihss`, region `ap-northeast-1`, PG 17.11.
-- ~51 remote migration records, 28 public tables, 22 auth users, 1 storage bucket, 0 objects, custom `audit` schema with partitions.
+Verified snapshot:
+- Project ref `uitozuuuvypkqdnslsij`, name `ihss`, region `ap-northeast-1`, PG `17.11.0.003`, 28 MB.
+- **52** remote migration records (latest `20260505144513`), 28 public tables, 2 views, 12 enums, 15 functions, 35 triggers, 50 FKs (42 unindexed), 22 Auth users (all confirmed), 1 private bucket `ihss` with 0 objects, custom `audit` schema (1 parent + 24 children, 1427 rows), `public.audit_logs` 3696 rows.
+- Canonical repo baseline: **23** migrations, 21 tables, 16 enums, 8 buckets.
+- Verified exposures: `anon` reads `system_settings` and `products`; any authenticated user can write catalog tables and read all `public.audit_logs`; 9 `SECURITY DEFINER` functions are RPC-callable by `anon`/`authenticated`.
 
-Required read-only inspection before deployment planning:
-- `supabase_migrations.schema_migrations` (or equivalent) rows
-- schemas/tables/views/functions/triggers/policies/grants/extensions
-- Auth users/providers/config
-- Storage buckets/objects/policies
-- compare against clean-room schema from 16 canonical migrations
+Full evidence: [object reconciliation](REMOTE_OBJECT_RECONCILIATION.md), [security plan](REMOTE_SECURITY_REMEDIATION_PLAN.md).
 
 ## 6. Migration Reconciliation Findings
 
 | Item | Local | Remote (historical) | Risk | Treatment |
 |---|---:|---:|---|---|
-| Migration files/records | 16 canonical | 51 records | P0 | No reset/push/repair. Build full reconciliation matrix with read-only evidence. |
+| Migration files/records | 23 canonical | 52 records | P0 | No reset/push/repair. Build full reconciliation matrix with read-only evidence. |
 | Schema shape | 21 public tables, 16 enums, 8 buckets expected | 28 public tables, 1 bucket, `audit` schema | P0 | Classify legacy/managed/app-owned objects. |
 | Auth users | seed/test only | 22 users | P1 | Preserve; do not delete. Data disposable does not authorize auth deletion. |
 | `audit` schema | not in canonical migrations | exists (partitioned) | P1 | Treat as managed/legacy until classified; do not drop. |
@@ -178,8 +176,8 @@ Phase 2 safe repo fixes (no remote changes):
 
 | ID | Sev | Description | Impact |
 |---|---|---|---|
-| BLK-001 | P0 | Remote Supabase not inspected read-only this session | cannot reconcile/deploy |
-| BLK-002 | P0 | Migration history divergence (51 remote vs 16 local, historical) | reset/push unsafe |
+| BLK-001 | Resolved (evidence) | Remote Supabase inspected read-only in Phase 3.3-B | reconciliation designed; execution pending |
+| BLK-002 | P0 | Migration history divergence (52 remote vs 23 canonical, verified) | reset/push unsafe |
 | BLK-003 | P0 | App auth/RBAC/storage/audit integration not implemented | no deployable product |
 | BLK-004 | P1 | Audit correlation fields not populated by trigger | incomplete audit evidence |
 | BLK-005 | P1 | Env validation / secret handling not implemented | runtime/security risk |
