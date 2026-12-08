@@ -13,7 +13,7 @@ The repository contains a Nuxt 4 shell, health endpoint, authored Supabase datab
 | Schema, RLS, triggers, audit, seeds, pgTAP | Authored; clean-room CI must verify the latest branch |
 | Authentication UI and API foundation | Implemented in source; exact-head CI and route-level security proof required |
 | Durable rate-limit Worker | Source implemented; deployment and app service binding are prerequisites |
-| Authentication audit events | LOGIN, LOGOUT, PASSWORD_CHANGE and MFA_ENROLLED for known users; anonymous LOGIN_FAILURE blocked by current schema |
+| Authentication audit events | LOGIN, LOGOUT, PASSWORD_CHANGE, MFA_ENROLLED and constrained anonymous LOGIN_FAILURE with request ID, trusted edge IP when available, and HMAC identifier fingerprint |
 | Business-resource APIs and modules | Not implemented |
 | Drizzle schema, queues, jobs | Target |
 
