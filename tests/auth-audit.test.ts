@@ -68,6 +68,27 @@ describe('identifierFingerprint', () => {
     expect(a).not.toBe(b)
   })
 
+  it('uses the private runtime-config secret only in local Node development', async () => {
+    vi.stubGlobal('useRuntimeConfig', () => ({
+      public: { appEnv: 'development' },
+      ihssRateLimitHmacSecret: SECRET,
+    }))
+    const event = { node: { req: { headers: {} } }, context: {} } as any
+    const fingerprint = await identifierFingerprint(event, 'alice@example.org')
+    expect(fingerprint).toMatch(/^[a-f0-9]{64}$/)
+  })
+
+  it('does not use the runtime-config fallback in production without Cloudflare context', async () => {
+    vi.stubGlobal('useRuntimeConfig', () => ({
+      public: { appEnv: 'production' },
+      ihssRateLimitHmacSecret: SECRET,
+    }))
+    vi.stubGlobal('createError', (input: any) => Object.assign(new Error(input.statusMessage), input))
+    const event = { node: { req: { headers: {} } }, context: {} } as any
+    await expect(identifierFingerprint(event, 'alice@example.org'))
+      .rejects.toMatchObject({ statusCode: 503, data: { code: 'DEPENDENCY_UNAVAILABLE' } })
+  })
+
   it('fails closed when secret missing or invalid', async () => {
     vi.stubGlobal('createError', (input: any) => Object.assign(new Error(input.statusMessage), input))
     await expect(identifierFingerprint(makeEvent({ env: { IHSS_RATE_LIMIT_HMAC_SECRET: '' } }), 'alice@example.org'))
