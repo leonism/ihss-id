@@ -4,6 +4,7 @@ set -Eeuo pipefail
 # This runner owns its test database lifecycle. It accepts no database URL,
 # does not publish a port, and never connects to a caller-supplied PostgreSQL.
 readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/scripts/lib/legacy-security-guards.sh"
 readonly DATABASE_NAME="ihss_legacy_security_test"
 readonly POSTGRES_IMAGE="postgres:17.11-bookworm"
 readonly CONTAINER_NAME="ihss-legacy-security-$(date +%s)-$RANDOM"
@@ -73,11 +74,11 @@ done
 [[ "$ready" -eq 1 ]] || fail "Disposable PostgreSQL did not become ready."
 
 actual_database="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -Atqc 'SELECT current_database();')"
-[[ "$actual_database" == "$DATABASE_NAME" ]] || fail "Unexpected database name; refusing fixture execution."
+legacy_security_database_identity_is_valid "$actual_database" || fail "Unexpected database name; refusing fixture execution."
 
 server_version_num="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -Atqc 'SHOW server_version_num;')"
 server_major=$((server_version_num / 10000))
-[[ "$server_major" -eq 17 ]] || fail "Expected PostgreSQL 17, got server_version_num=$server_version_num."
+legacy_security_postgres17_is_valid "$server_version_num" || fail "Expected PostgreSQL 17, got server_version_num=$server_version_num."
 
 empty_database="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -Atqc "
   SELECT
@@ -93,7 +94,7 @@ empty_database="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_N
         AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
     );
 ")"
-[[ "$empty_database" == "t" ]] || fail "Database is not empty; refusing fixture execution."
+legacy_security_database_is_empty "$empty_database" || fail "Database is not empty; refusing fixture execution."
 
 printf 'Verified database=%s PostgreSQL=%s\n' "$actual_database" "$server_major"
 
