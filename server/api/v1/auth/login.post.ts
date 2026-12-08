@@ -1,6 +1,7 @@
 import { ok, fail } from '../../../utils/auth-contract'
 import { reserveAuthenticationAttempts } from '../../../utils/rate-limit'
 import { toSessionSummary } from '../../../utils/identity'
+import { writeAuthAuditEvent } from '../../../utils/audit'
 
 function looksLikeEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
@@ -27,25 +28,43 @@ export default defineEventHandler(async (event) => {
 
   let email = identifier
   if (!looksLikeEmail(identifier)) {
-    // Trusted server-side lookup. Never reveal whether the identifier exists.
     const admin = createSupabaseServiceClient(event)
-    const { data } = await admin
+    const { data, error: lookupError } = await admin
       .from('users')
       .select('email, is_active')
       .ilike('username', identifier)
       .maybeSingle()
 
+    if (lookupError) {
+      await attemptLease.release().catch(() => {})
+      fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
+    }
     if (!data?.email || !data.is_active) {
+      // Counts as a failed credential attempt without exposing account status.
       fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
     }
     email = String(data.email).toLowerCase()
   }
 
   const supabase = createSupabaseServerClient(event)
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+  let data
+  let error
+  try {
+    const result = await supabase.auth.signInWithPassword({ email, password })
+    data = result.data
+    error = result.error
+  } catch {
+    await attemptLease.release().catch(() => {})
+    fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
+  }
+
   if (error || !data.session || !data.user) {
-    // The reservation remains until its 15-minute expiry and therefore counts
-    // this failed password attempt.
+    const status = Number((error as any)?.status || 0)
+    if (status >= 500 || status === 429) {
+      await attemptLease.release().catch(() => {})
+      fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
+    }
+    // Invalid credentials retain the reservation until expiry.
     fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
   }
 
@@ -59,12 +78,17 @@ export default defineEventHandler(async (event) => {
     })
   } catch {
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
-    // An authenticated identity that is not provisioned or active is denied.
     fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
   }
 
-  // A valid authentication is not a failed login attempt. Release both
-  // identifier and IP reservations only after the application identity passes.
+  try {
+    await writeAuthAuditEvent(event, identity, 'LOGIN')
+  } catch (auditError) {
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+    await attemptLease.release().catch(() => {})
+    throw auditError
+  }
+
   await attemptLease.release().catch(() => {})
 
   if (identity.is_super_admin) {

@@ -1,5 +1,6 @@
 import { ok, fail } from '../../../../utils/auth-contract'
 import { toSessionSummary } from '../../../../utils/identity'
+import { writeAuthAuditEvent } from '../../../../utils/audit'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => null)
@@ -43,5 +44,6 @@ export default defineEventHandler(async (event) => {
     fail(event, 403, 'FORBIDDEN', 'Verifikasi MFA belum mencapai AAL2.')
   }
 
+  await writeAuthAuditEvent(event, identity, 'MFA_ENROLLED')
   return ok(event, toSessionSummary(identity, false))
 })

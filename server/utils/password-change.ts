@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { fail } from './auth-contract'
 import { requireIdentity } from './identity'
+import { writeAuthAuditEvent } from './audit'
 import { createSupabaseServerClient, createSupabaseServiceClient, createSupabaseAnonClient } from './supabase'
 
 type PasswordChangeBody = {
@@ -32,8 +33,6 @@ export async function handlePasswordChange(event: H3Event) {
       fail(event, 400, 'VALIDATION_ERROR', 'Kata sandi baru harus berbeda.')
     }
 
-    // Verify credentials with a separate, non-persistent client so the active
-    // cookie session is not replaced by the verification sign-in.
     const verifyClient = createSupabaseAnonClient(event)
     const { error: verifyError } = await verifyClient.auth.signInWithPassword({
       email: identity.email,
@@ -62,12 +61,12 @@ export async function handlePasswordChange(event: H3Event) {
     }
   }
 
-  // Keep the current session and revoke the other sessions.
   const { error: signOutError } = await supabase.auth.signOut({ scope: 'others' })
   if (signOutError) {
     fail(event, 500, 'INTERNAL_ERROR', 'Password diperbarui tetapi sesi lain belum dapat dicabut. Silakan coba lagi.')
   }
 
+  await writeAuthAuditEvent(event, identity, 'PASSWORD_CHANGE')
   setResponseStatus(event, 204)
   return null
 }
