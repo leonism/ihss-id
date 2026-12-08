@@ -11,6 +11,15 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 cat > "$TMP_DIR/bin/docker" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${DOCKER_CALL_LOG:?}"
+case "${1:-}" in
+  context)
+    case "${2:-}" in
+      show) printf 'default\n'; exit 0 ;;
+      inspect) printf 'unix:///var/run/docker.sock\n'; exit 0 ;;
+    esac
+    ;;
+  info) exit 1 ;;
+esac
 exit 1
 SH
 chmod +x "$TMP_DIR/bin/docker"
@@ -19,7 +28,7 @@ assert_rejected_without_docker() {
   local label="$1"
   shift
   : > "$DOCKER_LOG"
-  if env -u IHSS_RUN_LEGACY_SECURITY_TESTS -u DATABASE_URL -u SUPABASE_DB_URL \
+  if env -u IHSS_RUN_LEGACY_SECURITY_TESTS -u DATABASE_URL -u SUPABASE_DB_URL -u DOCKER_HOST -u DOCKER_CONTEXT \
     DOCKER_CALL_LOG="$DOCKER_LOG" PATH="$TMP_DIR/bin:$PATH" "$@"; then
     printf 'FAIL: %s unexpectedly succeeded\n' "$label" >&2
     exit 1
@@ -42,7 +51,7 @@ assert_rejected_without_docker "DOCKER_CONTEXT override rejected" env IHSS_RUN_L
 # With explicit opt-in but a Docker daemon that is unavailable, the runner must
 # fail closed before creating a container.
 : > "$DOCKER_LOG"
-if env -u IHSS_RUN_LEGACY_SECURITY_TESTS -u DATABASE_URL -u SUPABASE_DB_URL \
+if env -u IHSS_RUN_LEGACY_SECURITY_TESTS -u DATABASE_URL -u SUPABASE_DB_URL -u DOCKER_HOST -u DOCKER_CONTEXT \
   IHSS_RUN_LEGACY_SECURITY_TESTS=1 DOCKER_CALL_LOG="$DOCKER_LOG" \
   PATH="$TMP_DIR/bin:$PATH" "$RUNNER"; then
   printf 'FAIL: unavailable Docker daemon unexpectedly succeeded\n' >&2
