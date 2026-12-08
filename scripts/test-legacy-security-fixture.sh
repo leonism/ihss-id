@@ -90,8 +90,13 @@ printf 'Verified database=%s PostgreSQL=%s\n' "$actual_database" "$server_major"
 # The official PostgreSQL image includes the PGDG apt repository. Install the
 # version-matched pgTAP extension and pg_prove test runner inside this throwaway
 # container only.
+server_version_before_install="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -Atqc 'SHOW server_version;')"
+
 docker exec --user root "$CONTAINER_NAME" sh -lc \
-  'apt-get update -qq && apt-get install -y --no-install-recommends postgresql-17-pgtap libtap-parser-sourcehandler-pgtap-perl >/dev/null && rm -rf /var/lib/apt/lists/*'
+  'apt-get update -qq && apt-get install -y --no-install-recommends --no-upgrade postgresql-17-pgtap libtap-parser-sourcehandler-pgtap-perl >/dev/null && rm -rf /var/lib/apt/lists/*'
+
+server_version_after_install="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -Atqc 'SHOW server_version;')"
+[[ "$server_version_after_install" == "$server_version_before_install" ]] || fail "Installing pgTAP changed the PostgreSQL server version."
 
 docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 \
   -c 'CREATE EXTENSION pgtap;'
