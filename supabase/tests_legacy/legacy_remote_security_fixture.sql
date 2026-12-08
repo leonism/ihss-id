@@ -240,6 +240,12 @@ END;
 $$;
 GRANT EXECUTE ON FUNCTION public.handle_audit_log() TO anon, authenticated;
 
+-- Attach the second historical trigger family to the same mutation target.
+DROP TRIGGER IF EXISTS public_audit_capture ON public.distribution_logs;
+CREATE TRIGGER public_audit_capture AFTER INSERT OR DELETE OR UPDATE ON public.distribution_logs
+FOR EACH ROW EXECUTE FUNCTION public.handle_audit_log();
+
+
 -- Seed identities
 INSERT INTO public.users (id, role) VALUES
   ('90000000-0000-0000-0000-000000000001', 'thc_admin'),
