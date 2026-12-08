@@ -45,8 +45,8 @@ VALUES
   ('a4444444-4444-4444-4444-444444444442', 'SEC-PC-B', 'SEC-SN-B', 'SEC Device B', 'a3333333-3333-3333-3333-333333333333', 'a2222222-2222-2222-2222-222222222222', 'ACTIVE')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO distributions (id, batch_code, resi_number, carrier, facility_id, dispatch_date, estimated_delivery_date, status)
-VALUES ('ad000000-0000-0000-0000-000000000001', 'SEC-BATCH-A', 'SEC-RESI-A', 'JNE', 'a2222222-2222-2222-2222-222222222221', CURRENT_DATE - 2, CURRENT_DATE + 2, 'ON_DELIVERY')
+INSERT INTO distributions (id, batch_code, resi_number, carrier, facility_id, dispatch_date, estimated_delivery_date, status, created_by)
+VALUES ('ad000000-0000-0000-0000-000000000001', 'SEC-BATCH-A', 'SEC-RESI-A', 'JNE', 'a2222222-2222-2222-2222-222222222221', CURRENT_DATE - 2, CURRENT_DATE + 2, 'ON_DELIVERY', 'a8888888-8888-8888-8888-888888888881')
 ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
