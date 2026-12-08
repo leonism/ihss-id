@@ -398,7 +398,7 @@ RBAC is enforced at two layers: (1) Supabase (PostgreSQL) Row-Level Security (RL
 | **Preventive Maintenance — View** | Yes - Own facility | Yes - Assigned | Yes - All | Yes - Regional | Yes - National |
 | **Preventive Maintenance — Log Completion** | Yes - Own facility | Yes - Assigned | Yes - All | No - | No - |
 | **Reports & ASPAK Export** | Yes - Own facility | No - | Yes - All | Yes - Regional | Yes - National |
-| **Audit Log (Log Audit)** | No - (own activity timeline only) | No - (own activity timeline only) | Yes - View/Search/Export | No - (no direct access by default) | Yes - National read-only |
+| **Audit Log (Log Audit)** | No - (own activity timeline only) | No - (own activity timeline only) | Super-admin only - full View/Search/Export | No - (no direct access by default) | Scoped read-only - own auth + shared reference-data events |
 | **User Management** | No - | No - | Yes - Full | No - | No - |
 | **System Configuration** | No - | No - | Yes - Full | No - | No - |
 
@@ -705,8 +705,8 @@ Each module below specifies its screens, operations, validation, permissions, no
 | Screens | Audit list, audit detail with before/after diff, filters, export |
 | Operations | Search by date, actor, role, facility, table, record, action, request id; export CSV |
 | Validation | Date range ≤366 days; export ≤50,000 rows; filters validated |
-| Rules | Append-only rows; Platform Admin sees all, Kemenkes read-only national, super-admin same as Platform Admin; no other role reaches the viewer; before/after shown as a redacted diff; passwords and tokens are never stored |
-| Permissions | `audit.read`, `audit.export` |
+| Rules | Append-only rows; super-admin sees all rows and can export; ordinary Platform Admin has no direct audit-log access; Kemenkes can view only its own auth events and shared reference-data events and cannot export; no other role reaches the viewer; before/after shown as a redacted diff; passwords and tokens are never stored |
+| Permissions | `audit.read` (super-admin full; Kemenkes scoped read-only), `audit.export` (super-admin only) |
 | Notifications | Export ready |
 | Audit | `AUDIT_EXPORTED` |
 | Errors | `FORBIDDEN`, `VALIDATION_ERROR` |
@@ -960,8 +960,8 @@ Permission keys are the contract between the UI, the service, and the tests. A k
 | `pm.complete` | own facility | assigned | yes | no | no |
 | `notification.read` | own | own | own | own | own |
 | `notification.update` | own | own | own | own | own |
-| `audit.read` | no | no | yes | no | yes (read-only) |
-| `audit.export` | no | no | yes | no | no |
+| `audit.read` | no | no | super-admin only | no | scoped read-only |
+| `audit.export` | no | no | super-admin only | no | no |
 | `user.read` | no | no | yes | no | no |
 | `user.create` | no | no | yes | no | no |
 | `user.update` | no | no | yes | no | no |

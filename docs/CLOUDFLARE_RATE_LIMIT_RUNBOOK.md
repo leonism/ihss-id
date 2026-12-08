@@ -14,8 +14,8 @@ No production deployment performed.
 - App secret `IHSS_RATE_LIMIT_HMAC_SECRET` set (same value across app instances).
 
 ## Verify (non-prod / dry-run)
-- `cd cloudflare/rate-limiter && npx wrangler deploy --dry-run`
 - `npm run test -- tests/rate-limiter-worker.test.ts`
+- `npm run test:worker` (pins Wrangler `4.171.1`; performs a local dry-run bundle only, no deployment)
 
 ## Rollback
 - Revert app binding/secret config change.

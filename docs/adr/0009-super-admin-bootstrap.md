@@ -24,6 +24,7 @@ The system also needs a first administrator to exist before any administrator ca
 3. The flag is **not** self-service. RLS exposes it to read for the account itself and for super-admins. Only a super-admin can set it on another account. No account can clear its own flag.
 4. The first super-admin is provisioned by an **offline bootstrap script** that runs with a service key supplied through the environment. Credentials are never in the repository, in a seed, or in the client bundle.
 5. MFA is required for every `is_super_admin` account. Enforcement is an application login gate plus a Supabase Auth MFA enrollment requirement. Until MFA is enrolled, the account can authenticate but reaches only the MFA setup screen.
+6. **Audit-read scope is role- and subject-limited.** Super-admin can read and export the complete cross-tenant audit log. Kemenkes receives read-only access only to its own auth events and shared reference-data events (`regions`, `facilities`, `equipment_categories`, `roles`). Ordinary Platform Admin does not receive direct audit-log access or export; other roles have no direct audit-log access. Database RLS is authoritative and the application permission map mirrors these boundaries.
 
 ## Schema change
 
