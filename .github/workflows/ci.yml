@@ -56,13 +56,12 @@ jobs:
       - name: Install psql client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
 
-      - name: Verify configured Postgres major version (17)
+      - name: Capture DB URL and show Postgres version
         run: |
           supabase status
           DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '\"')"
           echo "DB_URL=$DB_URL" >> "$GITHUB_ENV"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -c "show server_version;"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "select current_setting('server_version_num')::int >= 170000 as pg17_ok;"
 
       - name: Reset clean database from repo migrations + seed
         run: supabase db reset --yes
