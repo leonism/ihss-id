@@ -15,18 +15,23 @@ type LimitMessage = {
   windowMs?: number
 }
 
-export function validateLimitMessage(input: LimitMessage): input is Required<LimitMessage> {
-  return typeof input.key === 'string'
-    && /^[a-f0-9]{64}$/.test(input.key)
-    && typeof input.token === 'string'
-    && input.token.length >= 16
-    && input.token.length <= 128
-    && Number.isInteger(input.max)
-    && Number(input.max) >= 1
-    && Number(input.max) <= 1000
-    && Number.isInteger(input.windowMs)
-    && Number(input.windowMs) >= 1000
-    && Number(input.windowMs) <= 60 * 60 * 1000
+export function validateLimitMessage(input: unknown): input is Required<LimitMessage> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false
+  const value = input as Record<string, unknown>
+  const allowedKeys = new Set(['key', 'token', 'max', 'windowMs'])
+  if (Object.keys(value).length !== 4 || Object.keys(value).some(key => !allowedKeys.has(key))) return false
+
+  return typeof value.key === 'string'
+    && /^[a-f0-9]{64}$/.test(value.key)
+    && typeof value.token === 'string'
+    && value.token.length >= 16
+    && value.token.length <= 128
+    && Number.isInteger(value.max)
+    && Number(value.max) >= 1
+    && Number(value.max) <= 1000
+    && Number.isInteger(value.windowMs)
+    && Number(value.windowMs) >= 1000
+    && Number(value.windowMs) <= 60 * 60 * 1000
 }
 
 export class RateLimitCounter {

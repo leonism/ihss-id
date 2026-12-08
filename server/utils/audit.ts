@@ -1,9 +1,10 @@
 import type { H3Event } from 'h3'
-import { getRequestId } from './auth-contract'
+import { getRequestId, isValidRequestId } from './auth-contract'
 import { getTrustedClientIp, hashRateLimitKey } from './rate-limit'
 import { getRateLimitHmacSecret } from './cloudflare-env'
 
 export type AuthAuditEvent = 'LOGIN' | 'LOGOUT' | 'PASSWORD_CHANGE' | 'MFA_ENROLLED' | 'LOGIN_FAILURE'
+export type LoginFailureReason = 'unknown_identifier' | 'inactive_account' | 'invalid_credentials' | 'identity_unresolved'
 type AuditIdentity = { id: string }
 
 const ACTION_BY_EVENT: Record<AuthAuditEvent, 'LOGIN' | 'UPDATE'> = {
@@ -44,7 +45,7 @@ export async function identifierFingerprint(event: H3Event, identifier: string):
 }
 
 export function buildAuthAuditRow(identity: AuditIdentity, auditEvent: Exclude<AuthAuditEvent, 'LOGIN_FAILURE'>, requestIdOrUserAgent: string | null = null, userAgent: string | null = null, ipAddress: string | null = null) {
-  const requestId = requestIdOrUserAgent && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestIdOrUserAgent) ? requestIdOrUserAgent : null
+  const requestId = isValidRequestId(requestIdOrUserAgent) ? requestIdOrUserAgent : null
   const ua = requestId ? userAgent : requestIdOrUserAgent
   return {
     user_id: identity.id,
@@ -60,7 +61,7 @@ export function buildAuthAuditRow(identity: AuditIdentity, auditEvent: Exclude<A
   }
 }
 
-export async function buildLoginFailureAuditRow(event: H3Event, identifier: string, reason: string) {
+export async function buildLoginFailureAuditRow(event: H3Event, identifier: string, reason: LoginFailureReason) {
   return {
     user_id: null,
     actor_type: 'SYSTEM' as const,
@@ -95,7 +96,7 @@ export async function writeAuthAuditEvent(
   }
 }
 
-export async function writeLoginFailureAuditEvent(event: H3Event, identifier: string, reason: string): Promise<void> {
+export async function writeLoginFailureAuditEvent(event: H3Event, identifier: string, reason: LoginFailureReason): Promise<void> {
   const row = await buildLoginFailureAuditRow(event, identifier, reason)
   const admin = createSupabaseServiceClient(event)
   const { error } = await admin.from('audit_log').insert(row)

@@ -1,128 +1,116 @@
 BEGIN;
-SELECT plan(28);
+SELECT plan(41);
 
--- 10) Valid anonymous LOGIN_FAILURE is allowed by narrow constraint.
+-- Valid anonymous LOGIN_FAILURE (narrow, complete payload).
 INSERT INTO public.audit_log (
   user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id, ip_address, user_agent
 ) VALUES (
   NULL, 'SYSTEM', 'LOGIN', 'auth', NULL, NULL,
-  jsonb_build_object('event', 'LOGIN_FAILURE', 'reason', 'unknown_identifier'),
+  jsonb_build_object('event', 'LOGIN_FAILURE', 'reason', 'unknown_identifier', 'identifier_fingerprint', repeat('a', 64)),
   '00000000-0000-0000-0000-000000000001', NULL, 'pgTAP'
 );
+SELECT ok(EXISTS (
+  SELECT 1 FROM public.audit_log WHERE action='LOGIN' AND actor_type='SYSTEM' AND record_id IS NULL
+    AND after_data ->> 'event' = 'LOGIN_FAILURE'
+), 'anonymous LOGIN_FAILURE audit row allowed');
 
-SELECT ok(
-  EXISTS (
-    SELECT 1 FROM public.audit_log
-    WHERE action = 'LOGIN' AND actor_type = 'SYSTEM' AND record_id IS NULL
-      AND after_data ->> 'event' = 'LOGIN_FAILURE'
-  ),
-  'anonymous LOGIN_FAILURE audit row allowed'
-);
+-- Missing request ID.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),NULL)$$,'23514',NULL,'reject missing request_id');
 
--- 1) Null record_id with null after_data.
-SELECT throws_ok(
-  $$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-    VALUES (NULL, 'SYSTEM', 'LOGIN', 'auth', NULL, NULL)$$,
-  '23514',
-  NULL,
-  'reject null after_data for anonymous null record_id'
-);
+-- Null after_data.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,NULL,'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject null after_data');
 
--- 2) Null record_id with empty JSON.
-SELECT throws_ok(
-  $$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-    VALUES (NULL, 'SYSTEM', 'LOGIN', 'auth', NULL, '{}'::jsonb)$$,
-  '23514',
-  NULL,
-  'reject empty JSON after_data'
-);
+-- Non-object JSON.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,'["LOGIN_FAILURE"]'::jsonb,'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject non-object after_data');
 
--- 3) Missing event key.
-SELECT throws_ok(
-  $$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-    VALUES (NULL, 'SYSTEM', 'LOGIN', 'auth', NULL, '{"reason":"x"}'::jsonb)$$,
-  '23514',
-  NULL,
-  'reject missing event key'
-);
+-- Missing event.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject missing event');
 
--- 4) Null event value.
-SELECT throws_ok(
-  $$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-    VALUES (NULL, 'SYSTEM', 'LOGIN', 'auth', NULL, '{"event":null}'::jsonb)$$,
-  '23514',
-  NULL,
-  'reject null event value'
-);
+-- Wrong event.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject wrong event');
 
--- 5) Event other than LOGIN_FAILURE.
-SELECT throws_ok(
-  $$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-    VALUES (NULL, 'SYSTEM', 'LOGIN', 'auth', NULL, '{"event":"LOGIN"}'::jsonb)$$,
-  '23514',
-  NULL,
-  'reject non-LOGIN_FAILURE event'
-);
+-- Missing reason.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject missing reason');
 
--- 6) Incorrect table_name.
-SELECT throws_ok(
-  $$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-    VALUES (NULL, 'SYSTEM', 'LOGIN', 'users', NULL, '{"event":"LOGIN_FAILURE"}'::jsonb)$$,
-  '23514',
-  NULL,
-  'reject wrong table_name'
-);
+-- Unknown reason.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','bad_reason','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject unknown reason');
 
--- 7) Incorrect action.
-SELECT throws_ok(
-  $$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-    VALUES (NULL, 'SYSTEM', 'UPDATE', 'auth', NULL, '{"event":"LOGIN_FAILURE"}'::jsonb)$$,
-  '23514',
-  NULL,
-  'reject wrong action'
-);
+-- Missing fingerprint.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier'),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject missing fingerprint');
 
--- 8) Incorrect actor_type.
-SELECT throws_ok(
-  $$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-    VALUES (NULL, 'USER', 'LOGIN', 'auth', NULL, '{"event":"LOGIN_FAILURE"}'::jsonb)$$,
-  '23514',
-  NULL,
-  'reject wrong actor_type'
-);
+-- Invalid fingerprint.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint','NOTHEX'),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject invalid fingerprint');
 
--- 9) Non-null user_id.
-SELECT throws_ok(
-  $$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-    VALUES ('90000000-0000-0000-0000-000000000001', 'SYSTEM', 'LOGIN', 'auth', NULL, '{"event":"LOGIN_FAILURE"}'::jsonb)$$,
-  '23514',
-  NULL,
-  'reject non-null user_id on anonymous exception'
-);
+-- Extra JSON properties.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64),'extra','x'),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject extra properties');
+
+-- Missing JSON properties (only event).
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE'),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject missing properties');
+
+-- Non-null before_data.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth',NULL,'{"x":1}'::jsonb,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject non-null before_data');
+
+-- Wrong action/table/actor.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','UPDATE','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject wrong action');
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','users',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject wrong table');
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'USER','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject wrong actor');
+
+-- Non-null user or record subject.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES ('a1000000-0000-0000-0000-000000000001','SYSTEM','LOGIN','auth',NULL,NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject non-null user_id');
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES (NULL,'SYSTEM','LOGIN','auth','a1000000-0000-0000-0000-000000000001',NULL,jsonb_build_object('event','LOGIN_FAILURE','reason','unknown_identifier','identifier_fingerprint',repeat('a',64)),'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject non-null record_id');
+
+-- Non-exception row still requires record subject.
+SELECT throws_ok($$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES ('a1000000-0000-0000-0000-000000000001','USER','LOGIN','auth',NULL,NULL,'{"event":"LOGIN"}'::jsonb,'00000000-0000-0000-0000-000000000002')$$,'23514',NULL,'reject null record_id on normal auth row');
 
 -- Setup role fixtures.
-UPDATE public.users SET is_super_admin = true WHERE auth_user_id = '90000000-0000-0000-0000-000000000005';
+UPDATE public.users SET is_super_admin = true WHERE auth_user_id = 'a1000000-0000-0000-0000-000000000005';
 
 -- tenant-specific operational audit row
 INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-VALUES ('90000000-0000-0000-0000-000000000001', 'USER', 'UPDATE', 'equipment', '00000000-0000-0000-0000-000000000099', '{"event":"EQUIPMENT_UPDATE"}'::jsonb);
+VALUES ('a1000000-0000-0000-0000-000000000001', 'USER', 'UPDATE', 'equipment', '00000000-0000-0000-0000-000000000099', '{"event":"EQUIPMENT_UPDATE"}'::jsonb);
 
 -- shared reference audit row
 INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-VALUES ('90000000-0000-0000-0000-000000000005', 'USER', 'UPDATE', 'regions', '00000000-0000-0000-0000-000000000088', '{"event":"REGION_UPDATE"}'::jsonb);
+VALUES ('a1000000-0000-0000-0000-000000000005', 'USER', 'UPDATE', 'regions', '00000000-0000-0000-0000-000000000088', '{"event":"REGION_UPDATE"}'::jsonb);
 
 -- facility audit row (must NOT be readable as shared reference by scoped roles)
 INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-VALUES ('90000000-0000-0000-0000-000000000005', 'USER', 'UPDATE', 'facilities', '00000000-0000-0000-0000-000000000077', '{"event":"FACILITY_UPDATE"}'::jsonb);
+VALUES ('a1000000-0000-0000-0000-000000000005', 'USER', 'UPDATE', 'facilities', '00000000-0000-0000-0000-000000000077', '{"event":"FACILITY_UPDATE"}'::jsonb);
+
+-- own operational rows for scoped roles (must remain unreadable)
+INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
+VALUES ('a1000000-0000-0000-0000-000000000009', 'USER', 'UPDATE', 'equipment', '00000000-0000-0000-0000-000000000098', '{"event":"EQUIPMENT_UPDATE"}'::jsonb);
+INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
+VALUES ('a1000000-0000-0000-0000-000000000009', 'USER', 'UPDATE', 'facilities', '00000000-0000-0000-0000-000000000076', '{"event":"FACILITY_UPDATE"}'::jsonb);
+INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
+VALUES ('a1000000-0000-0000-0000-000000000006', 'USER', 'UPDATE', 'equipment', '00000000-0000-0000-0000-000000000097', '{"event":"EQUIPMENT_UPDATE"}'::jsonb);
 
 -- own auth event for PLATFORM_ADMIN (0005) and KEMENKES (0009)
 INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-VALUES ('90000000-0000-0000-0000-000000000005', 'USER', 'LOGIN', 'auth', '90000000-0000-0000-0000-000000000005', '{"event":"LOGIN"}'::jsonb);
+VALUES ('a1000000-0000-0000-0000-000000000005', 'USER', 'LOGIN', 'auth', 'a1000000-0000-0000-0000-000000000005', '{"event":"LOGIN"}'::jsonb);
 INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-VALUES ('90000000-0000-0000-0000-000000000009', 'USER', 'LOGIN', 'auth', '90000000-0000-0000-0000-000000000009', '{"event":"LOGIN"}'::jsonb);
+VALUES ('a1000000-0000-0000-0000-000000000009', 'USER', 'LOGIN', 'auth', 'a1000000-0000-0000-0000-000000000009', '{"event":"LOGIN"}'::jsonb);
 
 INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data)
-VALUES ('90000000-0000-0000-0000-000000000006', 'USER', 'LOGIN', 'auth', '90000000-0000-0000-0000-000000000006', '{"event":"LOGIN"}'::jsonb);
+VALUES ('a1000000-0000-0000-0000-000000000006', 'USER', 'LOGIN', 'auth', 'a1000000-0000-0000-0000-000000000006', '{"event":"LOGIN"}'::jsonb);
 
 -- Super-admin (0005) full read.
 SET LOCAL ROLE authenticated;
@@ -138,9 +126,11 @@ SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000009';
 SET LOCAL request.jwt.claim.role = 'authenticated';
 SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'equipment'), 0, 'kemenkes cannot read tenant-specific equipment audit rows');
 SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'facilities'), 0, 'kemenkes cannot read facility audit rows');
+SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'equipment' AND user_id = 'a1000000-0000-0000-0000-000000000009'), 0, 'kemenkes cannot read own equipment audit row');
+SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'facilities' AND user_id = 'a1000000-0000-0000-0000-000000000009'), 0, 'kemenkes cannot read own facility audit row');
 SELECT ok((SELECT count(*) >= 1 FROM public.audit_log WHERE table_name = 'regions'), 'kemenkes can read shared reference audit rows');
-SELECT ok((SELECT count(*) >= 1 FROM public.audit_log WHERE table_name = 'auth' AND user_id = '90000000-0000-0000-0000-000000000009'), 'kemenkes can read own auth event');
-SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'auth' AND user_id = '90000000-0000-0000-0000-000000000005'), 0, 'kemenkes cannot read other user auth event');
+SELECT ok((SELECT count(*) >= 1 FROM public.audit_log WHERE table_name = 'auth' AND user_id = 'a1000000-0000-0000-0000-000000000009'), 'kemenkes can read own auth event');
+SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'auth' AND user_id = 'a1000000-0000-0000-0000-000000000005'), 0, 'kemenkes cannot read other user auth event');
 
 -- DINAS/Facility/Field engineer/inactive/anonymous denied.
 RESET ROLE;
@@ -172,8 +162,10 @@ SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000006';
 SET LOCAL request.jwt.claim.role = 'authenticated';
 SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'equipment'), 0, 'platform admin (non-super) cannot read operational audit rows');
 SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'facilities'), 0, 'platform admin (non-super) cannot read facility audit rows');
-SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'auth' AND user_id = '90000000-0000-0000-0000-000000000009'), 0, 'platform admin (non-super) cannot read other user auth event');
-SELECT ok((SELECT count(*) >= 1 FROM public.audit_log WHERE table_name = 'auth' AND user_id = '90000000-0000-0000-0000-000000000006'), 'platform admin (non-super) can read own auth event');
+SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'equipment' AND user_id = 'a1000000-0000-0000-0000-000000000006'), 0, 'platform admin (non-super) cannot read own operational audit row');
+SELECT is((SELECT count(*)::int FROM public.audit_log WHERE table_name = 'auth' AND user_id = 'a1000000-0000-0000-0000-000000000009'), 0, 'platform admin (non-super) cannot read other user auth event');
+SELECT ok((SELECT count(*) >= 1 FROM public.audit_log WHERE table_name = 'auth' AND user_id = 'a1000000-0000-0000-0000-000000000006'), 'platform admin (non-super) can read own auth event');
+SELECT ok((SELECT count(*) >= 1 FROM public.audit_log WHERE table_name = 'regions'), 'platform admin (non-super) can read shared reference audit rows');
 
 -- Inactive user denied (make 0004 inactive explicitly).
 RESET ROLE;

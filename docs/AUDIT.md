@@ -80,7 +80,7 @@ Rows whose logical name is `CREATE`, `UPDATE`, `DELETE`, or `STATUS_CHANGE` carr
 
 The auth service writes `LOGIN`, `LOGOUT`, `PASSWORD_CHANGE`, and `MFA_ENROLLED` events for known, resolved application users using `table_name = 'auth'` and the subject user's real `users.id` as `record_id`. Passwords, tokens, OTPs, and recovery credentials are excluded. The current application helper records the user agent when present; request ID and IP correlation are not yet populated.
 
-Anonymous/unknown-user `LOGIN_FAILURE` is supported only by the narrow boolean-safe constraint exception (`20261208012000`): `table_name='auth'`, `action='LOGIN'`, `actor_type='SYSTEM'`, `user_id IS NULL`, `record_id IS NULL`, `after_data` object contains `event='LOGIN_FAILURE'`. The raw identifier is never stored; only an HMAC-SHA256 fingerprint derived from the request-scoped `IHSS_RATE_LIMIT_HMAC_SECRET` is stored. Mandatory audit persistence failure returns generic `503 DEPENDENCY_UNAVAILABLE` (no enumeration leak).
+Anonymous/unknown-user `LOGIN_FAILURE` is supported only by the narrow boolean-safe constraint exception (`20261208015000`, after corrective chain): `record_id IS NULL`, `user_id IS NULL`, `actor_type='SYSTEM'`, `table_name='auth'`, `action='LOGIN'`, `before_data IS NULL`, `request_id IS NOT NULL`, `after_data` is a JSON object with exactly three keys (`event`,`reason`,`identifier_fingerprint`), `event='LOGIN_FAILURE'`, `reason` in (`unknown_identifier`,`inactive_account`,`invalid_credentials`,`identity_unresolved`), `identifier_fingerprint` is 64 lowercase hex chars. Raw identifier is never stored; fingerprint is HMAC-SHA256 with request-scoped `IHSS_RATE_LIMIT_HMAC_SECRET`. Mandatory audit persistence failure returns generic `503 DEPENDENCY_UNAVAILABLE` (no enumeration leak).
 
 Role and super-admin changes are captured by the existing `users` row trigger. The current trigger stores the changed row, but does not stamp `after_data.event` with the logical alias `ROLE_ASSIGNED`, `ROLE_REVOKED`, or `SUPER_ADMIN_GRANTED`; do not claim those labels are currently persisted.
 
@@ -158,7 +158,7 @@ The current SQL policy grants `audit_log` reads to the national-scope predicate 
 | `UPDATE audit_log` | Rejected with `42501` |
 | `DELETE audit_log` | Rejected with `42501` |
 | Facility Admin reads audit | 0 rows / `403` |
-| Kemenkes reads audit | Rows visible, export denied |
+| Kemenkes reads audit | Own auth + approved shared reference rows only; no export; no other users' auth/tenant rows |
 | Failed transaction | No audit row persists |
 
 Current pgTAP suite covers append-only rejection, trigger presence, and the absence of `app.*` identity. Correlation-field tests are added with §2.1.

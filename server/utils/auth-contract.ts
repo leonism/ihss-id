@@ -2,13 +2,17 @@ import type { H3Event } from 'h3'
 
 export type ApiMeta = { request_id: string; timestamp: string }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export function isValidRequestId(value: unknown): value is string {
+  return typeof value === 'string' && UUID_RE.test(value)
+}
 
 export function getRequestId(event: H3Event): string {
   const existing = (event.context as any).requestId
-  if (typeof existing === 'string' && UUID_RE.test(existing)) return existing
+  if (isValidRequestId(existing)) return existing
   const incoming = getHeader(event, 'x-request-id')
-  const id = incoming && UUID_RE.test(incoming) ? incoming : crypto.randomUUID()
+  const id = isValidRequestId(incoming) ? incoming : crypto.randomUUID()
   ;(event.context as any).requestId = id
   return id
 }

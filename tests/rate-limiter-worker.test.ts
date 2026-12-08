@@ -50,13 +50,29 @@ const req = (action: string, body: any, method = 'POST') =>
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('validateLimitMessage', () => {
-  it('rejects invalid payloads', () => {
+  it('rejects invalid payload types and shapes', () => {
+    for (const bad of [null, [], 'x', 1, true, false, undefined]) {
+      expect(validateLimitMessage(bad as any)).toBe(false)
+    }
     expect(validateLimitMessage({})).toBe(false)
-    expect(validateLimitMessage({ ...good, key: 'bad' })).toBe(false)
-    expect(validateLimitMessage({ ...good, max: 0 })).toBe(false)
-    expect(validateLimitMessage({ ...good, token: 'short' })).toBe(false)
-    expect(validateLimitMessage({ ...good, windowMs: 999 })).toBe(false)
+    expect(validateLimitMessage({ ...good, extra: 1 })).toBe(false)
+    const missing = { ...good } as any; delete missing.key
+    expect(validateLimitMessage(missing)).toBe(false)
   })
+
+  it('rejects invalid field values', () => {
+    expect(validateLimitMessage({ ...good, key: 'bad' })).toBe(false)
+    expect(validateLimitMessage({ ...good, key: 'A'.repeat(64) })).toBe(false)
+    expect(validateLimitMessage({ ...good, token: 'short' })).toBe(false)
+    expect(validateLimitMessage({ ...good, token: 'x'.repeat(129) })).toBe(false)
+    expect(validateLimitMessage({ ...good, max: 0 })).toBe(false)
+    expect(validateLimitMessage({ ...good, max: 1001 })).toBe(false)
+    expect(validateLimitMessage({ ...good, max: 1.2 })).toBe(false)
+    expect(validateLimitMessage({ ...good, windowMs: 999 })).toBe(false)
+    expect(validateLimitMessage({ ...good, windowMs: 3600001 })).toBe(false)
+    expect(validateLimitMessage({ ...good, windowMs: 1000.5 })).toBe(false)
+  })
+
   it('accepts valid payload', () => {
     expect(validateLimitMessage(good)).toBe(true)
   })
@@ -133,6 +149,10 @@ describe('RateLimitCounter', () => {
     const counter = new RateLimitCounter(makeState().state as any, () => 1000)
     const badJson = await counter.fetch(new Request('https://x/reserve', { method: 'POST', body: '{' }))
     expect(badJson.status).toBe(400)
+    for (const body of [null, [], 'x', 1, true]) {
+      const r = await counter.fetch(new Request('https://x/reserve', { method: 'POST', body: JSON.stringify(body) }))
+      expect(r.status).toBe(400)
+    }
     const badPayload = await counter.fetch(req('reserve', { ...good, key: 'nope' }))
     expect(badPayload.status).toBe(400)
     const badMethod = await counter.fetch(new Request('https://x/reserve', { method: 'GET' }))
@@ -148,7 +168,9 @@ describe('worker fetch (service entry)', () => {
     expect((await worker.fetch(new Request('https://x/reserve', { method: 'GET' }), env as any)).status).toBe(405)
     expect((await worker.fetch(new Request('https://x/nope', { method: 'POST', body: JSON.stringify(good) }), env as any)).status).toBe(404)
     expect((await worker.fetch(new Request('https://x/reserve', { method: 'POST', body: '{' }), env as any)).status).toBe(400)
-    expect((await worker.fetch(new Request('https://x/reserve', { method: 'POST', body: JSON.stringify({}) }), env as any)).status).toBe(400)
+    for (const body of [null, [], 'x', 1, true, {}]) {
+      expect((await worker.fetch(new Request('https://x/reserve', { method: 'POST', body: JSON.stringify(body) }), env as any)).status).toBe(400)
+    }
   })
 
   it('fails when DO binding missing (app must treat as unavailable)', async () => {

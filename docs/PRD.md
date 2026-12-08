@@ -705,7 +705,7 @@ Each module below specifies its screens, operations, validation, permissions, no
 | Screens | Audit list, audit detail with before/after diff, filters, export |
 | Operations | Search by date, actor, role, facility, table, record, action, request id; export CSV |
 | Validation | Date range ≤366 days; export ≤50,000 rows; filters validated |
-| Rules | Append-only rows; Platform Admin sees all, Kemenkes read-only national, super-admin same as Platform Admin; no other role reaches the viewer; before/after shown as a redacted diff; passwords and tokens are never stored |
+| Rules | Append-only rows; super-admin sees full cross-tenant audit; ordinary PLATFORM_ADMIN and Kemenkes see own auth events + approved shared reference rows only; no other role has direct audit access; before/after shown as a redacted diff; passwords/tokens/raw identifiers never stored |
 | Permissions | `audit.read`, `audit.export` |
 | Notifications | Export ready |
 | Audit | `AUDIT_EXPORTED` |

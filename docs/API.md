@@ -805,7 +805,7 @@ Module: cross-cutting. Permission follows the owning entity. **No public bucket,
 
 ## 10.N Audit
 
-Module: PRD N.13. Permissions: `audit.read`, `audit.export`. Scope: `national` for read; `PLATFORM_ADMIN` for export; `KEMENKES` read-only.
+Module: PRD N.13. Permissions: `audit.read`, `audit.export` (super-admin-only in application registry). RLS: super-admin full cross-tenant read; ordinary PLATFORM_ADMIN and KEMENKES read own `auth` events + approved shared reference-data rows (`regions`,`equipment_categories`,`roles`) only; all other roles no direct read. Export is super-admin-only.
 
 | # | Endpoint | Status | Permission | Query / body |
 |---|---|---|---|---|
@@ -819,7 +819,7 @@ Module: PRD N.13. Permissions: `audit.read`, `audit.export`. Scope: `national` f
 - **N1 audit:** none; reading the audit log is not itself audited in v1. `AUDIT_EXPORTED` exists for exports.
 - **N2 success:** `200` with a redacted diff.
 - **N3 blocker:** same durable export store gap as D6 (OD-11). Row cap 50,000; asynchronous above 5,000.
-- **Acceptance:** a Facility Admin gets `403`; Kemenkes can read and cannot export; an `UPDATE` or `DELETE` on `audit_log` is rejected by the database, not by the API.
+- **Acceptance:** non-super-admin callers get `403` at application layer; DB RLS additionally limits ordinary PLATFORM_ADMIN/KEMENKES to own auth events and approved shared reference rows; an `UPDATE` or `DELETE` on `audit_log` is rejected by the database, not by the API.
 
 ## 10.O Reference Data and Configuration
 
