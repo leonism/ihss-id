@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(18);
+SELECT plan(19);
 
 -- The one permitted NULL-subject event has a complete, privacy-preserving shape.
 INSERT INTO public.audit_log (
@@ -65,8 +65,13 @@ SELECT throws_ok(
   '23514'
 );
 SELECT throws_ok(
-  $$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data, request_id)
-    VALUES (NULL, 'SYSTEM', 'LOGIN', 'auth', NULL, '{"event":"LOGIN_FAILURE","reason":"unknown_identifier","identifier_fingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'::jsonb, NULL)$$,
+  $INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, after_data, request_id)
+    VALUES (NULL, 'SYSTEM', 'LOGIN', 'auth', NULL, '{"event":"LOGIN_FAILURE","reason":"unknown_identifier","identifier_fingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'::jsonb, NULL)$,
+  '23514'
+);
+SELECT throws_ok(
+  $INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+    VALUES (NULL, 'SYSTEM', 'LOGIN', 'auth', NULL, '{"unexpected":"before"}'::jsonb, '{"event":"LOGIN_FAILURE","reason":"unknown_identifier","identifier_fingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'::jsonb, '00000000-0000-0000-0000-000000000010')$,
   '23514'
 );
 

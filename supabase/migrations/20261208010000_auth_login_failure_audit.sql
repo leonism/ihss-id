@@ -15,6 +15,7 @@ ALTER TABLE public.audit_log
       AND action = 'LOGIN'
       AND actor_type = 'SYSTEM'
       AND user_id IS NULL
+      AND before_data IS NULL
       AND request_id IS NOT NULL
       AND after_data IS NOT NULL
       AND CASE
