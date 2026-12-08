@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ihss",
+  "compatibility_date": "2026-12-08",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "NUXT_PUBLIC_APP_ENV": "production"
+  },
+  "services": [
+    {
+      "binding": "IHSS_RATE_LIMITER",
+      "service": "ihss-rate-limiter"
+    }
+  ]
+}

@@ -1,71 +1,102 @@
 import { ok, fail } from '../../../utils/auth-contract'
-import { rateLimit as rateLimitCheck } from '../../../utils/rate-limit'
-import { toSessionSummary } from '../../../utils/identity'
+import { reserveAuthenticationAttempts } from '../../../utils/rate-limit'
+import { requireIdentity, toSessionSummary, type AppIdentity } from '../../../utils/identity'
+import { writeAuthAuditEvent } from '../../../utils/audit'
 
-function looksLikeEmail(v: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+function looksLikeEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 }
 
-function normalizeIdentifier(v: string) {
-  return v.trim().toLowerCase()
+function normalizeIdentifier(value: string) {
+  return value.trim().toLowerCase()
 }
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => null)
-  const identifierRaw = typeof body?.identifier === 'string' ? body.identifier : ''
+  const identifier = normalizeIdentifier(typeof body?.identifier === 'string' ? body.identifier : '')
   const password = typeof body?.password === 'string' ? body.password : ''
-  const identifier = normalizeIdentifier(identifierRaw)
 
   if (!identifier || !password || identifier.length > 100 || password.length > 1024) {
     fail(event, 400, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.')
   }
 
-  const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown'
-  const idKey = `login:id:${identifier}`
-  const ipKey = `login:ip:${ip}`
-  if (!(rateLimitCheck as any)(idKey, 5, 900000) || !(rateLimitCheck as any)(ipKey, 20, 900000)) {
-    setHeader(event, 'Retry-After', 900)
+  const attemptLease = await reserveAuthenticationAttempts(event, identifier)
+  if (!attemptLease.allowed) {
+    setHeader(event, 'Retry-After', attemptLease.retryAfterSeconds)
     fail(event, 429, 'RATE_LIMITED', 'Terlalu banyak percobaan. Coba lagi nanti.')
   }
 
   let email = identifier
   if (!looksLikeEmail(identifier)) {
-    // Trusted server-side lookup. Never reveal whether identifier exists.
-    const admin = createSupabaseServiceClient()
-    const { data } = await admin
+    const admin = createSupabaseServiceClient(event)
+    const { data, error: lookupError } = await admin
       .from('users')
       .select('email, is_active')
       .ilike('username', identifier)
       .maybeSingle()
+
+    if (lookupError) {
+      await attemptLease.release().catch(() => {})
+      fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
+    }
     if (!data?.email || !data.is_active) {
       fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
     }
-    email = String((data as any).email).toLowerCase()
+    email = String(data.email).toLowerCase()
   }
 
   const supabase = createSupabaseServerClient(event)
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error || !data.session || !data.user) {
-    fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
-  }
-
-  // Resolve app identity using same request auth result (avoids response-cookie race).
-  let identity
+  let signInResult: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>
   try {
-    identity = await requireIdentity(event, { allowMfaPending: true, supabase, authUserId: data.user.id })
-  } catch (e: any) {
-    // Do not leave usable session for unmapped/inactive users.
-    await supabase.auth.signOut().catch(() => {})
+    signInResult = await supabase.auth.signInWithPassword({ email, password })
+  } catch {
+    await attemptLease.release().catch(() => {})
+    fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
+  }
+
+  if (signInResult.error) {
+    const status = signInResult.error.status || 0
+    if (status >= 500 || status === 429) {
+      await attemptLease.release().catch(() => {})
+      fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
+    }
     fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
   }
 
-  // Super-admin MFA policy: require AAL2 before normal access.
+  const { data } = signInResult
+  if (!data.session || !data.user) {
+    fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
+  }
+
+  let identity: AppIdentity
+  try {
+    identity = await requireIdentity(event, {
+      allowMfaPending: true,
+      allowFirstLogin: true,
+      supabase,
+      authUserId: data.user.id,
+    })
+  } catch {
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+    fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
+  }
+
+  try {
+    await writeAuthAuditEvent(event, identity, 'LOGIN')
+  } catch (auditError) {
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+    await attemptLease.release().catch(() => {})
+    throw auditError
+  }
+
+  await attemptLease.release().catch(() => {})
+
   if (identity.is_super_admin) {
     const { data: aal, error: aalErr } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
     const currentLevel = (!aalErr && aal?.currentLevel) ? aal.currentLevel : 'aal1'
     if (currentLevel !== 'aal2') {
       const factors = await supabase.auth.mfa.listFactors()
-      const verifiedTotp = (factors.data?.totp || []).some((f: any) => f.status === 'verified')
+      const verifiedTotp = (factors.data?.totp || []).some(factor => factor.status === 'verified')
       return ok(event, { mfa_required: true, enrollment_required: !verifiedTotp })
     }
   }

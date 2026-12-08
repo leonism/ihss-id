@@ -27,8 +27,8 @@ async function submit() {
     }
     if (useAuthSession().value?.is_first_login) return navigateTo('/change-password')
     return navigateTo('/dashboard')
-  } catch (e: any) {
-    errorMsg.value = e?.data?.error?.message || e?.data?.statusMessage || 'Login failed'
+  } catch (error: any) {
+    errorMsg.value = error?.data?.error?.message || error?.data?.statusMessage || 'Login gagal'
   } finally {
     loading.value = false
   }
@@ -60,10 +60,10 @@ async function submit() {
       </label>
 
       <p v-if="errorMsg" class="text-sm text-red-600" role="alert">{{ errorMsg }}</p>
-
       <button :disabled="loading" class="w-full rounded-md bg-foreground text-background px-3 py-2 text-sm disabled:opacity-50">
         {{ loading ? 'Memproses...' : 'Masuk' }}
       </button>
+      <NuxtLink to="/forgot-password" class="block text-center text-sm text-muted-foreground underline">Lupa password?</NuxtLink>
     </form>
   </main>
 </template>

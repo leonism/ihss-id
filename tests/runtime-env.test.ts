@@ -4,6 +4,7 @@ import { exposedServerOnlyEnv, invalidPublicRuntimeConfig, missingRequiredEnv } 
 describe('missingRequiredEnv', () => {
   it('returns missing required vars in production', () => {
     expect(missingRequiredEnv({}, 'production')).toEqual([
+      'NUXT_PUBLIC_APP_URL',
       'NUXT_PUBLIC_SUPABASE_URL',
       'NUXT_PUBLIC_SUPABASE_ANON_KEY',
     ])
@@ -13,6 +14,7 @@ describe('missingRequiredEnv', () => {
     expect(
       missingRequiredEnv(
         {
+          NUXT_PUBLIC_APP_URL: 'https://ihss.example.org',
           NUXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co',
           NUXT_PUBLIC_SUPABASE_ANON_KEY: 'anon',
         },

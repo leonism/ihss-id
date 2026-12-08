@@ -5,13 +5,16 @@
 
 ## 1. Current State
 
-The repository currently contains a Nuxt 4 shell, health endpoint, authored database baseline, seed files, pgTAP tests, and an in-progress auth/RBAC foundation slice (login/logout/session/password/MFA endpoint skeletons, server identity guards, CSRF middleware). Business modules and full auth contract compliance are not complete. Everything below marked **target** is a specification for the next slices unless explicitly evidenced.
+The repository contains a Nuxt 4 shell, health endpoint, authored Supabase database baseline, seeds and pgTAP tests. The authentication foundation now includes login/logout/session/refresh, password change and recovery APIs, recovery UI, MFA enrollment/verification, CSRF Origin enforcement, Supabase SSR cookie sessions, identity/RBAC helpers, a Durable Object rate-limit Worker source, bootstrap safeguards, and service audit events for known-user authentication actions. The authentication work remains subject to unresolved schema, policy, integration-test and deployment prerequisites listed below. Business-resource modules are not implemented.
 
 | Area | State |
 |---|---|
 | Nuxt shell, Tailwind v4, `/api/health` | Implemented |
-| Schema, RLS, triggers, audit, seeds, pgTAP | Authored; not executed (see readiness) |
-| Auth flows, API resources, modules | Target |
+| Schema, RLS, triggers, audit, seeds, pgTAP | Authored; clean-room CI must verify the latest branch |
+| Authentication UI and API foundation | Implemented in source; exact-head CI and route-level security proof required |
+| Durable rate-limit Worker | Source implemented; deployment and app service binding are prerequisites |
+| Authentication audit events | LOGIN, LOGOUT, PASSWORD_CHANGE and MFA_ENROLLED for known users; anonymous LOGIN_FAILURE blocked by current schema |
+| Business-resource APIs and modules | Not implemented |
 | Drizzle schema, queues, jobs | Target |
 
 ## 2. Repository Layout (Target)

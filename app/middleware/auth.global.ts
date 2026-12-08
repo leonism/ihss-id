@@ -1,4 +1,4 @@
-const PUBLIC_PATHS = new Set(['/login', '/', '/reset-password'])
+const PUBLIC_PATHS = new Set(['/login', '/', '/forgot-password', '/reset-password'])
 
 export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path.startsWith('/api/') || to.path.startsWith('/_nuxt')) return
@@ -18,6 +18,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo('/mfa')
   }
   if (session.value.user.is_super_admin && !session.value.mfa_required && to.path === '/mfa') {
+    if (session.value.is_first_login) return navigateTo('/change-password')
     return navigateTo('/dashboard')
   }
   if (isPublic && to.path === '/login') return navigateTo('/dashboard')

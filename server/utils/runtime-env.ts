@@ -1,6 +1,7 @@
 type EnvMap = Record<string, string | undefined>
 
 const REQUIRED_IN_PRODUCTION = [
+  'NUXT_PUBLIC_APP_URL',
   'NUXT_PUBLIC_SUPABASE_URL',
   'NUXT_PUBLIC_SUPABASE_ANON_KEY',
 ] as const

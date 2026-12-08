@@ -2,7 +2,7 @@ import { ok } from '../../../utils/auth-contract'
 import { toSessionSummary } from '../../../utils/identity'
 
 export default defineEventHandler(async (event) => {
-  const identity = await requireIdentity(event, { allowMfaPending: true })
+  const identity = await requireIdentity(event, { allowMfaPending: true, allowFirstLogin: true })
   let mfaRequired = false
   if (identity.is_super_admin) {
     const supabase = createSupabaseServerClient(event)

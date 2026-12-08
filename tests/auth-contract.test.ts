@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { exposedServerOnlyEnv } from '../server/utils/runtime-env'
-import { rateLimit } from '../server/utils/rate-limit'
+import { hashRateLimitKey } from '../server/utils/rate-limit'
 
-describe('rateLimit', () => {
-  it('blocks after max within window', () => {
-    const key = `k:${Math.random()}`
-    expect(rateLimit(key, 2, 1000)).toBe(true)
-    expect(rateLimit(key, 2, 1000)).toBe(true)
-    expect(rateLimit(key, 2, 1000)).toBe(false)
+describe('rate-limit key hashing', () => {
+  it('creates a stable opaque digest rather than retaining identifiers', async () => {
+    const key = await hashRateLimitKey('login:id:alice@example.org', 'local-test-secret-that-is-at-least-32-characters')
+    expect(key).toMatch(/^[a-f0-9]{64}$/)
+    expect(key).not.toContain('alice')
+    expect(await hashRateLimitKey('login:id:alice@example.org', 'different-test-secret-that-is-also-32-characters')).not.toBe(key)
+    expect(await hashRateLimitKey('login:id:alice@example.org', 'local-test-secret-that-is-at-least-32-characters')).toBe(key)
   })
 })
 

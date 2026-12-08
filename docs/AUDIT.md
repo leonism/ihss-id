@@ -23,7 +23,7 @@ It is evidence, not a debugging log. Application logs remain the place for stack
 | `actor_type` | enum | `USER` or `SYSTEM` | Derived: null user → `SYSTEM` |
 | `action` | enum | `CREATE`, `UPDATE`, `DELETE`, `STATUS_CHANGE`, `LOGIN`, `FILE_UPLOAD` | Trigger derives row actions; service supplies non-row actions |
 | `table_name` | varchar | Affected table or logical source | `TG_TABLE_NAME` or service constant |
-| `record_id` | uuid | Affected record; for non-row events, the subject id | Trigger `NEW.id` / `OLD.id` |
+| `record_id` | uuid NOT NULL | Affected record; for non-row events, the subject id | Trigger `NEW.id` / `OLD.id`; service events require a real subject row |
 | `before_data` | jsonb null | Prior row, null on insert | `to_jsonb(OLD)` |
 | `after_data` | jsonb null | New row, null on delete | `to_jsonb(NEW)` |
 | `request_id` | uuid null | Correlates with HTTP request or job | **Gap:** trigger does not populate it today |
@@ -64,7 +64,7 @@ Until this lands, the audit viewer shows `request_id` as empty for trigger-captu
 |---|---|---|---|---|
 | `LOGIN` | `LOGIN` | `auth` | user id | `LOGIN` |
 | `LOGOUT` | `LOGIN` | `auth` | user id | `LOGOUT` |
-| `LOGIN_FAILURE` | `LOGIN` | `auth` | null | `LOGIN_FAILURE` |
+| `LOGIN_FAILURE` | `LOGIN` | `auth` | Unsupported with current `record_id NOT NULL` constraint | `LOGIN_FAILURE` |
 | `PASSWORD_CHANGE` | `UPDATE` | `auth` | user id | `PASSWORD_CHANGE` |
 | `MFA_ENROLLED` | `UPDATE` | `auth` | user id | `MFA_ENROLLED` |
 | `EXPORT_REQUESTED` | `CREATE` | `export` | export id | `EXPORT_REQUESTED` |
@@ -75,6 +75,14 @@ Until this lands, the audit viewer shows `request_id` as empty for trigger-captu
 | `SYSTEM_JOB_EXECUTION` | `CREATE` or `UPDATE` (per side effect) | `jobs` | job id | `SYSTEM_JOB_EXECUTION` |
 
 Rows whose logical name is `CREATE`, `UPDATE`, `DELETE`, or `STATUS_CHANGE` carry no `after_data.event`.
+
+#### Current application integration status
+
+The auth service writes `LOGIN`, `LOGOUT`, `PASSWORD_CHANGE`, and `MFA_ENROLLED` events for known, resolved application users using `table_name = 'auth'` and the subject user's real `users.id` as `record_id`. Passwords, tokens, OTPs, and recovery credentials are excluded. The current application helper records the user agent when present; request ID and IP correlation are not yet populated.
+
+Anonymous/unknown-user `LOGIN_FAILURE` cannot be faithfully inserted because `audit_log.record_id` is declared `NOT NULL`. Do not fabricate a UUID or assign the attempted user's id as the actor. A forward schema migration permitting a null subject record is required before this event can be implemented safely.
+
+Role and super-admin changes are captured by the existing `users` row trigger. The current trigger stores the changed row, but does not stamp `after_data.event` with the logical alias `ROLE_ASSIGNED`, `ROLE_REVOKED`, or `SUPER_ADMIN_GRANTED`; do not claim those labels are currently persisted.
 
 `actor_type = SYSTEM` for jobs and cron. The job id is written to `after_data` as `{"job_id": "..."}`. When the enum is extended, the stored action moves to the dedicated value and `after_data.event` stays for compatibility.
 
@@ -113,7 +121,7 @@ This keeps the log small enough to stay useful.
 | Facility Admin | No direct access; sees own-record timeline | No |
 | Field Engineer | No direct access; sees own-record timeline | No |
 
-The viewer is a Platform Admin/Kemenkes screen. It never returns a row the caller cannot see, and it does not reveal records outside national scope.
+The current SQL policy grants `audit_log` reads to the national-scope predicate (`PLATFORM_ADMIN` and `KEMENKES`). This conflicts with ADR 0009, which reserves full cross-tenant audit access for the protected super-admin subset. The policy and ADR must be reconciled in an approved forward migration before production audit access is considered settled. The viewer is not implemented.
 
 ## 6. UI
 
@@ -157,8 +165,10 @@ Current pgTAP suite covers append-only rejection, trigger presence, and the abse
 
 ## 9. Known Limitations
 
-1. `request_id`, IP, and user agent are not populated by row triggers today.
-2. `audit_action` has no dedicated value for logout, login failure, password change, MFA, export, download, or job events. §3.2 gives the stored action and the `after_data.event` that distinguishes each one until the enum is extended.
-3. No partition or archive job exists.
-4. The viewer is specified but not implemented.
-5. Database-owner tampering cannot be prevented inside the database.
+1. Row triggers do not populate `request_id`, IP, or user agent. Auth service events currently populate user agent only; request ID/IP correlation remains open.
+2. Anonymous `LOGIN_FAILURE` is blocked by the current `audit_log.record_id NOT NULL` schema.
+3. The current national-scope audit RLS policy conflicts with ADR 0009's super-admin-only full audit requirement.
+4. `audit_action` has no dedicated value for logout, login failure, password change, MFA, export, download, or job events. §3.2 gives the stored action and the `after_data.event` that distinguishes each one until the enum is extended.
+5. No partition or archive job exists.
+6. The viewer is specified but not implemented.
+7. Database-owner tampering cannot be prevented inside the database.
