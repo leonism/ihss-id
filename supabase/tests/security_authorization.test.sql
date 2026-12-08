@@ -2,7 +2,7 @@
 -- Run with: supabase test db
 
 BEGIN;
-SELECT plan(22);
+SELECT plan(23);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -83,11 +83,13 @@ SELECT lives_ok(
   'super-admin can revoke another super-admin when another remains'
 );
 
+-- last-super-admin guard: bootstrap/no-JWT context cannot demote final super-admin
+RESET ROLE;
 SELECT throws_ok(
   $$UPDATE public.users SET is_super_admin = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$$,
   '42501',
   'LAST_SUPER_ADMIN_REQUIRED',
-  'last active super-admin cannot be demoted'
+  'bootstrap context cannot demote the final remaining super-admin'
 );
 
 -- non-super-admin cannot change protected privilege field on others
@@ -100,6 +102,17 @@ SELECT throws_ok(
   '42501',
   NULL,
   'facility admin cannot modify super-admin privilege field'
+);
+
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999991'; -- super-admin
+
+SELECT throws_ok(
+  $$UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888883'$$,
+  '42501',
+  'SUPER_ADMIN_ROLE_REQUIRED',
+  'super-admin cannot grant super-admin to non-PLATFORM_ADMIN role'
 );
 
 -- ---------------------------------------------------------------------------

@@ -33,6 +33,26 @@ DO $$
 DECLARE
   no_rls text[];
   no_policy text[];
+  missing_policy text[];
+  required_policies text[] := ARRAY[
+    'public.regions:regions_read:SELECT',
+    'public.regions:regions_write:ALL',
+    'public.facilities:facilities_read:SELECT',
+    'public.users:users_read:SELECT',
+    'public.users:users_update:UPDATE',
+    'public.users:users_insert:INSERT',
+    'public.equipment:equipment_read:SELECT',
+    'public.equipment:equipment_write:ALL',
+    'public.distributions:distributions_read:SELECT',
+    'public.distributions:distributions_update:UPDATE',
+    'public.fault_tickets:fault_tickets_read:SELECT',
+    'public.fault_tickets:fault_tickets_insert:INSERT',
+    'public.fault_tickets:fault_tickets_update:UPDATE',
+    'public.file_attachments:file_attachments_read:SELECT',
+    'public.file_attachments:file_attachments_update:UPDATE',
+    'public.audit_log:audit_log_read:SELECT',
+    'public.equipment_status_history:equipment_status_history_read:SELECT'
+  ];
 BEGIN
   SELECT array_agg(c.relname ORDER BY c.relname) INTO no_rls
   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -48,6 +68,50 @@ BEGIN
   IF no_policy IS NOT NULL THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_MISSING_POLICIES: %', no_policy;
   END IF;
+
+  SELECT array_agg(x ORDER BY x) INTO missing_policy
+  FROM unnest(required_policies) x
+  WHERE NOT EXISTS (
+    SELECT 1 FROM pg_policies p
+    WHERE p.schemaname=split_part(x,':',1)
+      AND p.tablename=split_part(x,':',2)
+      AND p.policyname=split_part(x,':',3)
+      AND p.cmd=split_part(x,':',4)
+  );
+  IF missing_policy IS NOT NULL THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_MISSING_POLICY_DEFS: %', missing_policy;
+  END IF;
+END $$;
+
+\echo 'Schema contract: grants'
+DO $$
+DECLARE
+  bad text[];
+BEGIN
+  -- anon must have no table privileges in public
+  SELECT array_agg(table_name ORDER BY table_name) INTO bad
+  FROM information_schema.role_table_grants
+  WHERE grantee='anon' AND table_schema='public';
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_ANON_TABLE_GRANTS: %', bad;
+  END IF;
+
+  -- authenticated must not have DML on append-only/system-managed tables
+  IF has_table_privilege('authenticated','public.audit_log','INSERT')
+     OR has_table_privilege('authenticated','public.audit_log','UPDATE')
+     OR has_table_privilege('authenticated','public.audit_log','DELETE') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_AUDIT_LOG_DML_GRANTED';
+  END IF;
+  IF has_table_privilege('authenticated','public.equipment_status_history','INSERT')
+     OR has_table_privilege('authenticated','public.equipment_status_history','UPDATE')
+     OR has_table_privilege('authenticated','public.equipment_status_history','DELETE') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_STATUS_HISTORY_DML_GRANTED';
+  END IF;
+  IF has_table_privilege('authenticated','public.downtime_records','INSERT')
+     OR has_table_privilege('authenticated','public.downtime_records','UPDATE')
+     OR has_table_privilege('authenticated','public.downtime_records','DELETE') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_DOWNTIME_DML_GRANTED';
+  END IF;
 END $$;
 
 \echo 'Schema contract: enums'
@@ -60,6 +124,7 @@ DECLARE
     'pm_status','downtime_status','trigger_type','notif_type','audit_action',
     'actor_type','jurisdiction_level'
   ];
+  v text;
 BEGIN
   SELECT array_agg(t ORDER BY t) INTO missing
   FROM unnest(required_enums) t
@@ -74,12 +139,19 @@ BEGIN
   IF (SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='equipment_status') <> 11 THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_ENUM_VALUES: equipment_status expected 11 values';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='distribution_status' AND e.enumlabel='SELESAI') THEN
-    RAISE EXCEPTION 'SCHEMA_CONTRACT_ENUM_VALUES: distribution_status missing SELESAI';
-  END IF;
   IF (SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='distribution_status') <> 2 THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_ENUM_VALUES: distribution_status expected 2 values';
   END IF;
+  FOREACH v IN ARRAY ARRAY['PENDING_DELIVERY','ON_DELIVERY','DELIVERED','INSTALLATION','FUNCTIONAL_TEST','TRAINING','HANDOVER','ACTIVE','UNDER_MAINTENANCE','DOWNTIME','DECOMMISSIONED'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='equipment_status' AND e.enumlabel=v) THEN
+      RAISE EXCEPTION 'SCHEMA_CONTRACT_ENUM_VALUES: equipment_status missing %', v;
+    END IF;
+  END LOOP;
+  FOREACH v IN ARRAY ARRAY['ON_DELIVERY','SELESAI'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='distribution_status' AND e.enumlabel=v) THEN
+      RAISE EXCEPTION 'SCHEMA_CONTRACT_ENUM_VALUES: distribution_status missing %', v;
+    END IF;
+  END LOOP;
 END $$;
 
 \echo 'Schema contract: storage buckets'
@@ -100,9 +172,15 @@ BEGIN
   IF EXISTS (SELECT 1 FROM storage.buckets WHERE id = ANY(required_buckets) AND public IS DISTINCT FROM false) THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_BUCKET_PUBLIC: required buckets must be private';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='storage' AND tablename='objects' AND policyname='storage_read') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_STORAGE_POLICY_MISSING: storage_read';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='storage' AND tablename='objects' AND policyname='storage_insert') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_STORAGE_POLICY_MISSING: storage_insert';
+  END IF;
 END $$;
 
-\echo 'Schema contract: required functions'
+\echo 'Schema contract: required functions and security'
 DO $$
 DECLARE
   missing text[];
@@ -116,24 +194,38 @@ DECLARE
     'public.guard_super_admin_flag',
     'public.validate_equipment_transition',
     'public.write_audit_log',
-    'public.storage_bucket_type_ok'
+    'public.storage_bucket_type_ok',
+    'public.guard_file_attachment_identity'
   ];
+  f text;
 BEGIN
-  SELECT array_agg(f ORDER BY f) INTO missing
-  FROM unnest(required_functions) f
+  SELECT array_agg(x ORDER BY x) INTO missing
+  FROM unnest(required_functions) x
   WHERE NOT EXISTS (
-    SELECT 1
-    FROM pg_proc p
-    JOIN pg_namespace n ON n.oid=p.pronamespace
-    WHERE n.nspname = split_part(f,'.',1)
-      AND p.proname = split_part(f,'.',2)
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname = split_part(x,'.',1) AND p.proname = split_part(x,'.',2)
   );
   IF missing IS NOT NULL THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_MISSING_FUNCTIONS: %', missing;
   END IF;
+
+  -- all public SECURITY DEFINER functions must pin search_path and deny anon execute
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='public' AND p.prosecdef
+      AND (p.proconfig IS NULL OR NOT EXISTS (SELECT 1 FROM unnest(p.proconfig) cfg WHERE cfg LIKE 'search_path=%'))
+  ) THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_SECDEF_SEARCH_PATH';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='public' AND p.prosecdef AND has_function_privilege('anon', p.oid, 'EXECUTE')
+  ) THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_SECDEF_ANON_EXECUTE';
+  END IF;
 END $$;
 
-\echo 'Schema contract: critical triggers'
+\echo 'Schema contract: triggers and constraints'
 DO $$
 DECLARE
   missing text[];
@@ -144,7 +236,8 @@ DECLARE
     'public.fault_tickets:trg_ticket_update_guard',
     'public.audit_log:trg_audit_append_only',
     'public.equipment_status_history:trg_status_history_append_only',
-    'public.file_attachments:trg_file_attachment_identity_guard'
+    'public.file_attachments:trg_file_attachment_identity_guard',
+    'public.maintenance_schedules:trg_pm_complete'
   ];
 BEGIN
   SELECT array_agg(t ORDER BY t) INTO missing
@@ -160,6 +253,13 @@ BEGIN
   );
   IF missing IS NOT NULL THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_MISSING_TRIGGERS: %', missing;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='equipment_status_history_equipment_id_fkey') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_MISSING_FK: equipment_status_history_equipment_id_fkey';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='file_attachments_object_unique') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_MISSING_CONSTRAINT: file_attachments_object_unique';
   END IF;
 END $$;
 

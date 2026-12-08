@@ -150,8 +150,8 @@ The following must exist and pass before any claim of tenant isolation.
 
 **Count reconciliation (actual, this pass):**
 - `supabase/tests/database_contracts.test.sql`: **26 pgTAP assertions** (`plan(26)`).
-- `supabase/tests/security_authorization.test.sql`: **22 pgTAP assertions** (`plan(22)`).
-- Total: **48 pgTAP assertions** (written). **Not executed in this session** (no local Docker/Supabase CLI). CI evidence required.
+- `supabase/tests/security_authorization.test.sql`: **23 pgTAP assertions** (`plan(23)`).
+- Total: **49 pgTAP assertions** (written). **Not executed in this session** (no local Docker/Supabase CLI). CI evidence required.
 
 | # | Test | Expected | State |
 |---|---|---|---|

@@ -33,7 +33,7 @@ Commands run on the build host on 2026-12-08 (Node `v22.23.5`, npm `10.5.0`):
 | Table order | static scan | 0 forward foreign-key references |
 | RLS enablement | static scan | 21/21 public tables |
 | Policy coverage | static scan | 21/21 public tables have at least one policy |
-| pgTAP assertions | `grep` count | 48 planned/written across 2 files (`database_contracts.test.sql` plan 26, `security_authorization.test.sql` plan 22); not executed this session |
+| pgTAP assertions | `grep` count | 49 planned/written across 2 files (`database_contracts.test.sql` plan 26, `security_authorization.test.sql` plan 23); not executed this session |
 | Documentation links | relative-link scan (31 Markdown files) | 0 broken links |
 | Markdown fences | fence-parity scan | 0 unbalanced files |
 | Mermaid blocks | `ARCHITECTURE.md` fence count | 11 diagrams, 22 balanced fences |

@@ -18,7 +18,7 @@
 4. Capture DB URL + assert PostgreSQL 17 (`server_version` must start with `17.`)
 5. `supabase db reset --yes` (migrations + configured seeds)
 6. `supabase db lint`
-7. `supabase test db` (pgTAP: `database_contracts.test.sql` plan 26, `security_authorization.test.sql` plan 22)
+7. `supabase test db` (pgTAP: `database_contracts.test.sql` plan 26, `security_authorization.test.sql` plan 23)
 8. Seed idempotency: run `supabase/seeds/seed.sql` twice more with `ON_ERROR_STOP=1`
 9. Enforceable schema contract: `psql -f supabase/scripts/verify_schema_contract.sql`
 10. `supabase stop` (always)
@@ -45,4 +45,4 @@
 
 ## Required next evidence
 
-- CI run URL + commit SHA showing PG17, reset, lint, pgTAP (26+22), seed rerun, schema contract PASS.
+- CI run URL + commit SHA showing PG17, reset, lint, pgTAP (26+23), seed rerun, schema contract PASS.
