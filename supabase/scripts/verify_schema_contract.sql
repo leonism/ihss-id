@@ -34,25 +34,6 @@ DECLARE
   no_rls text[];
   no_policy text[];
   missing_policy text[];
-  required_policies CONSTANT text[][] := ARRAY[
-    ARRAY['public', 'regions', 'regions_read', 'SELECT']::text[],
-    ARRAY['public', 'regions', 'regions_write', 'ALL']::text[],
-    ARRAY['public', 'facilities', 'facilities_read', 'SELECT']::text[],
-    ARRAY['public', 'users', 'users_read', 'SELECT']::text[],
-    ARRAY['public', 'users', 'users_update', 'UPDATE']::text[],
-    ARRAY['public', 'users', 'users_insert', 'INSERT']::text[],
-    ARRAY['public', 'equipment', 'equipment_read', 'SELECT']::text[],
-    ARRAY['public', 'equipment', 'equipment_write', 'ALL']::text[],
-    ARRAY['public', 'distributions', 'distributions_read', 'SELECT']::text[],
-    ARRAY['public', 'distributions', 'distributions_update', 'UPDATE']::text[],
-    ARRAY['public', 'fault_tickets', 'fault_tickets_read', 'SELECT']::text[],
-    ARRAY['public', 'fault_tickets', 'fault_tickets_insert', 'INSERT']::text[],
-    ARRAY['public', 'fault_tickets', 'fault_tickets_update', 'UPDATE']::text[],
-    ARRAY['public', 'file_attachments', 'file_attachments_read', 'SELECT']::text[],
-    ARRAY['public', 'file_attachments', 'file_attachments_update', 'UPDATE']::text[],
-    ARRAY['public', 'audit_log', 'audit_log_read', 'SELECT']::text[],
-    ARRAY['public', 'equipment_status_history', 'equipment_status_history_read', 'SELECT']::text[]
-  ];
 BEGIN
   SELECT array_agg(c.relname ORDER BY c.relname) INTO no_rls
   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -69,21 +50,41 @@ BEGIN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_MISSING_POLICIES: %', no_policy;
   END IF;
 
+  WITH required_policies(schema_name, table_name, policy_name, command) AS (
+    VALUES
+      ('public', 'regions', 'regions_read', 'SELECT'),
+      ('public', 'regions', 'regions_write', 'ALL'),
+      ('public', 'facilities', 'facilities_read', 'SELECT'),
+      ('public', 'users', 'users_read', 'SELECT'),
+      ('public', 'users', 'users_update', 'UPDATE'),
+      ('public', 'users', 'users_insert', 'INSERT'),
+      ('public', 'equipment', 'equipment_read', 'SELECT'),
+      ('public', 'equipment', 'equipment_write', 'ALL'),
+      ('public', 'distributions', 'distributions_read', 'SELECT'),
+      ('public', 'distributions', 'distributions_update', 'UPDATE'),
+      ('public', 'fault_tickets', 'fault_tickets_read', 'SELECT'),
+      ('public', 'fault_tickets', 'fault_tickets_insert', 'INSERT'),
+      ('public', 'fault_tickets', 'fault_tickets_update', 'UPDATE'),
+      ('public', 'file_attachments', 'file_attachments_read', 'SELECT'),
+      ('public', 'file_attachments', 'file_attachments_update', 'UPDATE'),
+      ('public', 'audit_log', 'audit_log_read', 'SELECT'),
+      ('public', 'equipment_status_history', 'equipment_status_history_read', 'SELECT')
+  )
   SELECT array_agg(
-           format('%I.%I:%I:%s', r[1], r[2], r[3], r[4])
-           ORDER BY format('%I.%I:%I:%s', r[1], r[2], r[3], r[4])
+           format('%I.%I:%I:%s', r.schema_name, r.table_name, r.policy_name, r.command)
+           ORDER BY format('%I.%I:%I:%s', r.schema_name, r.table_name, r.policy_name, r.command)
          )
     INTO missing_policy
-  FROM unnest(required_policies) AS r
+  FROM required_policies r
   WHERE NOT EXISTS (
     SELECT 1
     FROM pg_policies p
-    WHERE p.schemaname = r[1]
-      AND p.tablename = r[2]
-      AND p.policyname = r[3]
-      AND p.cmd = r[4]
+    WHERE p.schemaname = r.schema_name
+      AND p.tablename = r.table_name
+      AND p.policyname = r.policy_name
+      AND p.cmd = r.command
       AND p.roles @> ARRAY['authenticated']::name[]
-      AND CASE r[4]
+      AND CASE r.command
         WHEN 'SELECT' THEN NULLIF(btrim(coalesce(p.qual, '')), '') IS NOT NULL
         WHEN 'INSERT' THEN NULLIF(btrim(coalesce(p.with_check, '')), '') IS NOT NULL
         WHEN 'UPDATE' THEN NULLIF(btrim(coalesce(p.qual, '')), '') IS NOT NULL
@@ -244,30 +245,32 @@ END $$;
 DO $$
 DECLARE
   missing text[];
-  required_triggers CONSTANT text[][] := ARRAY[
-    ARRAY['public', 'users', 'trg_guard_super_admin_flag']::text[],
-    ARRAY['public', 'users', 'trg_user_role_guard']::text[],
-    ARRAY['public', 'equipment', 'trg_equipment_transition']::text[],
-    ARRAY['public', 'fault_tickets', 'trg_ticket_update']::text[],
-    ARRAY['public', 'audit_log', 'trg_audit_append_only']::text[],
-    ARRAY['public', 'equipment_status_history', 'trg_status_history_append_only']::text[],
-    ARRAY['public', 'file_attachments', 'trg_file_attachment_identity_guard']::text[],
-    ARRAY['public', 'maintenance_schedules', 'trg_pm_complete']::text[]
-  ];
 BEGIN
+  WITH required_triggers(schema_name, table_name, trigger_name) AS (
+    VALUES
+      ('public', 'users', 'trg_guard_super_admin_flag'),
+      ('public', 'users', 'trg_user_role_guard'),
+      ('public', 'equipment', 'trg_equipment_transition'),
+      ('public', 'fault_tickets', 'trg_ticket_update'),
+      ('public', 'audit_log', 'trg_audit_append_only'),
+      ('public', 'equipment_status_history', 'trg_status_history_append_only'),
+      ('public', 'file_attachments', 'trg_file_attachment_identity_guard'),
+      ('public', 'maintenance_schedules', 'trg_pm_complete')
+  )
   SELECT array_agg(
-           format('%I.%I:%I', r[1], r[2], r[3])
-           ORDER BY format('%I.%I:%I', r[1], r[2], r[3])
-         ) INTO missing
-  FROM unnest(required_triggers) AS r
+           format('%I.%I:%I', r.schema_name, r.table_name, r.trigger_name)
+           ORDER BY format('%I.%I:%I', r.schema_name, r.table_name, r.trigger_name)
+         )
+    INTO missing
+  FROM required_triggers r
   WHERE NOT EXISTS (
     SELECT 1
     FROM pg_trigger tg
     JOIN pg_class c ON c.oid = tg.tgrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = r[1]
-      AND c.relname = r[2]
-      AND tg.tgname = r[3]
+    WHERE n.nspname = r.schema_name
+      AND c.relname = r.table_name
+      AND tg.tgname = r.trigger_name
       AND NOT tg.tgisinternal
   );
   IF missing IS NOT NULL THEN
