@@ -154,6 +154,9 @@ flowchart LR
 
 ## Deployment Topology (Canonical)
 
+> **OD-02 (open):** Existing remote project reported in `ap-northeast-1` (Tokyo). This is not an approved residency decision. Do not treat Tokyo as canonical until written approval/exception exists. Preferred reset path is a clean project in the approved region (see `SUPABASE_RESET_RUNBOOK.md`).
+
+
 | Layer | Responsibility | Notes |
 |---|---|---|
 | **Cloudflare Pages/Workers (Nuxt/Nitro)** | UI, SSR/SPA delivery, Nitro server routes `/api/v1/*`, server-side auth/session checks, signed URL issuance, webhook/cron handlers | No service-role key in client. Server routes are trusted boundary. |

@@ -65,6 +65,7 @@ npm run build
 - [Architecture](docs/ARCHITECTURE.md)
 - [API contract](docs/API.md)
 - [Implementation blueprint](docs/Implementation.md)
+- [Supabase reset runbook](docs/SUPABASE_RESET_RUNBOOK.md)
 - [Implementation readiness](docs/IMPLEMENTATION_READINESS.md)
 - [RLS matrix](docs/RLS_MATRIX.md)
 - [Audit log](docs/AUDIT.md)

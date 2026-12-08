@@ -200,7 +200,7 @@ No dashboard may render an unavailable KPI as zero.
 
 ## 10. Claims Explicitly Not Made
 
-1. No migration has run.
+1. No migration has run against local or remote Supabase in this review.
 2. No RLS policy has been tested at runtime.
 3. No seed has run, and no seeded count is verified.
 4. No KPI query exists.
@@ -209,16 +209,20 @@ No dashboard may render an unavailable KPI as zero.
 7. No deployment has occurred.
 8. No load, performance, or penetration test has run.
 9. No API endpoint in `API.md` is implemented; `GET /api/health` is outside that contract.
+10. No remote Supabase reset/cleanup was executed.
+11. No OpenAPI spec was generated; unresolved contract dependencies remain (OD-11/12/13).
 
 ## 11. Exit Criteria for READY
 
-1. `supabase db reset` completes from the 14 migrations.
-2. `supabase test db` passes all 22 assertions, including the cross-facility cases.
-3. Every negative test in [`RLS_MATRIX.md`](RLS_MATRIX.md) §7 is written and passing.
-4. Seeds run twice with unchanged row counts.
+1. `supabase db reset` completes from the 14 migrations on the approved clean target.
+2. `supabase db lint` passes.
+3. `supabase test db` passes all written assertions and added negative cases (RLS matrix §7, OD-13 storage mapping, file-attachment identity immutability).
+4. Seeds run twice with unchanged row counts (UAT only where appropriate; no fake national BPS data).
 5. CI database job passes on a clean runner.
-6. OD-01 and OD-02 are closed.
-7. Super-admin bootstrap is implemented and tested against a disposable project.
-8. The first feature slice ships behind the API envelope and passes its acceptance tests.
+6. OD-01 and OD-02 are closed with written approval and evidence.
+7. ADR 0009 super-admin bootstrap (`is_super_admin` + guard) is implemented and tested against a disposable project.
+8. OD-13 migration applied and evidence upload/download authorization tests pass.
+9. Audit request correlation implemented and verified (no correlation claim before then).
+10. First feature slice ships behind `API.md` contract and passes acceptance/security tests.
 
-When all eight hold, this verdict moves to READY. Until then it stays READY WITH CONDITIONS.
+When all hold, verdict can move to READY for scoped release. Until then: **NOT READY / READY WITH CONDITIONS (docs only)**.

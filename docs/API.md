@@ -924,7 +924,7 @@ authorize → validate → upload → register → audit → authorize download 
 
 `file_attachments.mime_type` also allows `application/msword` and `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, but no bucket allows either. The API accepts PDF, JPEG, and PNG only, which is the usable intersection.
 
-Two entity types are allowed by `file_attachments` but have **no bucket**: `DISTRIBUTION` (delivery receipt evidence) and `UJI_FUNGSI` (installation and test documents). `storage_bucket_type_ok` returns false for both, so uploads are refused. Distribution receipt (E7) and functional-test evidence (F4, F5) therefore cannot be implemented until a bucket and policy exist (OD-13).
+Two entity types are allowed by `file_attachments` but have **no bucket**: `DISTRIBUTION` (delivery receipt evidence) and `UJI_FUNGSI` (installation and test documents). `storage_bucket_type_ok` returns false for both, so uploads are refused. Distribution receipt (E7) and functional-test evidence (F4, F5) therefore cannot be implemented until a bucket and policy exist. **OD-13 design (proposed, not applied):** add private buckets `distribution-receipts` and `uji-fungsi-docs` (PDF/JPEG/PNG, 10 MB bucket ceiling; 5 MB app limit), map them in `storage_bucket_type_ok`, and tighten `file_attachments_update` so identity columns cannot be retargeted.
 
 Hard rules:
 
@@ -1240,7 +1240,7 @@ These are recorded, not silently chosen.
 | OD-09 | Email volume | Notification fan-out is contract-only | Provider decision |
 | OD-11 | **New:** durable API state store for idempotency keys and export/job state | Blocks §8.1 replay guarantees, D6/D7, N3 | Store choice (table, KV, or queue state) |
 | OD-12 | **New:** Guidance hub persistence and media types | Blocks all of §10.C | Schema and MIME decision |
-| OD-13 | **New:** Storage buckets for `DISTRIBUTION` and `UJI_FUNGSI` documents | Blocks E7 receipt evidence and F4/F5 installation and test evidence | Bucket ids, MIME list, and scope policy |
+| OD-13 | Engineering design resolved; migration not applied | Blocks E7 receipt evidence and F4/F5 installation and test evidence until migration is applied | Proposed: `distribution-receipts` (PDF/JPG/PNG) and `uji-fungsi-docs` (PDF/JPG/PNG) + `storage_bucket_type_ok` mapping + `file_attachments_update` identity-column guard + tests |
 | — | Facility-code login | No unique mapping from facility to user | Product decision |
 | — | Personal access tokens for scripts | `Authorization` is unused for users | Future decision |
 | — | `settings` table | O10 deferred | Schema decision |

@@ -60,6 +60,9 @@ ERD now documents all 21. Before this pass it documented 20: `user_jurisdictions
 | D-27 | Guidance hub | PRD N.3 requires documents, versions, publish state, MP4 | No table, no `GUIDANCE` entity type, no `video/mp4` MIME | Module deferred; OD-12 opened | Open gap |
 | D-28 | QR media type | Bucket allows PNG and SVG | `file_attachments.mime_type` has no `image/svg+xml` | API serves PNG only | Doc constraint |
 | D-30 | Upload media types | Metadata allows DOC and DOCX | No bucket allows DOC or DOCX | API accepts PDF, JPEG, PNG only | Doc constraint |
+| D-31 | `supabase/README.md` migration sequence | README said 23 migrations `202604...` | Actual 14 migrations `2026120709...` | README replaced with actual inventory | Resolved |
+| D-32 | RLS test-count wording | Readiness implied 22 assertions as full coverage | 22 assertions written, 24 matrix cases, 0 executed | Readiness/RLS matrix reconciled | Resolved in docs |
+| D-33 | `file_attachments` metadata update | Uploader could retarget identity fields | Policy lacks column restriction | OD-13 follow-up fix proposed; not applied | Open gap |
 | D-29 | Idempotency and export state | `Implementation.md` §4.7 promises 24-hour replay; PRD N.4 promises async exports | No idempotency or export table | Semantics kept, storage gap stated; OD-11 opened | Open gap |
 
 ## 4. Enum Inventory

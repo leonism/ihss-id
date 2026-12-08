@@ -144,7 +144,9 @@ Repository-side limit is 5 MB per [`PRD.md`](PRD.md); the bucket limit is a hard
 
 ## 7. Negative Tests
 
-The following must exist and pass before any claim of tenant isolation. Current pgTAP file has 22 planned assertions; the rows marked "planned" are not written yet.
+The following must exist and pass before any claim of tenant isolation.
+
+**Count reconciliation (actual):** `supabase/tests/database_contracts.test.sql` has **22 pgTAP assertions** (`SELECT plan(22)`). They were **not executed** in this review (no Docker/Supabase CLI, no remote run). This matrix lists **24 cases**; rows marked Written/Partially written correspond to assertions present in that file, rows marked Planned/Blocked are **not written**. Do not report "24 passing" or "22 passing" without execution evidence.
 
 | # | Test | Expected | State |
 |---|---|---|---|
@@ -177,7 +179,8 @@ The following must exist and pass before any claim of tenant isolation. Current 
 
 1. No policy has been executed; the matrix is a static reading.
 2. `is_super_admin` and its guard do not exist yet (ADR 0009).
-3. `files_attachments_update` lets an uploader change `object_path`; the unique index still prevents collisions but content integrity relies on the checksum and audit.
+3. `file_attachments_update` lets an uploader update metadata with no column restriction, including `object_path`/`bucket`/`entity_type`/`entity_id`. Unique index prevents collisions but not retargeting. Proposed fix (OD-13 follow-up, not applied): DB trigger/check restricting updates to version-state fields only (`is_current` and controlled version transition) and rejecting identity-field changes.
 4. Trigger functions in `public` keep `search_path = public`; qualification is present, but pinning is a follow-up.
 5. No rate limiting or abuse control exists at the database layer; it belongs to the server.
 6. Storage bucket limits (10 MB) differ from the UX limit (5 MB); the application is authoritative for users.
+7. OD-13: `DISTRIBUTION` and `UJI_FUNGSI` are in file/entity scope but have no matching storage bucket or `storage_bucket_type_ok` mapping. Upload/download for mandatory distribution receipt and uji-fungsi evidence is blocked until migration is applied.

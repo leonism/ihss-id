@@ -18,6 +18,7 @@
 | Design system | [`DESIGN.md`](DESIGN.md) | Tokens, components, UI patterns, dark mode/i18n implementation rules |
 | UX guidance | [`UXDS.md`](UXDS.md) | UX principles, accessibility, PWA/offline, implementation guidance |
 | Migrations & DB ops | [`MIGRATION.md`](MIGRATION.md) | Supabase CLI migrations, seeding, RLS/triggers, deployment procedures |
+| Supabase reset runbook | [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md) | Inventory, backup, safe reset scope, gates, execution order (planning only; no remote action) |
 | Seed data | [`SEEDS.md`](SEEDS.md) | Reference/UAT groups, environment matrix, idempotency, Auth provisioning, verification |
 | Audit log | [`AUDIT.md`](AUDIT.md) | Event catalogue, record structure, capture, immutability, access, testing |
 | KPI dictionary | [`KPI.md`](KPI.md) | KPI formulas, denominators, exclusions, overlap rules, unavailable metrics |
