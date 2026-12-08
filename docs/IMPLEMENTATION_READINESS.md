@@ -1,3 +1,5 @@
+> **Current verification update (2026-12-09):** The prior sections below are a historical snapshot and contain stale statements that the app has no auth flow and that the database baseline has never executed. Since that snapshot, the authentication/RBAC foundation and security middleware have been implemented. Exact-head CI run [#94](https://github.com/leonism/ihss-id/actions/runs/48170606059) passed: 14 unit-test files / 79 tests, Nuxt build, Worker dry-run, PostgreSQL 17.6 clean-room reset, database lint, pgTAP, seed idempotency, and schema-contract verification. This confirms the canonical schema executes in an isolated CI database only. It does **not** mean the live Supabase project has been reconciled. The live project remains a legacy schema with 51 migration records, 28 public tables, 22 Auth users, and one Storage bucket; see [Phase 3.3 Live Supabase Audit](PHASE_3_3_REMOTE_SUPABASE_AUDIT.md). Production deployment remains blocked.
+
 # Implementation Readiness
 
 > **Status:** READY WITH CONDITIONS — spec complete; DB/security hardening updated in this pass; **new CI run required** for PG17 + new tests.
