@@ -165,7 +165,12 @@ SELECT is((SELECT count(*)::int FROM public.audit_log), 0, 'field engineer canno
 
 RESET ROLE;
 SET LOCAL ROLE anon;
-SELECT is((SELECT count(*)::int FROM public.audit_log), 0, 'anonymous cannot read audit log');
+SELECT throws_ok(
+  $SELECT count(*) FROM public.audit_log$,
+  '42501',
+  NULL,
+  'anonymous direct audit-log read is denied by table grants'
+);
 
 -- PLATFORM_ADMIN non-super-admin (0006) cannot read other users' auth events / operational rows.
 RESET ROLE;
