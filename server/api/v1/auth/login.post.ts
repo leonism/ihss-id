@@ -1,7 +1,7 @@
 import { ok, fail } from '../../../utils/auth-contract'
 import { reserveAuthenticationAttempts } from '../../../utils/rate-limit'
 import { requireIdentity, toSessionSummary, type AppIdentity } from '../../../utils/identity'
-import { writeAuthAuditEvent } from '../../../utils/audit'
+import { writeAuthAuditEvent, writeLoginFailureAuditEvent } from '../../../utils/audit'
 
 function looksLikeEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
@@ -40,6 +40,7 @@ export default defineEventHandler(async (event) => {
       fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
     }
     if (!data?.email || !data.is_active) {
+      await writeLoginFailureAuditEvent(event, identifier, data?.email ? 'inactive_account' : 'unknown_identifier').catch(() => {})
       fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
     }
     email = String(data.email).toLowerCase()
@@ -60,6 +61,7 @@ export default defineEventHandler(async (event) => {
       await attemptLease.release().catch(() => {})
       fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
     }
+    await writeLoginFailureAuditEvent(event, identifier, 'invalid_credentials').catch(() => {})
     fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
   }
 
@@ -78,6 +80,7 @@ export default defineEventHandler(async (event) => {
     })
   } catch {
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+    await writeLoginFailureAuditEvent(event, identifier, 'identity_unresolved').catch(() => {})
     fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
   }
 
