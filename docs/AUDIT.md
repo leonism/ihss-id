@@ -179,10 +179,4 @@ Current pgTAP suite covers append-only rejection, trigger presence, and the abse
 5. No partition or archive job exists.
 6. The viewer and export workflow are specified but not implemented.
 7. Database-owner tampering cannot be prevented inside the database.
-1. Row triggers do not populate `request_id`, IP, or user agent. Auth service events currently populate user agent only; request ID/IP correlation remains open.
-2. Anonymous `LOGIN_FAILURE` is allowed only for the narrow SYSTEM/auth/LOGIN_FAILURE null-subject exception; all other null `record_id` rows are rejected by the boolean-safe CHECK constraint.
-3. The current national-scope audit RLS policy conflicts with ADR 0009's super-admin-only full audit requirement.
-4. `audit_action` has no dedicated value for logout, login failure, password change, MFA, export, download, or job events. §3.2 gives the stored action and the `after_data.event` that distinguishes each one until the enum is extended.
-5. No partition or archive job exists.
-6. The viewer is specified but not implemented.
-7. Database-owner tampering cannot be prevented inside the database.
+
