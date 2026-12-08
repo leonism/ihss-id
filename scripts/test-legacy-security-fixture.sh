@@ -25,8 +25,18 @@ if [[ -n "${DATABASE_URL:-}" || -n "${SUPABASE_DB_URL:-}" ]]; then
   fail "DATABASE_URL and SUPABASE_DB_URL must be unset. External database targets are not supported." 3
 fi
 
+if [[ -n "${DOCKER_HOST:-}" || -n "${DOCKER_CONTEXT:-}" ]]; then
+  fail "DOCKER_HOST and DOCKER_CONTEXT overrides are not supported; only the default local Docker context is allowed." 3
+fi
+
 command -v docker >/dev/null 2>&1 || fail "Docker CLI is required."
-docker info >/dev/null 2>&1 || fail "Docker daemon is unavailable."
+docker_context="$(docker context show 2>/dev/null)" || fail "Could not inspect the active Docker context."
+docker_endpoint="$(docker context inspect "$docker_context" --format '{{(index .Endpoints "docker").Host}}' 2>/dev/null)" || fail "Could not inspect the active Docker endpoint."
+case "$docker_endpoint" in
+  unix://*) ;;
+  *) fail "Only a local Unix-socket Docker endpoint is allowed; refusing endpoint type: ${docker_endpoint%%:*}" 3 ;;
+esac
+docker info >/dev/null 2>&1 || fail "Local Docker daemon is unavailable."
 
 # The database has no published port. The test process connects only through
 # docker exec and the container's local Unix socket.
