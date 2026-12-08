@@ -214,7 +214,7 @@ INSERT INTO public.distribution_logs(note) VALUES ('f07-trusted-context');
 RESET ROLE;
 SELECT is(
   (SELECT client_ip::text FROM audit.logs WHERE post_state->>'note' = 'f07-trusted-context' ORDER BY created_at DESC LIMIT 1),
-  '198.51.100.44',
+  '198.51.100.44/32',
   'F-07 fixed: trusted service_role context records server-supplied IP'
 );
 SELECT is(
