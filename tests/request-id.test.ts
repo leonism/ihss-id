@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { isValidRequestId } from '../server/utils/auth-contract'
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-
-describe('request id format', () => {
-  it('uuid regex accepts canonical uuid', () => {
-    expect(UUID_RE.test('00000000-0000-0000-0000-000000000001')).toBe(true)
+describe('request ID validation', () => {
+  it('accepts canonical UUID v4 and v7 values', () => {
+    expect(isValidRequestId('00000000-0000-4000-8000-000000000001')).toBe(true)
+    expect(isValidRequestId('018f47a0-7b3c-7cc1-9a1b-2ef4c0b2a100')).toBe(true)
   })
-  it('uuid regex rejects old req_ prefix format', () => {
-    expect(UUID_RE.test(`req_${crypto.randomUUID()}`)).toBe(false)
+
+  it('rejects non-UUID legacy IDs and malformed values', () => {
+    expect(isValidRequestId('req_00000000-0000-4000-8000-000000000001')).toBe(false)
+    expect(isValidRequestId('not-a-uuid')).toBe(false)
+    expect(isValidRequestId(null)).toBe(false)
   })
 })
