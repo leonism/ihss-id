@@ -3,11 +3,13 @@ import { getTrustedClientIp, hashRateLimitKey } from '../server/utils/rate-limit
 
 describe('distributed authentication rate limiting helpers', () => {
   it('hashes rate-limit keys without persisting the original value', async () => {
-    const one = await hashRateLimitKey('login:identifier:alice@example.org')
-    const two = await hashRateLimitKey('login:identifier:alice@example.org')
+    const one = await hashRateLimitKey('login:identifier:alice@example.org', 'local-test-secret-that-is-at-least-32-characters')
+    const two = await hashRateLimitKey('login:identifier:alice@example.org', 'local-test-secret-that-is-at-least-32-characters')
+    const differentSecret = await hashRateLimitKey('login:identifier:alice@example.org', 'different-test-secret-that-is-also-32-characters')
     expect(one).toBe(two)
     expect(one).toMatch(/^[a-f0-9]{64}$/)
     expect(one).not.toContain('alice')
+    expect(differentSecret).not.toBe(one)
   })
 
   it('derives the client IP from Cloudflare trusted metadata', () => {

@@ -10,11 +10,11 @@ Bind the application Worker to this service using the service-binding name:
 
 `IHSS_RATE_LIMITER`
 
-The application must not be treated as production-ready until this service is deployed, its Durable Object migration is applied, and the application service binding is verified.
+The application must not be treated as production-ready until this service is deployed, its Durable Object migration is applied, the application service binding is verified, and the application Worker has a unique `IHSS_RATE_LIMIT_HMAC_SECRET` secret of at least 32 random characters.
 
 ## Request contract
 
-The application calls `POST /reserve` and `POST /release` through the private service binding. The payload includes only a SHA-256 key, random reservation token, threshold, and window. Raw usernames, email addresses, and IP addresses are never sent to or persisted by this Worker.
+The application calls `POST /reserve` and `POST /release` through the private service binding. The payload includes only an HMAC-SHA256 key, random reservation token, threshold, and window. The HMAC secret stays in the application Worker and is not shared with the rate-limit Worker. Raw usernames, email addresses, and IP addresses are never sent to or persisted by this Worker.
 
 A login reserves both identifier and IP slots before authentication. A failed login leaves the reservations in place until expiry. A successful login releases both reservations. Password-recovery requests deliberately retain their reservations because the policy counts all requests, regardless of account existence.
 

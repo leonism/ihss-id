@@ -4,7 +4,12 @@ type RateLimitService = {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
 }
 
-type CloudflareContext = { env?: { IHSS_RATE_LIMITER?: RateLimitService } }
+type CloudflareContext = {
+  env?: {
+    IHSS_RATE_LIMITER?: RateLimitService
+    IHSS_RATE_LIMIT_HMAC_SECRET?: string
+  }
+}
 
 export type RateLimitLease = {
   allowed: boolean
@@ -31,9 +36,19 @@ export function getTrustedClientIp(event: H3Event): string | undefined {
   return '127.0.0.1'
 }
 
-export async function hashRateLimitKey(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+export async function hashRateLimitKey(value: string, secret: string): Promise<string> {
+  if (!secret || secret.length < 32) {
+    throw new Error('A rate-limit HMAC secret of at least 32 characters is required')
+  }
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value))
+  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
 async function callRateLimitService(
@@ -55,11 +70,20 @@ async function callRateLimitService(
     })
   }
 
+  const secret = getCloudflareContext(event)?.env?.IHSS_RATE_LIMIT_HMAC_SECRET
+  if (!secret || secret.length < 32) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Authentication rate-limit key is not configured',
+      data: { code: 'DEPENDENCY_UNAVAILABLE' },
+    })
+  }
+
   const response = await service.fetch(`https://ihss-rate-limiter/${action}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      key: await hashRateLimitKey(key),
+      key: await hashRateLimitKey(key, secret),
       token,
       max,
       windowMs,
