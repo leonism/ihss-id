@@ -16,7 +16,7 @@
 | Remote public tables / views | 28 / 2 |
 | Canonical public tables | 21 |
 | Canonical table names present remotely | 3 (`facilities`, `roles`, `users`), all shape-incompatible |
-| Remote enums / functions / triggers | 12 / 15 / 35 |
+| Remote enums / functions / triggers | 12 / 15 / 35 table triggers (7 event triggers separate) |
 | Remote foreign keys | 50 (42 unindexed) |
 | Auth users | 22 (all confirmed) |
 | Storage | 1 private bucket `ihss`, 5 MiB, 0 objects |

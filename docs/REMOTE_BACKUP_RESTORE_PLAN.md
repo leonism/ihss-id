@@ -10,11 +10,11 @@ This plan produces a restore-verifiable backup set before any remote change. It 
 
 | Asset | Size / count | Method | Recovery target |
 |---|---|---|---|
-| `public` schema (28 tables, 2 views, 14 010 rows) | 28 MB total | `pg_dump` schema + data | RPO 0 for the backup instant; RTO ≤ 4 h |
+| `public` schema (28 tables, 2 views, 13 241 rows) + `audit.logs` (1 427 rows) | 28 MB total | `pg_dump` schema + data | RPO 0 for the backup instant; RTO ≤ 4 h |
 | `audit` schema (1 parent + 24 partitions, 1427 rows) | included | `pg_dump` | Same |
 | Migration history (`supabase_migrations.schema_migrations`, 52 rows) | 52 rows | `pg_dump --table` + CSV | Exact 52 rows |
 | Roles, grants, schema ACLs | 16 roles | `pg_dumpall --roles-only` + ACL export | Exact |
-| Functions, triggers, policies, extensions, sequences, publications | 15 functions, 35 triggers, 85 policies | included in schema dump + catalog CSV | Exact |
+| Functions, triggers, policies, extensions, sequences, publications | 15 functions, 35 non-internal public table triggers (0 audit, 7 event triggers cataloged separately), 85 policies | included in schema dump + catalog CSV | Exact |
 | Auth users | 22, all confirmed | `auth.users`, `auth.identities` dump + Auth admin export | 22 users, identities intact |
 | Auth configuration | providers, password policy, leaked-password setting | Management API export / dashboard record | Documented |
 | Storage bucket `ihss` | 1 private bucket, 0 objects | `storage.buckets` dump + object manifest | Definition exact; 0 objects |
@@ -135,6 +135,14 @@ Notes:
 ```
 
 Row counts (exact) are captured with the query pattern in §3 and written to `18-rowcounts.csv`; compare every table, not just totals.
+
+## 5.1 Supabase-hosted feasibility limits (design review; not a restore rehearsal)
+
+- `pg_dumpall --roles-only` is not directly restorable on Supabase hosted targets (managed roles/superuser grants differ). Keep as reference; reconstruct app grants via reviewed SQL.
+- Managed schemas (`auth`, `storage`, `realtime`, `extensions`, `vault`, `graphql*`, `supabase_migrations`) are platform-owned. Dump for evidence/diff only; do not replay blindly into another Supabase project.
+- Auth users/identities: preserve via approved Supabase-supported export/Admin path; raw `auth` table dumps are reference-only unless a supported restore path requires them.
+- Storage object content: export via Storage API/S3-compatible path with manifest + SHA-256; metadata SQL dump alone is insufficient.
+- "Verified" backup = actual restore rehearsal on isolated target with all §9 checks passed. No rehearsal executed this phase.
 
 ## 6. Auth export
 

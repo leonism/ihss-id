@@ -15,7 +15,7 @@
 | Region | `ap-northeast-1` |
 | PostgreSQL version | `17.11.0.003` |
 | Applied remote migrations | 52 (latest `20260505144513`) |
-| Public application tables | 28 (+2 views) |
+| Public application tables | 28 (+2 views), 13 241 rows total |
 | Auth users | 22 |
 | Storage buckets | 1 (`ihss`, private, 5 MiB) |
 | Storage objects | 0 |

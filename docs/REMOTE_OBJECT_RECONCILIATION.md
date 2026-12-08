@@ -27,7 +27,7 @@ The Phase 3.3 live audit document is on the unmerged PR #35 branch: <https://git
 | Public views | 2 |
 | Public enums | 12 |
 | Public + audit functions | 15 (10 `SECURITY DEFINER`) |
-| Public + audit triggers | 34 |
+| Public non-internal table triggers | 35 (audit: 0; event triggers: 7, separate category) |
 | Foreign keys | 50 (42 without a covering index) |
 | Indexes | `public` 50, `audit` 96 |
 | Sequences | 2 (`public.facility_code_seq`, `audit.logs_id_seq`) |
@@ -262,7 +262,7 @@ All 52 remote records are class **2** (remote-only legacy): no version matches t
 | `public.users` rows | 22 | table count | Map to canonical `users`; preserve `id` = `auth.users.id` |
 | Storage bucket `ihss` | 1, private, 5 MiB | `storage.buckets` | Export definition; 0 objects |
 | Storage objects | 0 | `storage.objects` | No content backup needed, definition only |
-| Row data | 14 010 rows across 28 tables | exact counts | Full logical dump before any change |
+| Row data | 13 241 rows across 28 public tables + 1 427 `audit.logs` rows | exact counts | Full logical dump before any change |
 | Audit rows | 1427 (`audit.logs`) + 3696 (`public.audit_logs`) | counts | Preserve both until reconciled |
 
 ## 12. Gaps not verified in this session

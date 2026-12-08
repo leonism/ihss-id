@@ -9,7 +9,7 @@
 |---|---|
 | Project | `uitozuuuvypkqdnslsij` (`ihss`, `ap-northeast-1`, PG `17.11.0.003`) |
 | Database size | 28 MB |
-| Public schema | 28 tables, 2 views, 14 010 rows |
+| Public schema | 28 tables, 2 views, 13 241 rows (exact, 2026-12-09) |
 | `audit` schema | 1 partitioned parent + 24 children, 1427 rows (all `logs_2026_05`) |
 | `public.audit_logs` | 3696 rows (separate legacy audit store) |
 | Migration history | 52 rows, latest `20260505144513` |

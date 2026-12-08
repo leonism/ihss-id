@@ -215,6 +215,24 @@ CREATE POLICY "thc_admin manage products" ON public.products
 
 Rollback: recreate each dropped policy from the definitions recorded in [the reconciliation matrix](REMOTE_OBJECT_RECONCILIATION.md) and the audit document. Exact `pg_get_expr` text must be captured before the drop; do not rely on this summary.
 
+## 3.3 F-14 Permissive parent audit policy
+
+Parent `audit.logs` has two `SELECT` policies for `authenticated`: `Authenticated users can view audit logs` (`USING (true)`) and `Authorized roles read audit logs` (role allow-list). PostgreSQL combines permissive policies with OR, so the `true` policy makes the narrower policy ineffective whenever a `SELECT` grant exists.
+
+- Evidence: `pg_policies` rows for `audit.logs` (read-only, 2026-12-09).
+- Exploitability now: not directly exploitable (no table grant; `authenticated` has no SELECT/USAGE). Becomes exploitable on any future grant.
+- Fix: drop the permissive policy; keep only the role-scoped policy; grant SELECT on parent only to approved roles when needed.
+- SQL:
+```sql
+DROP POLICY IF EXISTS "Authenticated users can view audit logs" ON audit.logs;
+```
+- Rollback:
+```sql
+CREATE POLICY "Authenticated users can view audit logs" ON audit.logs
+  FOR SELECT TO authenticated USING (true);
+```
+- Verification: with a granted authenticated role outside allow-list, `SELECT count(*) FROM audit.logs` returns 0/denied per policy; allow-listed role reads through parent only.
+
 ## 4. Migration strategies
 
 ### Strategy A — In-place additive reconcile, then contract (recommended)
