@@ -151,7 +151,7 @@ INSERT INTO public.distribution_logs(note) VALUES ('f07-spoof-attempt');
 RESET ROLE;
 
 SELECT is(
-  (SELECT client_ip::text FROM audit.logs WHERE post_state->>'note' = 'f07-spoof-attempt' ORDER BY created_at DESC LIMIT 1),
+  (SELECT host(client_ip) FROM audit.logs WHERE post_state->>'note' = 'f07-spoof-attempt' ORDER BY created_at DESC LIMIT 1),
   '203.0.113.77',
   'F-07 legacy: caller-controlled IP is written to audit metadata'
 );
