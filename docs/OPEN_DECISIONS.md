@@ -242,11 +242,11 @@ Also tighten `file_attachments_update` (see § "Additional reconciliation findin
 
 - **Existing problem.** The live project holds a legacy prototype schema with verified exposures: `anon` reads `system_settings` and `products`; any authenticated user can write the catalog tables; any authenticated user can read all `public.audit_logs`; 24 audit partitions have RLS disabled; 9 `SECURITY DEFINER` functions are RPC-callable by `anon`/`authenticated`; 9 functions have mutable `search_path`; Auth leaked-password protection is reported disabled. Full detail: [Phase 3.3-B design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md).
 - **Options.** (A) In-place additive reconcile then contract. (B) Parallel schema build and cutover. (C) Clean rebuild in the existing project.
-- **Recommendation.** A. It preserves the project, the 22 Auth users, and the Storage bucket, and has a single tested rollback (restore the verified dump). B adds a second schema and an exposed-schema configuration change for little benefit at 28 MB. C is the fallback only after a clone restore proves byte-level recovery.
+- **Recommendation.** Strategy A remains the preferred design direction because it preserves the existing project and avoids a parallel exposed schema. It is **not approved or executable yet**: no production backup exists, no clone restore has been completed, and there is no tested rollback path. Strategy B remains an alternative requiring separate design review. Strategy C must not be considered until a disposable clone proves the required database, Auth, Storage, and application recovery properties.
 - **Required approval/evidence.** Signed approval of Strategy A, encrypted backup with checksum manifest, clone restore log with all checks green, clone probe matrix green, named rollback authority, maintenance window.
 - **Affected.** `docs/PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md`, `docs/REMOTE_OBJECT_RECONCILIATION.md`, `docs/REMOTE_SECURITY_REMEDIATION_PLAN.md`, `docs/REMOTE_BACKUP_RESTORE_PLAN.md`, `docs/SUPABASE_RESET_RUNBOOK.md`, `docs/IMPLEMENTATION_READINESS.md`, remote policies/grants/functions.
-- **Acceptance.** Clone rehearsal reproduces the canonical schema with preserved Auth/Storage and no exposure from the probe matrix; production execution stops on any stop condition in the design §11.
-- **Status.** Recommended; approval required.
+- **Acceptance.** A disposable clone rehearsal verifies the application schema, supported Auth recovery, Storage bucket metadata and object bytes, and the complete security probe matrix. No production execution until the backup is restored and verified, approvals are recorded, and the design §11 stop conditions are satisfied.
+- **Status.** Design recommendation only; not approved; backup and clone verification not performed.
 
 ---
 
