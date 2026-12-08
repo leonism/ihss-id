@@ -87,6 +87,19 @@ No reset starts without a verified backup.
 
 If any check fails: stop.
 
+## 4b. Migration-history reconciliation (51 remote vs 14 repo)
+
+Observed: remote has 51 applied migrations; repo has 14 canonical migrations (`20261207090000`–`20261207091300`). 
+
+Rules:
+- Do **not** run `supabase db reset --linked`.
+- Do **not** delete/rewrite `supabase_migrations.schema_migrations` blindly.
+- After approved app-schema cleanup, use explicit reviewed `supabase migration repair` strategy (or equivalent SQL record reconciliation) so remote history reflects canonical baseline only when safe.
+- Preferred sequence: backup -> cleanup app-owned objects per manifest -> reconcile migration history records explicitly -> apply canonical 14 migrations -> verify.
+- Record every repair command in execution log.
+
+Acceptance: `supabase migration list` (or equivalent) shows only canonical intended state for the target project.
+
 ## 5. Reset scope
 
 ### 5.1 May be removed/replaced (application-owned, after approval)

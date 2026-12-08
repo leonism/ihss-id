@@ -3,7 +3,7 @@
 -- pgTAP is provided by the Supabase CLI local stack.
 
 BEGIN;
-SELECT plan(22);
+SELECT plan(26);
 
 -- ---------------------------------------------------------------------------
 -- Schema contract
@@ -301,6 +301,35 @@ RESET ROLE;
 SELECT ok(
   NOT has_table_privilege('anon', 'public.audit_log', 'SELECT'),
   'anon holds no audit_log read grant'
+);
+
+-- ---------------------------------------------------------------------------
+-- OD-13 storage bucket mapping
+-- ---------------------------------------------------------------------------
+SELECT ok(
+  public.storage_bucket_type_ok('distribution-receipts', 'DISTRIBUTION'),
+  'distribution-receipts bucket maps to DISTRIBUTION'
+);
+
+SELECT ok(
+  public.storage_bucket_type_ok('uji-fungsi-docs', 'UJI_FUNGSI'),
+  'uji-fungsi-docs bucket maps to UJI_FUNGSI'
+);
+
+SELECT ok(
+  NOT public.storage_bucket_type_ok('distribution-receipts', 'TICKET'),
+  'distribution-receipts rejects wrong entity type'
+);
+
+-- ---------------------------------------------------------------------------
+-- ADR 0009 super-admin flag guard
+-- ---------------------------------------------------------------------------
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' and table_name='users' and column_name='is_super_admin'
+  ),
+  'users.is_super_admin column exists'
 );
 
 SELECT * FROM finish();

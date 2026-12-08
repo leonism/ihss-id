@@ -13,7 +13,7 @@ max_rows = 1000
 [db]
 port = 54322
 shadow_port = 54320
-major_version = 15
+major_version = 17
 
 [db.seed]
 enabled = true
@@ -22,10 +22,6 @@ sql_paths = ["./seeds/seed.sql"]
 [studio]
 enabled = true
 port = 54323
-
-[inbucket]
-enabled = true
-port = 54324
 
 [auth]
 enabled = true

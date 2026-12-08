@@ -26,7 +26,7 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 
 ### OD-01 — Remote Supabase schema divergence
 
-- **Existing problem.** Remote project reportedly has 55 applied migrations and prototype tables (`distribution_logs`, `products`) while repo baseline is 14 migrations (`20261207090000`–`20261207091300`, 21 tables). `supabase/README.md` stale sequence was reconciled.
+- **Existing problem.** Remote project observed at 51 applied migrations, 28 public tables, PG17, 22 auth users, 1 bucket/0 objects, legacy prototype objects (`distribution_logs`, `products`, etc.) and `audit.logs` partitioned table. Repo baseline is 14 migrations (`20261207090000`–`20261207091300`, 21 tables). `supabase/README.md` stale sequence was reconciled.
 - **Implications.** Technical: migration-history drift, enum/type/table conflict, RLS/policy mismatch, non-deterministic deploy. Business: no trustworthy deployment target until reconciled.
 - **Confirmed decision (project owner).** Use **existing remote Supabase project** as target. Existing application data is **disposable**. Project deletion **not permitted**. Replacement project **not required**.
 - **Engineering treatment.** Perform controlled reconciliation on existing project: inventory -> verified backup -> object-level reset manifest -> explicit approval -> remove/reconcile application-owned conflicting objects -> apply canonical 14 migrations -> verify. Do not migrate to replacement project. Do not delete project.

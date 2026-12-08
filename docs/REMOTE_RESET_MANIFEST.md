@@ -4,8 +4,14 @@
 
 ## Target
 
-- Existing remote Supabase project (confirmed). Retain project. No deletion/replacement.
-- App data disposable (confirmed). Region approved (confirmed); actual region must be verified.
+- Existing remote Supabase project (confirmed): `uitozuuuvypkqdnslsij` (`ihss`, ACTIVE_HEALTHY, ap-northeast-1, PG 17.11.0.003).
+- App data disposable (confirmed). Region approved (confirmed). No deletion/replacement.
+
+## Observed snapshot (reconfirm before execution)
+
+- 51 applied migrations, 28 public tables, 22 auth users, 1 storage bucket, 0 storage objects.
+- Legacy objects reported: `distribution_logs`, `products`, `product_categories`, `product_manufacturers`, `product_models`, `facilities`, `users`, `maintenance_logs`, `audit_logs`, `system_settings`, `handover_records`, `issue_reports`.
+- `audit` schema contains partitioned `logs` table + monthly partitions (ownership/dependency unknown).
 
 ## Preserve (must not drop/reset)
 

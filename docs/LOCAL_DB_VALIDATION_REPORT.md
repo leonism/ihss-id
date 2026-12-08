@@ -13,13 +13,13 @@
 
 | Step | Result |
 |---|---|
-| `supabase start` | not run (missing CLI+Docker) |
-| `supabase db reset` | not run |
-| `supabase db lint` | not run |
-| `supabase test db` | not run |
-| Migration/enum/table/trigger/RLS runtime verification | not run |
-| Seed run + idempotency (2x) | not run |
-| Storage runtime policy test | not run |
+| `supabase start` | not run locally (missing CLI+Docker). CI workflow updated to run on hosted runner. |
+| `supabase db reset` | not run locally. CI workflow configured. |
+| `supabase db lint` | not run locally. CI workflow configured. |
+| `supabase test db` | not run locally. CI workflow configured. |
+| Migration/enum/table/trigger/RLS runtime verification | not run locally. CI schema-contract step added. |
+| Seed run + idempotency (2x) | not run locally. CI runs seed.sql two extra times after reset. |
+| Storage runtime policy test | not run. |
 
 ## Static evidence
 

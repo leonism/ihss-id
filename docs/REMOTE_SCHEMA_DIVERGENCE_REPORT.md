@@ -1,38 +1,35 @@
 # Remote vs Repository Schema Divergence Report
 
-> **Status:** Partial/static. Remote side not re-inspected this pass. No remote project modified.
+> **Status:** Updated with owner-provided remote snapshot. No live re-inspection in this session. No remote project modified.
 
 ## Repository baseline (actual)
 
 - 14 migrations: `20261207090000_enums.sql` ... `20261207091300_security_hardening.sql`
-- 21 application tables expected (per ERD/readiness): regions, facilities, roles, users, user_jurisdictions, engineer_facility_assignments, equipment_categories, equipment, distributions, distribution_items, functional_tests, trainings, handovers, fault_tickets, ticket_messages, downtime_records, maintenance_schedules, notifications, audit_log, file_attachments, equipment_status_history.
+- 21 application tables expected.
 - 16 enums.
-- RLS helpers in `private`; RLS enabled on public tables; append-only audit/history; storage buckets 6.
+- RLS helpers in `private`; RLS enabled on public tables; append-only audit/history; 6 storage buckets.
 
-## Remote (reported, unverified this pass)
+## Remote (observed snapshot)
 
-- 55 applied migrations.
-- Prototype tables reported: `distribution_logs`, `products` (others unknown).
-- Project ref/region as previously documented.
+- Project `ihss` (`uitozuuuvypkqdnslsij`), `ACTIVE_HEALTHY`, `ap-northeast-1`, PostgreSQL `17.11.0.003`.
+- 51 applied migrations.
+- 28 public application tables.
+- 22 Auth users, 1 storage bucket, 0 storage objects.
+- Legacy objects reported: `distribution_logs`, `products`, `product_categories`, `product_manufacturers`, `product_models`, `facilities`, `users`, `maintenance_logs`, `audit_logs`, `system_settings`, `handover_records`, `issue_reports`.
+- `audit` schema with partitioned `logs` table + monthly partitions.
 
-## Divergence classification (required during inventory)
+## Divergence
 
-| Class | Action |
-|---|---|
-| Supabase-managed (`auth`,`storage`,`realtime`,`supabase_functions`,`extensions`,`vault`,`graphql*`, migration infra) | **Preserve.** Never blanket-drop. |
-| Canonical IHSS app objects matching repo | Reconcile/replace via canonical migrations after manifest+approval. |
-| Legacy prototype app objects (`distribution_logs`,`products`, unknowns) | Candidate for removal only after backup and manifest approval. |
-| Repo objects missing remotely | Created by canonical migration apply. |
-| Remote objects missing from repo but required | Must be classified before destructive action; do not assume removable. |
-| Conflicting types/policies/triggers/functions | Resolve by explicit manifest; prefer clean app-schema rebuild inside preserved project. |
+| Area | Remote | Repo | Action |
+|---|---:|---:|---|
+| Migrations | 51 | 14 | Reconcile history explicitly; do not blindly reset/repair. |
+| Public tables | 28 | 21 | Object-level manifest required; classify legacy vs managed vs app. |
+| DB version | PG17 | config was PG15, now set to PG17 | CI must validate PG17. |
+| Auth users | 22 | none committed | Disposable per owner decision; bootstrap plan required before deletion. |
+| Storage | 1 bucket, 0 objects | 6 buckets expected | Reconcile buckets/policies; preserve infra. |
 
-## Known conflicts/gaps (repo-side)
+## Required resolution
 
-- OD-13: `DISTRIBUTION`/`UJI_FUNGSI` in metadata but no bucket mapping (design proposed, migration not applied).
-- ADR 0009: `users.is_super_admin` absent.
-- OD-11: no idempotency/export state table.
-- Audit request_id/IP/UA not populated by trigger path.
-
-## Blocker
-
-Actual remote object diff cannot be produced without remote inspection. Run inventory SQL first.
+- Live object inventory and ownership classification.
+- Migration-history reconciliation plan (no `db reset --linked`, no blind `schema_migrations` edits).
+- Explicit reset manifest approval before any destructive remote action.

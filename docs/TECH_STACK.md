@@ -38,6 +38,9 @@ Consolidated technology stack information distilled from all IHSS markdown docum
 
 ## Distilled Stack (Consolidated)
 
+> **DB version (2026-12-08):** Remote target observed on PostgreSQL 17.11 (Supabase project `uitozuuuvypkqdnslsij`). Canonical CI/local config set to `major_version = 17`. Validate migrations in CI before remote apply.
+
+
 ### Architecture Overview
 
 ```mermaid
