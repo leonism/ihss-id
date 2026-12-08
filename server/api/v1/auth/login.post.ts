@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
       fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
     }
     if (!data?.email || !data.is_active) {
-      await writeLoginFailureAuditEvent(event, identifier, data?.email ? 'inactive_account' : 'unknown_identifier').catch(() => {})
+      await writeLoginFailureAuditEvent(event, identifier, data?.email ? 'inactive_account' : 'unknown_identifier')
       fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
     }
     email = String(data.email).toLowerCase()
@@ -61,7 +61,7 @@ export default defineEventHandler(async (event) => {
       await attemptLease.release().catch(() => {})
       fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
     }
-    await writeLoginFailureAuditEvent(event, identifier, 'invalid_credentials').catch(() => {})
+    await writeLoginFailureAuditEvent(event, identifier, 'invalid_credentials')
     fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
   }
 
@@ -80,7 +80,7 @@ export default defineEventHandler(async (event) => {
     })
   } catch {
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
-    await writeLoginFailureAuditEvent(event, identifier, 'identity_unresolved').catch(() => {})
+    await writeLoginFailureAuditEvent(event, identifier, 'identity_unresolved')
     fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
   }
 

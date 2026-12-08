@@ -1,8 +1,14 @@
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
-import { createHmac } from 'node:crypto'
-import { getRequestId } from './auth-contract'
+import { getRequestId, isValidRequestId } from './auth-contract'
+import { getRateLimitHmacSecret, getTrustedClientIp, hashRateLimitKey } from './rate-limit'
 
 export type AuthAuditEvent = 'LOGIN' | 'LOGOUT' | 'PASSWORD_CHANGE' | 'MFA_ENROLLED' | 'LOGIN_FAILURE'
+export type LoginFailureReason =
+  | 'unknown_identifier'
+  | 'inactive_account'
+  | 'invalid_credentials'
+  | 'identity_unresolved'
 type AuditIdentity = { id: string }
 
 const ACTION_BY_EVENT: Record<AuthAuditEvent, 'LOGIN' | 'UPDATE'> = {
@@ -17,20 +23,16 @@ export function shouldRecordMfaEnrollment(previousFactorStatus: string): boolean
   return previousFactorStatus !== 'verified'
 }
 
-function trustedClientIp(event: H3Event): string | null {
-  // Cloudflare/Nitro trusted request IP. Do not trust arbitrary forwarded headers directly.
-  return getRequestIP(event) || null
-}
-
-function identifierFingerprint(event: H3Event, identifier: string): string | null {
-  const secret = String(useRuntimeConfig(event).ihssRateLimitHmacSecret || '')
-  if (!secret || !identifier) return null
-  return createHmac('sha256', secret).update(identifier.trim().toLowerCase()).digest('hex')
-}
-
-export function buildAuthAuditRow(identity: AuditIdentity, auditEvent: Exclude<AuthAuditEvent, 'LOGIN_FAILURE'>, requestIdOrUserAgent: string | null = null, userAgent: string | null = null, ipAddress: string | null = null) {
-  const requestId = requestIdOrUserAgent && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestIdOrUserAgent) ? requestIdOrUserAgent : null
+export function buildAuthAuditRow(
+  identity: AuditIdentity,
+  auditEvent: Exclude<AuthAuditEvent, 'LOGIN_FAILURE'>,
+  requestIdOrUserAgent: string | null = null,
+  userAgent: string | null = null,
+  ipAddress: string | null = null,
+) {
+  const requestId = isValidRequestId(requestIdOrUserAgent) ? requestIdOrUserAgent : null
   const ua = requestId ? userAgent : requestIdOrUserAgent
+
   return {
     user_id: identity.id,
     actor_type: 'USER' as const,
@@ -45,7 +47,26 @@ export function buildAuthAuditRow(identity: AuditIdentity, auditEvent: Exclude<A
   }
 }
 
-export function buildLoginFailureAuditRow(event: H3Event, identifier: string, reason: string) {
+export async function buildLoginFailureAuditRow(
+  event: H3Event,
+  identifier: string,
+  reason: LoginFailureReason,
+) {
+  const secret = getRateLimitHmacSecret(event)
+  if (!secret) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Authentication audit fingerprint key is not configured',
+      data: { code: 'DEPENDENCY_UNAVAILABLE' },
+    })
+  }
+
+  const normalizedIdentifier = identifier.trim().toLowerCase()
+  const fingerprint = await hashRateLimitKey(
+    `auth-login-failure:identifier:${normalizedIdentifier}`,
+    secret,
+  )
+
   return {
     user_id: null,
     actor_type: 'SYSTEM' as const,
@@ -53,9 +74,13 @@ export function buildLoginFailureAuditRow(event: H3Event, identifier: string, re
     table_name: 'auth',
     record_id: null,
     before_data: null,
-    after_data: { event: 'LOGIN_FAILURE', reason, identifier_fingerprint: identifierFingerprint(event, identifier) },
+    after_data: {
+      event: 'LOGIN_FAILURE',
+      reason,
+      identifier_fingerprint: fingerprint,
+    },
     request_id: getRequestId(event),
-    ip_address: trustedClientIp(event),
+    ip_address: getTrustedClientIp(event) || null,
     user_agent: getHeader(event, 'user-agent') || null,
   }
 }
@@ -67,7 +92,13 @@ export async function writeAuthAuditEvent(
 ): Promise<void> {
   const admin = createSupabaseServiceClient(event)
   const { error } = await admin.from('audit_log').insert(
-    buildAuthAuditRow(identity, auditEvent, getRequestId(event), getHeader(event, 'user-agent') || null, trustedClientIp(event)),
+    buildAuthAuditRow(
+      identity,
+      auditEvent,
+      getRequestId(event),
+      getHeader(event, 'user-agent') || null,
+      getTrustedClientIp(event) || null,
+    ),
   )
 
   if (error) {
@@ -79,9 +110,14 @@ export async function writeAuthAuditEvent(
   }
 }
 
-export async function writeLoginFailureAuditEvent(event: H3Event, identifier: string, reason: string): Promise<void> {
+export async function writeLoginFailureAuditEvent(
+  event: H3Event,
+  identifier: string,
+  reason: LoginFailureReason,
+): Promise<void> {
   const admin = createSupabaseServiceClient(event)
-  const { error } = await admin.from('audit_log').insert(buildLoginFailureAuditRow(event, identifier, reason))
+  const row = await buildLoginFailureAuditRow(event, identifier, reason)
+  const { error } = await admin.from('audit_log').insert(row)
   if (error) {
     throw createError({
       statusCode: 503,
