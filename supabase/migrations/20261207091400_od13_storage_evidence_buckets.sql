@@ -68,7 +68,8 @@ CREATE POLICY storage_read ON storage.objects FOR SELECT TO authenticated
     )
   );
 
-DROP POLICY IF EXISTS storage_insert ON storage.objects FOR INSERT TO authenticated
+DROP POLICY IF EXISTS storage_insert ON storage.objects;
+CREATE POLICY storage_insert ON storage.objects FOR INSERT TO authenticated
   WITH CHECK (
     bucket_id IN ('evidence', 'pm-proofs', 'handover-docs', 'qr-codes', 'training-docs', 'service-reports', 'distribution-receipts', 'uji-fungsi-docs')
     AND private.is_active_app_user()
