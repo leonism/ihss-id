@@ -58,16 +58,16 @@ ON CONFLICT (id) DO NOTHING;
 
 UPDATE fault_tickets
 SET status = 'ON_PROGRESS', follow_up_action = 'SERVICE', follow_up_note = 'Teknisi dijadwalkan ke lokasi.'
-WHERE id = 'b0000000-0000-0000-0000-000000000002';
+WHERE id = 'b0000000-0000-0000-0000-000000000002' AND status = 'PENDING';
 
 UPDATE fault_tickets
 SET status = 'ON_PROGRESS', follow_up_action = 'SERVICE', follow_up_note = 'Perangkat diambil untuk servis.'
-WHERE id = 'b0000000-0000-0000-0000-000000000003';
+WHERE id = 'b0000000-0000-0000-0000-000000000003' AND status = 'PENDING';
 
 UPDATE fault_tickets
 SET status = 'SELESAI',
     ba_penyelesaian_object_path = 'service-reports/b0000000-0000-0000-0000-000000000003/ba-penyelesaian.pdf'
-WHERE id = 'b0000000-0000-0000-0000-000000000003';
+WHERE id = 'b0000000-0000-0000-0000-000000000003' AND status = 'ON_PROGRESS';
 
 INSERT INTO ticket_messages (ticket_id, sender_id, message)
 VALUES
@@ -93,12 +93,12 @@ ON CONFLICT (id) DO NOTHING;
 UPDATE maintenance_schedules
 SET status = 'SELESAI', actual_date = CURRENT_DATE - 10,
     proof_doc_object_path = 'pm-proofs/c0000000-0000-0000-0000-000000000009/proof.pdf'
-WHERE id = 'c0000000-0000-0000-0000-000000000009';
+WHERE id = 'c0000000-0000-0000-0000-000000000009' AND status = 'BELUM_SELESAI';
 
 UPDATE maintenance_schedules
 SET status = 'SELESAI', actual_date = CURRENT_DATE - 10,
     proof_doc_object_path = 'pm-proofs/c0000000-0000-0000-0000-000000000010/proof.pdf'
-WHERE id = 'c0000000-0000-0000-0000-000000000010';
+WHERE id = 'c0000000-0000-0000-0000-000000000010' AND status = 'BELUM_SELESAI';
 
 -- Commissioning and handover fixtures ---------------------------------------
 INSERT INTO functional_tests (id, reference_code, equipment_id, facility_id, technician_id, actual_installation_date, installation_result, actual_test_date, test_result, verified_by, verified_at)
