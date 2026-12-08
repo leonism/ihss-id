@@ -81,9 +81,9 @@ CREATE POLICY storage_insert ON storage.objects FOR INSERT TO authenticated
 CREATE POLICY storage_delete ON storage.objects FOR DELETE TO authenticated
   USING (private.is_platform_admin());
 
-REVOKE ALL ON FUNCTION public.storage_entity_type(text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.storage_entity_id(text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.storage_bucket_type_ok(text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.storage_entity_type(text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.storage_entity_id(text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.storage_bucket_type_ok(text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.storage_entity_type(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.storage_entity_id(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.storage_bucket_type_ok(text, text) TO authenticated;
