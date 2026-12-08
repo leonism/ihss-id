@@ -12,12 +12,15 @@ export default defineNuxtConfig({
     typeCheck: false,
   },
   runtimeConfig: {
-    // server-only keys go here (never NUXT_PUBLIC_)
+    // Private values can be supplied as NUXT_SUPABASE_SERVICE_ROLE_KEY or,
+    // on Cloudflare Workers, through the request-scoped secret binding.
+    supabaseServiceRoleKey: '',
     public: {
       appEnv: 'development',
       appUrl: 'http://localhost:3000',
       supabaseUrl: '',
       supabaseAnonKey: '',
+      supabasePublishableKey: '',
     },
   },
   nitro: {
@@ -28,6 +31,13 @@ export default defineNuxtConfig({
           'X-Frame-Options': 'DENY',
           'Referrer-Policy': 'strict-origin-when-cross-origin',
           'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+        },
+      },
+      '/api/v1/**': {
+        headers: {
+          'Cache-Control': 'private, no-store, max-age=0',
+          'Pragma': 'no-cache',
+          'Expires': '0',
         },
       },
     },

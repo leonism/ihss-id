@@ -29,42 +29,78 @@ export function fail(event: H3Event, statusCode: number, code: string, message: 
   })
 }
 
+/**
+ * Only the Origin header is authoritative for unsafe browser requests.
+ * Referer is deliberately not treated as a substitute.
+ */
 export function getOrigin(event: H3Event): string | undefined {
-  const origin = getHeader(event, 'origin')
-  if (origin) return origin
-  const referer = getHeader(event, 'referer')
-  if (!referer) return undefined
-  try { return new URL(referer).origin } catch { return undefined }
+  return getHeader(event, 'origin')
 }
 
 export function isAllowedOrigin(origin: string | undefined, configuredAppUrl: string): boolean {
-  const configured = String(configuredAppUrl || '').replace(/\/$/, '')
-  if (!configured) return true
-  if (!origin) return false
-  try { return new URL(origin).origin === configured } catch { return false }
+  if (!origin || origin === 'null' || !configuredAppUrl) return false
+
+  try {
+    const actual = new URL(origin)
+    const configured = new URL(configuredAppUrl)
+
+    if (actual.username || actual.password || configured.username || configured.password) return false
+    if (actual.origin !== origin) return false
+    if (configured.pathname !== '/' || configured.search || configured.hash) return false
+
+    const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
+    const isLocalDevelopmentOrigin = localHosts.has(actual.hostname) && actual.protocol === 'http:'
+    if (actual.protocol !== 'https:' && !isLocalDevelopmentOrigin) return false
+    if (configured.protocol !== 'https:' && !(localHosts.has(configured.hostname) && configured.protocol === 'http:')) return false
+
+    return actual.origin === configured.origin
+  } catch {
+    return false
+  }
 }
 
-export function requireCsrf(event: H3Event) {
+export function requireSameOrigin(event: H3Event) {
   const method = (event.method || 'GET').toUpperCase()
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return
+
+  const configuredAppUrl = String(useRuntimeConfig(event).public.appUrl || '')
+  if (!isAllowedOrigin(getOrigin(event), configuredAppUrl)) {
+    fail(event, 403, 'FORBIDDEN', 'Invalid origin.')
+  }
+}
+
+export function requireCsrfToken(event: H3Event) {
+  const method = (event.method || 'GET').toUpperCase()
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return
+
   const cookie = getCookie(event, 'ihss_csrf')
   const header = getHeader(event, 'x-csrf-token')
   if (!cookie || !header || cookie !== header) {
     fail(event, 403, 'FORBIDDEN', 'Invalid CSRF token.')
   }
-  const configured = String((useRuntimeConfig().public.appUrl || '')).replace(/\/$/, '')
-  if (!isAllowedOrigin(getOrigin(event), configured)) {
-    fail(event, 403, 'FORBIDDEN', 'Invalid origin.')
+}
+
+export function requireCsrf(event: H3Event) {
+  requireSameOrigin(event)
+  requireCsrfToken(event)
+}
+
+function secureCookieForRequest(event: H3Event): boolean {
+  const config = useRuntimeConfig(event)
+  if (String(config.public.appEnv || '').toLowerCase() === 'production') return true
+  try {
+    return new URL(String(config.public.appUrl || '')).protocol === 'https:'
+  } catch {
+    return false
   }
 }
 
 export function setCsrfCookie(event: H3Event) {
   const existing = getCookie(event, 'ihss_csrf')
   const token = existing || crypto.randomUUID().replace(/-/g, '')
-  const secure = (globalThis as any).process?.env?.NODE_ENV === 'production'
   setCookie(event, 'ihss_csrf', token, {
     httpOnly: false,
-    secure,
+    secure: secureCookieForRequest(event),
     sameSite: 'lax',
     path: '/',
     maxAge: 60 * 60 * 24 * 7,
@@ -73,7 +109,9 @@ export function setCsrfCookie(event: H3Event) {
 }
 
 export function clearAuthCookies(event: H3Event) {
-  const secure = (globalThis as any).process?.env?.NODE_ENV === 'production'
-  // Supabase SSR cookie names are managed by client; also clear canonical names.
-  deleteCookie(event, 'ihss_csrf', { path: '/', secure, sameSite: 'lax' })
+  deleteCookie(event, 'ihss_csrf', {
+    path: '/',
+    secure: secureCookieForRequest(event),
+    sameSite: 'lax',
+  })
 }

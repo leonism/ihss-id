@@ -1,22 +1,32 @@
-import { exposedServerOnlyEnv, invalidPublicRuntimeConfig, missingRequiredEnv } from '../utils/runtime-env'
+import { invalidPublicRuntimeConfig, missingRequiredEnv } from '../utils/runtime-env'
 
-export default defineNitroPlugin(() => {
-  const config = useRuntimeConfig()
-  const env = ((globalThis as any).process?.env || {}) as Record<string, string | undefined>
-  const appEnv = String(config.public.appEnv || env.NUXT_PUBLIC_APP_ENV || env.APP_ENV || 'development')
-  const missing = missingRequiredEnv(env, appEnv)
-  if (missing.length > 0) {
-    // Do not print values.
-    throw new Error(`Missing required production environment variables: ${missing.join(', ')}`)
-  }
+export default defineNitroPlugin((nitroApp) => {
+  // Check request-scoped runtime config. Cloudflare Worker bindings are not
+  // available at module initialization and must never be read from process.env.
+  nitroApp.hooks.hook('request', (event) => {
+    const config = useRuntimeConfig(event)
+    const appEnv = String(config.public.appEnv || 'development')
+    const env = {
+      NUXT_PUBLIC_SUPABASE_URL: String(config.public.supabaseUrl || ''),
+      NUXT_PUBLIC_SUPABASE_ANON_KEY: String(
+        config.public.supabasePublishableKey || config.public.supabaseAnonKey || '',
+      ),
+    }
 
-  const exposed = exposedServerOnlyEnv(env)
-  if (exposed.length > 0) {
-    throw new Error(`Server-only environment variables exposed as public: ${exposed.join(', ')}`)
-  }
+    const missing = missingRequiredEnv(env, appEnv)
+    if (missing.length > 0) {
+      throw createError({
+        statusCode: 503,
+        statusMessage: `Missing required production configuration: ${missing.join(', ')}`,
+      })
+    }
 
-  const badPublic = invalidPublicRuntimeConfig(config.public as Record<string, unknown>)
-  if (badPublic.length > 0) {
-    throw new Error(`Invalid public runtime config keys: ${badPublic.join(', ')}`)
-  }
+    const badPublic = invalidPublicRuntimeConfig(config.public as Record<string, unknown>)
+    if (badPublic.length > 0) {
+      throw createError({
+        statusCode: 500,
+        statusMessage: `Invalid public runtime config keys: ${badPublic.join(', ')}`,
+      })
+    }
+  })
 })
