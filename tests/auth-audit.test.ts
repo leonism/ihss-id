@@ -43,3 +43,26 @@ describe('authentication audit events', () => {
     expect(row.after_data).toEqual({ event: 'LOGOUT' })
   })
 })
+
+
+describe('anonymous login-failure audit rows', () => {
+  it('stores an HMAC fingerprint, UUID request ID and only trusted edge metadata', async () => {
+    const event = {
+      context: { cloudflare: { env: { IHSS_RATE_LIMIT_HMAC_SECRET: 'local-test-secret-that-is-at-least-32-characters' } } },
+      node: { req: { headers: { 'cf-connecting-ip': '203.0.113.10', 'user-agent': 'IHSS test agent' } } },
+    } as any
+    const { buildLoginFailureAuditRow } = await import('../server/utils/audit')
+    const row = await buildLoginFailureAuditRow(event, ' Alice@Example.org ', 'unknown_identifier')
+    expect(row.user_id).toBeNull()
+    expect(row.record_id).toBeNull()
+    expect(row.actor_type).toBe('SYSTEM')
+    expect(row.action).toBe('LOGIN')
+    expect(row.request_id).toMatch(/^[0-9a-f-]{36}$/i)
+    expect(row.ip_address).toBe('203.0.113.10')
+    expect(row.user_agent).toBe('IHSS test agent')
+    expect(row.after_data.event).toBe('LOGIN_FAILURE')
+    expect(row.after_data.reason).toBe('unknown_identifier')
+    expect(row.after_data.identifier_fingerprint).toMatch(/^[a-f0-9]{64}$/)
+    expect(JSON.stringify(row)).not.toContain('Alice@Example.org')
+  })
+})

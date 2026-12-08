@@ -587,7 +587,7 @@ Immutable append-only log of all critical data mutations across the platform. Ne
 | actor_type | ENUM | NOT NULL, DEFAULT `USER` | `USER` or `SYSTEM` |
 | action | ENUM `audit_action` | NOT NULL | CREATE \| UPDATE \| DELETE \| STATUS_CHANGE \| LOGIN \| FILE_UPLOAD |
 | table_name | VARCHAR(100) | NOT NULL | Target database table name |
-| record_id | UUID | NOT NULL | ID of the affected record |
+| record_id | UUID | Nullable only for constrained SYSTEM `LOGIN_FAILURE` (`auth`, `LOGIN`, null `user_id`, UUID `request_id`, allow-listed reason, HMAC fingerprint) | ID of the affected record; null only for unknown/anonymous login subjects |
 | before_data | JSONB | | State of record before change (NULL for CREATE) |
 | after_data | JSONB | | State of record after change (NULL for DELETE) |
 | request_id | UUID | | Correlation id; **not populated by row triggers yet** (see AUDIT.md §2.1) |

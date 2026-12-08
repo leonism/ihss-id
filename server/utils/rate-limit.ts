@@ -26,6 +26,13 @@ function getRateLimitService(event: H3Event): RateLimitService | undefined {
   return getCloudflareContext(event)?.env?.IHSS_RATE_LIMITER
 }
 
+export function getRateLimitHmacSecret(event: H3Event): string | undefined {
+  const edgeSecret = getCloudflareContext(event)?.env?.IHSS_RATE_LIMIT_HMAC_SECRET
+  const runtimeSecret = edgeSecret ? '' : useRuntimeConfig(event).ihssRateLimitHmacSecret
+  const secret = String(edgeSecret || runtimeSecret || '').trim()
+  return secret.length >= 32 ? secret : undefined
+}
+
 export function getTrustedClientIp(event: H3Event): string | undefined {
   // Trust cf-connecting-ip only when the request is actually running in the
   // Cloudflare Worker context. Never accept a forwarded header in Node prod.
@@ -75,8 +82,8 @@ async function callRateLimitService(
     })
   }
 
-  const secret = getCloudflareContext(event)?.env?.IHSS_RATE_LIMIT_HMAC_SECRET
-  if (!secret || secret.length < 32) {
+  const secret = getRateLimitHmacSecret(event)
+  if (!secret) {
     throw createError({
       statusCode: 503,
       statusMessage: 'Authentication rate-limit key is not configured',

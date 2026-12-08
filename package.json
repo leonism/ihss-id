@@ -12,7 +12,8 @@
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
     "lint": "eslint .",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "test:worker": "npx --yes wrangler@4.171.1 deploy --dry-run --config cloudflare/rate-limiter/wrangler.jsonc"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

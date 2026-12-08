@@ -5,7 +5,7 @@
 
 ## 1. Current State
 
-The repository contains a Nuxt 4 shell, health endpoint, authored Supabase database baseline, seeds and pgTAP tests. The authentication foundation now includes login/logout/session/refresh, password change and recovery APIs, recovery UI, MFA enrollment/verification, CSRF Origin enforcement, Supabase SSR cookie sessions, identity/RBAC helpers, a Durable Object rate-limit Worker source, bootstrap safeguards, and service audit events for known-user authentication actions. The authentication work remains subject to unresolved schema, policy, integration-test and deployment prerequisites listed below. Business-resource modules are not implemented.
+The repository contains a Nuxt 4 shell, health endpoint, authored Supabase database baseline, seeds and pgTAP tests. The authentication foundation now includes login/logout/session/refresh, password change and recovery APIs, recovery UI, MFA enrollment/verification, CSRF Origin enforcement, Supabase SSR cookie sessions, identity/RBAC helpers, a Durable Object rate-limit Worker source, bootstrap safeguards, constrained login-failure audit events, and super-admin/Kemenkes-scoped audit RLS. Route-level integration proof and Cloudflare deployment/configuration remain prerequisites. Business-resource modules are not implemented.
 
 | Area | State |
 |---|---|
@@ -13,7 +13,7 @@ The repository contains a Nuxt 4 shell, health endpoint, authored Supabase datab
 | Schema, RLS, triggers, audit, seeds, pgTAP | Authored; clean-room CI must verify the latest branch |
 | Authentication UI and API foundation | Implemented in source; exact-head CI and route-level security proof required |
 | Durable rate-limit Worker | Source implemented; deployment and app service binding are prerequisites |
-| Authentication audit events | LOGIN, LOGOUT, PASSWORD_CHANGE and MFA_ENROLLED for known users; anonymous LOGIN_FAILURE blocked by current schema |
+| Authentication audit events | LOGIN, LOGOUT, PASSWORD_CHANGE, MFA_ENROLLED, and constrained anonymous LOGIN_FAILURE; route-level integration tests remain outstanding |
 | Business-resource APIs and modules | Not implemented |
 | Drizzle schema, queues, jobs | Target |
 

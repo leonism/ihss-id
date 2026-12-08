@@ -19,7 +19,7 @@ Never prefix a service-role/secret key with `NUXT_PUBLIC_`. Never put it in a br
 
 ## Cloudflare runtime bindings
 
-The application code reads Worker bindings from request-scoped Nitro Cloudflare context. It does not rely on Node `process.env` at request time.
+The application code reads Worker bindings from request-scoped Nitro Cloudflare context. It does not rely on Node `process.env` at request time. Local development can provide the same private HMAC key through `NUXT_IHSS_RATE_LIMIT_HMAC_SECRET`; this value is not public runtime config.
 
 Required production bindings:
 
@@ -27,7 +27,7 @@ Required production bindings:
 |---|---|---|
 | `SUPABASE_SECRET_KEY` | Worker secret | Server-only Supabase Admin API operations |
 | `IHSS_RATE_LIMITER` | Service binding to Worker `ihss-rate-limiter` | Shared authentication and recovery rate limits |
-| `IHSS_RATE_LIMIT_HMAC_SECRET` | Worker secret, minimum 32 random characters | HMAC-SHA256 pseudonymization of identifier/IP rate-limit keys |
+| `IHSS_RATE_LIMIT_HMAC_SECRET` | Worker secret, minimum 32 random characters | HMAC-SHA256 pseudonymization of identifier/IP rate-limit keys and anonymous login-failure identifier fingerprints |
 
 The separate Worker source is in `cloudflare/rate-limiter/`. It uses one SQLite-backed Durable Object per HMAC-SHA256 rate-limit key. Its namespace binding is named `LIMITERS` and targets `RateLimitCounter`.
 
