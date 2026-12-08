@@ -83,7 +83,8 @@ SELECT lives_ok(
   'super-admin can revoke another super-admin when another remains'
 );
 
--- last-super-admin guard: bootstrap/no-JWT context cannot demote final super-admin
+-- last-super-admin guard: explicitly clear the JWT subject to simulate trusted bootstrap context
+SET LOCAL request.jwt.claim.sub = '';
 RESET ROLE;
 SELECT throws_ok(
   $$UPDATE public.users SET is_super_admin = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$$,
@@ -92,9 +93,10 @@ SELECT throws_ok(
   'bootstrap context cannot demote the final remaining super-admin'
 );
 
--- non-super-admin cannot change protected privilege field on others
+-- non-super-admin cannot change protected privilege field on others.
+-- Run as the database role so RLS cannot silently filter the row; retain the
+-- facility-admin JWT identity so the trigger itself must reject the change.
 RESET ROLE;
-SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999993'; -- facility admin
 
 SELECT throws_ok(
@@ -134,10 +136,18 @@ SELECT is(
   'facility admin A cannot read other-facility equipment'
 );
 
-SELECT throws_ok(
-  $$UPDATE public.equipment SET notes = 'hack' WHERE id = 'a4444444-4444-4444-4444-444444444442'$$,
-  '42501',
-  NULL,
+UPDATE public.equipment
+SET notes = 'hack'
+WHERE id = 'a4444444-4444-4444-4444-444444444442';
+
+-- RLS commonly rejects UPDATE by filtering the target row, not by raising
+-- an exception. Verify the protected row was not modified from the owner role.
+RESET ROLE;
+SELECT is(
+  (SELECT notes IS DISTINCT FROM 'hack'
+   FROM public.equipment
+   WHERE id = 'a4444444-4444-4444-4444-444444444442'),
+  true,
   'facility admin A cannot update other-facility equipment'
 );
 
