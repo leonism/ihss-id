@@ -36,22 +36,42 @@ AS $$
   END;
 $$;
 
+-- A bucket owns one entity type. Without this, a caller could place an object
+-- in `handover-docs` with an EQUIPMENT path prefix and inherit a broader scope.
+CREATE OR REPLACE FUNCTION public.storage_bucket_type_ok(p_bucket text, p_entity_type text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT CASE p_bucket
+    WHEN 'evidence' THEN p_entity_type = 'TICKET'
+    WHEN 'pm-proofs' THEN p_entity_type = 'PM'
+    WHEN 'handover-docs' THEN p_entity_type = 'HANDOVER'
+    WHEN 'training-docs' THEN p_entity_type = 'TRAINING'
+    WHEN 'service-reports' THEN p_entity_type = 'TICKET'
+    WHEN 'qr-codes' THEN p_entity_type = 'EQUIPMENT'
+    ELSE false
+  END;
+$$;
+
 CREATE POLICY storage_read ON storage.objects FOR SELECT TO authenticated
   USING (
     bucket_id IN ('evidence', 'pm-proofs', 'handover-docs', 'qr-codes', 'training-docs', 'service-reports')
-    AND public.can_access_attachment(
+    AND public.storage_entity_id(name) IS NOT NULL
+    AND public.storage_bucket_type_ok(bucket_id, public.storage_entity_type(name))
+    AND private.can_access_attachment(
       public.storage_entity_type(name),
       public.storage_entity_id(name)
     )
-    AND public.storage_entity_id(name) IS NOT NULL
   );
 
 CREATE POLICY storage_insert ON storage.objects FOR INSERT TO authenticated
   WITH CHECK (
     bucket_id IN ('evidence', 'pm-proofs', 'handover-docs', 'qr-codes', 'training-docs', 'service-reports')
-    AND public.is_active_app_user()
+    AND private.is_active_app_user()
     AND public.storage_entity_id(name) IS NOT NULL
-    AND public.can_access_attachment(
+    AND public.storage_bucket_type_ok(bucket_id, public.storage_entity_type(name))
+    AND private.can_access_attachment(
       public.storage_entity_type(name),
       public.storage_entity_id(name)
     )
@@ -59,9 +79,11 @@ CREATE POLICY storage_insert ON storage.objects FOR INSERT TO authenticated
   );
 
 CREATE POLICY storage_delete ON storage.objects FOR DELETE TO authenticated
-  USING (public.is_platform_admin());
+  USING (private.is_platform_admin());
 
 REVOKE ALL ON FUNCTION public.storage_entity_type(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.storage_entity_id(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.storage_bucket_type_ok(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.storage_entity_type(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.storage_entity_id(text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.storage_bucket_type_ok(text, text) TO authenticated;

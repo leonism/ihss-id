@@ -3,7 +3,7 @@
 -- pgTAP is provided by the Supabase CLI local stack.
 
 BEGIN;
-SELECT plan(18);
+SELECT plan(22);
 
 -- ---------------------------------------------------------------------------
 -- Schema contract
@@ -40,7 +40,6 @@ SELECT ok(
     SELECT 1 FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'r'
-      AND c.relname <> '_prisma_migrations'
       AND NOT c.relrowsecurity
   ),
   'every public table has row level security enabled'
@@ -122,6 +121,17 @@ VALUES ('88888888-8888-8888-8888-888888888888',
         '22222222-2222-2222-2222-222222222222',
         '77777777-7777-7777-7777-777777777777',
         'test-admin', 'Test Admin', 'test-admin@example.test');
+
+INSERT INTO facilities (id, facility_code, name, facility_type, region_id)
+VALUES ('22222222-2222-2222-2222-222222222223', 'TEST-FAC-2', 'Other Facility', 'PUSKESMAS',
+        '11111111-1111-1111-1111-111111111111');
+
+INSERT INTO users (id, auth_user_id, facility_id, role_id, username, full_name, email)
+VALUES ('88888888-8888-8888-8888-888888888889',
+        'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        '22222222-2222-2222-2222-222222222223',
+        '77777777-7777-7777-7777-777777777777',
+        'other-admin', 'Other Admin', 'other-admin@example.test');
 
 INSERT INTO equipment (id, product_code, serial_number, product_name, category_id, facility_id, status)
 VALUES ('44444444-4444-4444-4444-444444444444', 'PC-1', 'SN-1', 'Test Device',
@@ -258,6 +268,39 @@ SELECT throws_ok(
   '42501',
   NULL,
   'audit_log rows cannot be deleted'
+);
+
+-- ---------------------------------------------------------------------------
+-- Cross-facility RLS isolation (negative authorization)
+-- ---------------------------------------------------------------------------
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
+
+SELECT is(
+  (SELECT count(*)::int FROM equipment),
+  1,
+  'facility admin reads equipment in the own facility'
+);
+
+SET LOCAL request.jwt.claim.sub = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+
+SELECT is(
+  (SELECT count(*)::int FROM equipment),
+  0,
+  'a different facility admin reads no equipment from another facility'
+);
+
+SELECT is(
+  (SELECT count(*)::int FROM users),
+  1,
+  'a facility admin reads only their own profile across facilities'
+);
+
+RESET ROLE;
+
+SELECT ok(
+  NOT has_table_privilege('anon', 'public.audit_log', 'SELECT'),
+  'anon holds no audit_log read grant'
 );
 
 SELECT * FROM finish();

@@ -28,14 +28,14 @@ CREATE TRIGGER trg_status_history_append_only
 -- uploader (or platform admin) to update their own metadata row.
 CREATE POLICY file_attachments_update ON file_attachments FOR UPDATE TO authenticated
   USING (
-    public.is_platform_admin()
-    OR (uploaded_by = public.current_app_user_id()
-        AND public.can_access_attachment(entity_type, entity_id))
+    private.is_platform_admin()
+    OR (uploaded_by = private.current_app_user_id()
+        AND private.can_access_attachment(entity_type, entity_id))
   )
   WITH CHECK (
-    public.is_platform_admin()
-    OR (uploaded_by = public.current_app_user_id()
-        AND public.can_access_attachment(entity_type, entity_id))
+    private.is_platform_admin()
+    OR (uploaded_by = private.current_app_user_id()
+        AND private.can_access_attachment(entity_type, entity_id))
   );
 
 -- A user profile must always resolve to one of the five known roles.
