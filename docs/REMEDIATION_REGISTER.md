@@ -1,0 +1,13 @@
+# Remediation Register
+
+| ID | Sev | Finding | Evidence | Fix | Status |
+|---|---|---|---|---|---|
+| RR-001 | P1 | No runtime env validation; missing prod vars would fail late | `.env.example`, no server validation | Added `server/utils/runtime-env.ts`, `server/plugins/env-check.ts`, tests | Fixed/tested |
+| RR-002 | P1 | `.env.example` included `SUPABASE_JWT_SECRET` (confusing vs ADR 0005) and missing OD-13 bucket vars | `.env.example` | Removed JWT secret; added distribution/uji-fungsi bucket vars; clarified server-only | Fixed |
+| RR-003 | P2 | No baseline security headers | `nuxt.config.ts` | Added nosniff/frame/referrer/permissions headers | Fixed |
+| RR-004 | P2 | No explicit public runtime config shape for Supabase | `nuxt.config.ts` | Added public runtimeConfig keys (empty defaults) | Fixed |
+| RR-005 | P1 | No deploy safeguard workflow | `.github/workflows/` | Added manual guarded `production-deploy.yml` (no-op, no remote supabase commands) | Fixed |
+| RR-006 | P0 | Remote migration history divergence unresolved | audit report, historical 51 vs 16 | Manifest created; remote inspection blocked (no access) | Documented/blocked |
+| RR-007 | P0 | App auth/RBAC/storage integration not implemented | codebase shell only | Not implemented (out of safe scope) | Blocked |
+| RR-008 | P1 | Audit request_id/IP/UA not populated by DB trigger | `write_audit_log()` | Documented; needs app/DB design decision | Documented |
+| RR-009 | P1 | Backup/restore not verified | no access | Runbook/checklist required before any remote action | Documented/blocked |

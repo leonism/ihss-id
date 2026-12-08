@@ -1,0 +1,25 @@
+name: Production Deploy (MANUAL / GUARDED)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_target:
+        description: "Type project ref uitozuuuvypkqdnslsij to confirm target"
+        required: true
+        type: string
+      confirm_backup:
+        description: "Type BACKUP_VERIFIED to confirm backup+restore rehearsal"
+        required: true
+        type: string
+
+jobs:
+  guard:
+    name: Guarded no-op (no remote changes)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate confirmations
+        run: |
+          test "${{ inputs.confirm_target }}" = "uitozuuuvypkqdnslsij"
+          test "${{ inputs.confirm_backup }}" = "BACKUP_VERIFIED"
+          echo "Guards acknowledged. This workflow performs NO deployment and NO remote Supabase changes."
+          echo "Use approved runbooks: docs/DEPLOYMENT_RUNBOOK.md and docs/BACKUP_RESTORE_RUNBOOK.md."
