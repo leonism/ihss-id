@@ -13,7 +13,7 @@ Consolidated technology stack information distilled from all IHSS markdown docum
     - [Architecture Overview](#architecture-overview)
     - [Frontend / Client](#frontend-client)
     - [Backend / Platform](#backend-platform)
-    - [Data / Auth / Email (Supabase)](#data-auth-email-supabase)
+    - [Data / Auth / Email (Supabase)](#backend-supabase)
     - [Realtime / Notifications](#realtime-notifications)
     - [Infrastructure / DevOps (Cloudflare)](#infrastructure-devops-cloudflare)
     - [Security / Compliance](#security-compliance)

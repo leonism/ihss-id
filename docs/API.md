@@ -1,0 +1,1271 @@
+# IHSS API Contract
+
+> **Canonical source for:** HTTP API surface, authentication and session contract, headers, envelopes, error mapping, pagination, idempotency, file lifecycle, endpoint catalogue, and the endpoint-level RBAC matrix.
+> **Behaviour:** [`PRD.md`](PRD.md). **Schema:** [`ERD.md`](ERD.md). **Policies:** [`RLS_MATRIX.md`](RLS_MATRIX.md). **Audit events:** [`AUDIT.md`](AUDIT.md). **Architecture:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
+> **Status:** Contract settled where requirements and schema agree. No endpoint is implemented; the only route in the repository is `GET /api/health`. Items that need a decision are marked **Proposed** or **Deferred** and listed in §16.
+
+## Table of Contents
+
+- [1. Scope and Authority](#1-scope-and-authority)
+- [2. Conventions](#2-conventions)
+- [3. Authentication and Session](#3-authentication-and-session)
+- [4. Headers](#4-headers)
+- [5. Envelopes](#5-envelopes)
+- [6. Error Model](#6-error-model)
+- [7. Pagination, Sorting, and Filtering](#7-pagination-sorting-and-filtering)
+- [8. Idempotency and Concurrency](#8-idempotency-and-concurrency)
+- [9. Resource Scope and Endpoint Patterns](#9-resource-scope-and-endpoint-patterns)
+- [10. Endpoint Catalogue](#10-endpoint-catalogue)
+- [11. File Lifecycle](#11-file-lifecycle)
+- [12. Internal Jobs](#12-internal-jobs)
+- [13. RBAC Matrix](#13-rbac-matrix)
+- [14. Worked Examples](#14-worked-examples)
+- [15. Reconciliation](#15-reconciliation)
+- [16. Dependencies and Unresolved Items](#16-dependencies-and-unresolved-items)
+- [17. Contract Checks](#17-contract-checks)
+
+# 1. Scope and Authority
+
+| Question | Owner |
+|---|---|
+| What the product must do | `PRD.md` |
+| What the database stores | `ERD.md` + `supabase/migrations/` |
+| Who may see which row | `RLS_MATRIX.md` + policies |
+| What the HTTP API accepts and returns | **this document** |
+| How code is organised and tested | `Implementation.md` |
+
+Rules that follow from that split:
+
+1. This document does not invent business rules. Every validation, transition, and permission below traces to a PRD requirement, a database constraint, or a trigger in the migrations.
+2. Where the PRD and the schema disagree, this document follows the executable schema and records the difference in §15.
+3. Every endpoint is `Settled`, `Proposed`, or `Deferred`.
+   - **Settled**: requirement, permission, and schema support the contract as written.
+   - **Proposed**: the contract is defined here but needs approval or a schema addition before implementation.
+   - **Deferred**: cannot be specified honestly until a listed decision closes. It is absent from `v1`; a request returns `404 NOT_FOUND`.
+4. No endpoint claims a database, RLS, or Storage behaviour that has executed. Static SQL reading only.
+
+# 2. Conventions
+
+| Rule | Value |
+|---|---|
+| Base path | `/api/v1` |
+| Transport | HTTPS only; HTTP requests are rejected by the edge |
+| Media type | `application/json; charset=utf-8`; file download returns a signed URL, not bytes |
+| Field naming | Exact SQL column names in `snake_case`; no casing transform |
+| Resource identity | `id` is a UUID string. Human codes (`ticket_number`, `batch_code`, `reference_code`, `record_code`) are read-only display values |
+| Timestamps | RFC 3339 UTC with milliseconds, e.g. `2026-12-08T09:30:00.000Z` |
+| Dates | `YYYY-MM-DD` |
+| Enums | The exact database enum labels, uppercase |
+| Nulls | A nullable field that belongs to the returned representation is `null`, never omitted. Examples in §14 may be abridged; the resource definition is authoritative |
+| PATCH semantics | An omitted field is unchanged. An explicit `null` clears a nullable field only where the PRD or schema allows it |
+| Unknown fields | Rejected with `VALIDATION_ERROR`; no silent stripping |
+| Server-owned fields | `id`, `created_at`, `updated_at`, `created_by`, `reported_by`, `uploaded_by`, `verified_by`, `verified_at`, `status` where a command owns it. A client that sends them gets `VALIDATION_ERROR` |
+| Success codes | `200` read/update, `201` create with `Location`, `202` accepted asynchronous work, `204` no content (logout, password change, mark-read) |
+| Versioning | Additive fields allowed in `v1`; removal or meaning change requires `/api/v2`; deprecated routes send `Deprecation` and `Sunset` |
+| Locale | `Accept-Language: id` (default) or `en`; `error.message` is localised and safe to display |
+
+`GET /api/health` exists today outside `v1`. It returns `{"status":"ok","service":"ihss","timestamp":"..."}` and is not part of this contract.
+
+# 3. Authentication and Session
+
+Supabase Auth is the only identity and password provider (ADR 0004). The browser never receives an access token, refresh token, or service key.
+
+## 3.1 Token placement
+
+| Item | Where it lives | Never |
+|---|---|---|
+| Access token | Server-set `ihss_access` cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, lifetime ≤ 1 hour | In a response body, URL, `localStorage`, or log |
+| Refresh token | Server-set `ihss_refresh` cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth` | Outside the auth routes |
+| CSRF token | `ihss_csrf` cookie, readable by the page, plus `X-CSRF-Token` header on unsafe methods | In a URL |
+| Service role key | Worker secret only | In any browser bundle or response |
+
+`Authorization: Bearer <jwt>` is **not accepted for user sessions in v1**. The PRD examples that show a returned JWT are superseded by this section. A personal-access-token scheme for scripts is deferred (§16).
+
+## 3.2 Session rules
+
+- Login accepts `identifier` (username or email, both unique in `users`) and `password`. Facility-code login is deferred: `facility_code` is not unique per user, so no safe mapping exists (§16).
+- The identifier is resolved to the provisioned email server-side. The client never queries the identity mapping.
+- A missing, inactive, or unprovisioned profile denies access with the same generic message as a wrong password.
+- Failed login writes `LOGIN_FAILURE`; success writes `LOGIN`. Rate limits are in §10.A.
+- Every unsafe request (`POST`, `PATCH`, `PUT`, `DELETE`) requires `X-CSRF-Token` to equal the `ihss_csrf` cookie and requires `Origin` to match the deployment origin. A mismatch returns `403 FORBIDDEN`.
+- Refresh rotates both cookies. An expired or revoked session returns `401 SESSION_EXPIRED`; the client redirects to login. It never retries indefinitely.
+- Logout revokes the Supabase session and clears all three cookies.
+- MFA is required for accounts with `users.is_super_admin` (ADR 0009) and recommended for other Platform Admins. A password-only login for such an account returns `200` with `data.mfa_required: true` and no access cookie. Only `/auth/mfa/*` is callable with the interim refresh cookie.
+- Deactivation revokes sessions. The next request returns `401 UNAUTHENTICATED`.
+- No token, password, or reset code is written to a URL, log, audit row, or error message.
+
+## 3.3 Login identifiers in requests
+
+`identifier` is the username or the email. Both are `VARCHAR` unique columns. The API never accepts `users.id` or `auth_user_id` as a login credential.
+
+# 4. Headers
+
+| Header | Direction | Required | Contract |
+|---|---|---|---|
+| `Cookie` | Request | Session endpoints | `ihss_access`, `ihss_refresh`, `ihss_csrf` |
+| `X-CSRF-Token` | Request | All unsafe methods | Must equal the `ihss_csrf` cookie |
+| `X-Request-ID` | Both | Optional | Accepted only if it matches `^[A-Za-z0-9_-]{8,64}$`; otherwise generated |
+| `Idempotency-Key` | Request | Required on endpoints marked **required** in §10 | UUID or 8–64 safe characters; scoped to actor + route |
+| `If-Match` | Request | Optional on state-changing endpoints | Weak ETag from the last `GET`; mismatch returns `409 CONFLICT` |
+| `Accept-Language` | Request | Optional | `id` or `en` |
+| `ETag` | Response | Single-resource `GET` and mutation responses | `W/"<updated_at as epoch milliseconds>"` |
+| `Location` | Response | `201` | Absolute path of the created resource |
+| `X-Request-ID` | Response | Always | Echoes or supplies the correlation id |
+| `Retry-After` | Response | `429`, `503` | Seconds |
+| `Deprecation`, `Sunset` | Response | Deprecated routes | RFC 8594 / RFC 9745 values |
+
+Cookies use `HttpOnly` and `Secure` as stated in §3.1. `SameSite=Lax` on the access cookie allows top-level navigation back into the app.
+
+# 5. Envelopes
+
+These are the canonical envelopes from `Implementation.md` §4, restated because this document now owns the wire contract.
+
+## 5.1 Success
+
+```json
+{
+  "success": true,
+  "data": {},
+  "meta": {
+    "request_id": "req_01JABCDEF",
+    "timestamp": "2026-12-08T09:30:00.000Z"
+  }
+}
+```
+
+`204` responses have no body. `202` responses return `{ "success": true, "data": { "job_id": "...", "status": "QUEUED" }, "meta": {...} }`.
+
+## 5.2 Error
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Data yang dikirim tidak valid.",
+    "details": [
+      { "field": "serial_number", "code": "REQUIRED", "message": "Nomor seri wajib diisi." }
+    ]
+  },
+  "meta": {
+    "request_id": "req_01JABCDEF",
+    "timestamp": "2026-12-08T09:30:00.000Z"
+  }
+}
+```
+
+- Exactly one `error.code` per response.
+- `details` appears only for `VALIDATION_ERROR` and field-level `409` conflicts.
+- `message` is localised and safe to show. Internal text, stack traces, SQL, constraint names, and storage paths never reach the client.
+- A failed request has no `data` member.
+
+## 5.3 List metadata
+
+```json
+{
+  "success": true,
+  "data": [],
+  "meta": {
+    "request_id": "req_01JABCDEF",
+    "timestamp": "2026-12-08T09:30:00.000Z",
+    "pagination": { "page": 1, "page_size": 25, "total": 132, "total_pages": 6 }
+  }
+}
+```
+
+Cursor mode replaces `pagination` with `{ "page_size": 25, "next_cursor": "eyJpZCI6..." }` and omits `total`.
+
+# 6. Error Model
+
+## 6.1 Codes
+
+| HTTP | Code | Meaning | Retry |
+|---|---|---|---|
+| 400 | `VALIDATION_ERROR` | Shape, type, format, unknown field, or missing required field | No |
+| 401 | `UNAUTHENTICATED` | No session, invalid cookie, or inactive profile | No; go to login |
+| 401 | `SESSION_EXPIRED` | Access token expired or revoked | Refresh once, then login |
+| 403 | `FORBIDDEN` | Authenticated but lacking permission or scope; includes CSRF mismatch | No |
+| 404 | `NOT_FOUND` | Missing **or** invisible to this caller. Used for every out-of-scope read so existence does not leak | No |
+| 409 | `CONFLICT` | Stale `If-Match`, idempotency key reused with a different body, or offline replay against changed state | Reload, then reapply |
+| 409 | `DUPLICATE_RECORD` | A unique business key already exists | No |
+| 409 | `INVALID_TRANSITION` | Lifecycle edge not allowed | No |
+| 413 | `PAYLOAD_TOO_LARGE` | Body or file over the limit | No |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | MIME type or `Content-Type` not allowed | No |
+| 422 | `BUSINESS_RULE_VIOLATION` | Shape valid, domain rule or trigger gate rejected it | No |
+| 429 | `RATE_LIMITED` | Attempt limit exceeded; `Retry-After` set | After the delay |
+| 500 | `INTERNAL_ERROR` | Unexpected failure; `request_id` logged | Yes, once, same idempotency key |
+| 503 | `DEPENDENCY_UNAVAILABLE` | Database, Auth, or Storage unavailable; `Retry-After` set | After the delay |
+
+## 6.2 Trigger-to-API mapping
+
+The catalogue in §6.1 and the trigger definitions in `20261207091100_triggers.sql` produce this table. Endpoint cards cite it directly.
+
+| Trigger exception | API code | HTTP |
+|---|---|---|
+| `INVALID_EQUIPMENT_TRANSITION`, `INVALID_TICKET_TRANSITION` | `INVALID_TRANSITION` | 409 |
+| `LIFECYCLE_GATE` | `BUSINESS_RULE_VIOLATION` | 422 |
+| `TRANSITION_REASON_REQUIRED` | `VALIDATION_ERROR` | 400 |
+| `TICKET_CLOSURE_REQUIRES_BA_PENYELESAIAN` | `BUSINESS_RULE_VIOLATION` | 422 |
+| `TICKET_FOLLOWUP_REQUIRED` | `BUSINESS_RULE_VIOLATION` | 422 |
+| `TICKET_EQUIPMENT_FACILITY_MISMATCH`, `TICKET_MUST_START_PENDING` | `VALIDATION_ERROR` | 400 |
+| `DISTRIBUTION_RECEIPT_INCOMPLETE` | `VALIDATION_ERROR` | 400 |
+| `HANDOVER_DOCUMENTS_REQUIRED`, `HANDOVER_VERIFIER_REQUIRED` | `BUSINESS_RULE_VIOLATION` | 422 |
+| `FUNCTIONAL_TEST_VERIFY_REQUIRES_LULUS`, `TRAINING_VERIFICATION_CANNOT_BE_REVOKED`, `FUNCTIONAL_TEST_VERIFICATION_CANNOT_BE_REVOKED` | `BUSINESS_RULE_VIOLATION` | 422 |
+| `FUNCTIONAL_TEST_VERIFIED_IMMUTABLE`, `TRAINING_VERIFIED_IMMUTABLE` | `CONFLICT` | 409 |
+| unique violation (`23505`) | `DUPLICATE_RECORD` | 409 |
+| foreign key (`23503`), check (`23514`) without a named trigger | `VALIDATION_ERROR` | 400 |
+| append-only (`42501` on `audit_log`, `equipment_status_history`) | `FORBIDDEN` | 403 |
+
+Mapping rules:
+
+1. The service translates by exception code and a fixed prefix match. It never forwards `SQLERRM` text.
+2. An unmapped database error becomes `500 INTERNAL_ERROR` with the `request_id`; the raw error goes to logs only.
+3. RLS rejects a write by affecting zero rows. That is reported as `404 NOT_FOUND`, not `403`, so a caller cannot probe which rows exist.
+
+## 6.3 Rate limits
+
+| Route | Limit | Scope |
+|---|---|---|
+| `POST /auth/login` | 5 failures / 15 min per identifier, 20 failures / 15 min per IP | Failure only |
+| `POST /auth/password/forgot` | Per-identifier and per-IP limit configured in middleware; no number is fixed by the PRD | All attempts |
+| Other routes | Per-actor request limit configured in middleware | Not numerically fixed in the PRD; no endpoint may claim a specific number until set |
+
+# 7. Pagination, Sorting, and Filtering
+
+- Page mode: `?page=1&page_size=25`; default 25, maximum 100. Out-of-range values return `VALIDATION_ERROR`.
+- Cursor mode: `?cursor=<opaque>&page_size=25` for feeds above 10,000 rows. Cursors are opaque; clients do not construct them.
+- Sorting: `?sort=-created_at`. A leading `-` means descending. Each endpoint lists its allowed sort fields; any other value returns `VALIDATION_ERROR`.
+- Filters are explicit query parameters validated by a strict schema. Unknown filters return `VALIDATION_ERROR`. There is no generic `q` where an endpoint does not list one.
+- `page_size` above the maximum is rejected, not clamped, so a client cannot believe it received everything.
+
+# 8. Idempotency and Concurrency
+
+## 8.1 Idempotency
+
+- Mutating endpoints accept `Idempotency-Key`; endpoints marked **required** in §10 reject a request without one using `VALIDATION_ERROR`.
+- The key is bound to actor, route, and request-body hash for 24 hours.
+- Same key + same body returns the stored response, including its original `meta.request_id`.
+- Same key + different body returns `409 CONFLICT`.
+- Offline replay always sends the key it queued with.
+- Jobs use deterministic keys (`sla:{ticket_id}:{deadline}`) and never share them with HTTP keys.
+- **Gap:** no durable idempotency store exists in the schema. Until one is chosen (OD-11), no endpoint may claim replay safety in production. The contract is defined; the storage is not.
+
+## 8.2 Concurrency
+
+- Single-resource `GET` and mutation responses carry `ETag: W/"<updated_at epoch ms>"`.
+- Mutations that can overwrite user work accept `If-Match`. A mismatch returns `409 CONFLICT` with `details` describing the stale field and the current value:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "CONFLICT",
+    "message": "Data sudah berubah. Muat ulang lalu ulangi.",
+    "details": [
+      { "field": "updated_at", "code": "STALE", "expected": "1765181400000", "current": "1765181523000" }
+    ]
+  },
+  "meta": { "request_id": "req_01JABCDEF", "timestamp": "2026-12-08T09:30:00.000Z" }
+}
+```
+
+- Commands that are pure state transitions (`.../status`, `.../verify`, `.../complete`, `.../resolve`) do not accept `If-Match`; the trigger's current-state check is the guard and returns `409 INVALID_TRANSITION`.
+
+# 9. Resource Scope and Endpoint Patterns
+
+## 9.1 Scope vocabulary
+
+| Scope | Predicate |
+|---|---|
+| `national` | `PLATFORM_ADMIN` or `KEMENKES` |
+| `jurisdiction` | Dinas: `has_region_access(row.region_id)`; a ticket or equipment resolves through its facility's region |
+| `facility` | `can_access_facility(row.facility_id)` |
+| `assigned` | Field Engineer with an active `engineer_facility_assignments` row |
+| `own` | `row.user_id = current_app_user_id()`, or the ticket/message/document ownership rule |
+| `none` | No read and no write |
+
+The database is authoritative. A service check that disagrees with RLS is a bug; RLS wins and reports `404`.
+
+## 9.2 Standard list contract
+
+These attributes apply to every list endpoint in §10 and are not repeated per row.
+
+| Aspect | Contract |
+|---|---|
+| Method / path | `GET /<collection>` |
+| Auth | Session cookie + CSRF only for unsafe methods |
+| Permission | Stated in the group table |
+| Scope | Stated in the group table; enforced by RLS and repeated in the repository query |
+| Headers | Standard (§4). No `Idempotency-Key` |
+| Success | `200`, `data` array, `meta.pagination` or `next_cursor` |
+| Errors | Baseline set + resource filters |
+| Audit | None for list reads (AUDIT.md §3.3) |
+| Side effects | None |
+| Idempotency | Not applicable |
+| Acceptance | A caller outside scope sees an empty array or `404` for a direct id; never another tenant's row count |
+
+**Baseline error set for every authenticated endpoint:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `401 SESSION_EXPIRED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `429 RATE_LIMITED`, `500 INTERNAL_ERROR`, `503 DEPENDENCY_UNAVAILABLE`. Endpoint cards list only additional codes.
+
+## 9.3 Standard detail contract
+
+`GET /<collection>/{id}`: same auth and scope as the list, returns one object or `404`, carries `ETag`, no audit, no side effects.
+
+## 9.4 Standard write contract
+
+- `POST /<collection>` returns `201` + `Location` + the created object.
+- `PATCH /<collection>/{id}` returns `200` + the updated object. Unknown or server-owned fields are rejected.
+- No `DELETE` is exposed for operational records. The database revokes delete on reference and operational tables; deactivation is a state change, not a delete.
+- Every successful write is audited once. A row change is captured by the row trigger; the PRD's logical event names (`TICKET_CREATED`, `USER_CREATED`, `ROLE_ASSIGNED`, `DISTRIBUTION_RECEIPT_CONFIRMED`, and similar) are labels for that trigger row, not extra inserts.
+- `audit_log.action` has only six enum values: `CREATE`, `UPDATE`, `DELETE`, `STATUS_CHANGE`, `LOGIN`, `FILE_UPLOAD`. A logical event that shares one of them is distinguished by `table_name` and `after_data.event`. [`AUDIT.md` §3.2](AUDIT.md#32-service-events-no-row-change) holds the exact mapping.
+- A command that changes several rows produces one row-trigger event per changed row. It does not add a summary row.
+
+# 10. Endpoint Catalogue
+
+Status legend: **S** settled, **P** proposed, **D** deferred.
+
+## 10.A Authentication and Session
+
+Module: PRD N.1. Permission: public or `auth.session`.
+
+| # | Endpoint | Status | Auth | Notes |
+|---|---|---|---|---|
+| A1 | `POST /auth/login` | S | Public | Sets cookies; never returns tokens |
+| A2 | `POST /auth/logout` | S | Session | Revokes session, clears cookies |
+| A3 | `POST /auth/refresh` | S | Refresh cookie | Rotates both cookies |
+| A4 | `GET /auth/session` | S | Session | Current user, role, scope, permissions |
+| A5 | `POST /auth/password` | S | Session | Current + new password |
+| A6 | `POST /auth/password/forgot` | S | Public | Always `202` |
+| A7 | `POST /auth/password/reset` | S | Public (recovery code) | Completes reset |
+| A8 | `POST /auth/mfa/enroll` | S | Session | Returns enrolment challenge |
+| A9 | `POST /auth/mfa/verify` | S | Interim session | Verifies factor, completes login |
+
+### A1 `POST /auth/login`
+
+- **Purpose / permission / scope:** establish a session. Public, no scope.
+- **Headers:** `Content-Type`, optional `X-Request-ID`. No CSRF (no session yet).
+- **Body:** `{ "identifier": "santi.puskesmas1", "password": "..." }`. `identifier` required, ≤100 chars (PRD N.1); `password` required, length bound enforced by the identity provider.
+- **Validation:** identifier matched case-insensitively against `users.username` or `users.email`; profile must exist with `is_active = true`; failure is generic.
+- **Success:** `200` with `data` = session summary (§14.1), `Set-Cookie` × 3. If MFA is required: `200` with `{ "mfa_required": true, "enrollment_required": false }` and only the interim refresh cookie.
+- **Errors:** `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `429 RATE_LIMITED`.
+- **Audit:** `LOGIN` (service, `table_name = auth`) or `LOGIN_FAILURE`.
+- **Side effects:** session created; failure counters incremented.
+- **Idempotency:** not applicable.
+- **Acceptance:** correct credentials create a session; wrong credentials return one generic message; a deactivated user cannot log in; no token appears in the body, URL, or log.
+
+### A2 `POST /auth/logout`
+
+- **Purpose / permission / scope:** revoke the session. `auth.session`, own session.
+- **Headers:** CSRF required.
+- **Body:** none.
+- **Success:** `204`, cookies cleared.
+- **Errors:** baseline.
+- **Audit:** `LOGOUT`.
+- **Side effects:** Supabase session revoked; offline queue purged client-side.
+- **Idempotency:** safe to repeat.
+- **Acceptance:** the old cookies no longer authenticate; repeat logout still returns `204`.
+
+### A3 `POST /auth/refresh`
+
+- **Purpose / permission / scope:** rotate an expired access cookie. Refresh cookie, own session.
+- **Headers:** CSRF required; the `ihss_csrf` cookie outlives an expired access cookie.
+- **Body:** none.
+- **Success:** `200` with the session summary and rotated cookies.
+- **Errors:** `401 SESSION_EXPIRED` when the refresh token is invalid or revoked.
+- **Audit:** none; refresh is not a business event.
+- **Side effects:** new access and refresh cookies.
+- **Acceptance:** an expired access token refreshes once; a replayed old refresh token fails.
+
+### A4 `GET /auth/session`
+
+- **Purpose / permission / scope:** return the caller's identity, role, facility, region, jurisdictions, active assignments, and permission keys. `auth.session`, own.
+- **Success:** `200` with `data` = session summary + `permissions: string[]`.
+- **Errors:** baseline.
+- **Side effects:** none.
+- **Acceptance:** a permission the role does not hold never appears; a deactivated user gets `401`.
+
+### A5 `POST /auth/password`
+
+- **Body:** `{ "current_password": "...", "new_password": "..." }`. The new password must satisfy the identity provider policy and differ from the current one.
+- **Success:** `204`.
+- **Errors:** `400 VALIDATION_ERROR` (a wrong current password is reported on `current_password` to avoid an oracle), `401 UNAUTHENTICATED` when the session is gone.
+- **Audit:** `PASSWORD_CHANGE`.
+- **Side effects:** other sessions for the user are revoked.
+- **Idempotency:** not applicable.
+- **Acceptance:** the new password works; the old one fails; no password value appears in audit.
+
+### A6 `POST /auth/password/forgot`
+
+- **Body:** `{ "identifier": "..." }`.
+- **Success:** `202` for any well-formed identifier, whether or not it exists.
+- **Errors:** `400 VALIDATION_ERROR`, `429 RATE_LIMITED`.
+- **Audit:** none (no account enumeration signal).
+- **Acceptance:** response time and body do not differ between a known and unknown identifier.
+
+### A7 `POST /auth/password/reset`
+
+- **Body:** `{ "code": "<recovery code>", "password": "..." }`.
+- **Success:** `204`.
+- **Errors:** `400 VALIDATION_ERROR` for an invalid or expired code.
+- **Audit:** `PASSWORD_CHANGE`.
+- **Acceptance:** a used code fails; the reset revokes existing sessions.
+
+### A8 `POST /auth/mfa/enroll`
+
+- **Body:** none. Returns `{ "factor_id": "...", "qr_svg": "...", "secret": "..." }` once, never again.
+- **Errors:** `403 FORBIDDEN` if a verified factor already exists.
+- **Audit:** none until verified.
+- **Acceptance:** the secret is never returned by any later call.
+
+### A9 `POST /auth/mfa/verify`
+
+- **Body:** `{ "factor_id": "...", "code": "123456" }`.
+- **Success:** `200` + session summary + full cookies.
+- **Errors:** `400 VALIDATION_ERROR` for a wrong or expired code.
+- **Audit:** `MFA_ENROLLED` only when this call completes a first enrolment; a login challenge writes no second event.
+- **Acceptance:** a super-admin cannot obtain an access cookie without a verified factor.
+
+## 10.B Users and Access Administration
+
+Module: PRD N.2. Permissions: `user.read`, `user.create`, `user.update`, `user.deactivate`, `user.role.assign`, `user.scope.assign`.
+
+All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, which is `own`. Only a super-admin may create or modify a `PLATFORM_ADMIN`; no user may change their own role; the last super-admin cannot be demoted or deactivated.
+
+| # | Endpoint | Status | Permission | Body / query |
+|---|---|---|---|---|
+| B1 | `GET /users` | S | `user.read` | `role`, `facility_id`, `region_id`, `is_active`, `q`, `sort` (`full_name`, `created_at`), pagination |
+| B2 | `POST /users` | S | `user.create` | profile fields below |
+| B3 | `GET /users/{id}` | S | `user.read` | — |
+| B4 | `PATCH /users/{id}` | S | `user.update` | `full_name`, `phone`, `email` |
+| B5 | `PUT /users/{id}/role` | S | `user.role.assign` | `{ "role_name": "...", "reason": "..." }` |
+| B6 | `PUT /users/{id}/scope` | S | `user.scope.assign` | `{ "facility_id": null, "region_id": null, "jurisdiction_ids": [], "assignment_facility_ids": [], "reason": "..." }` |
+| B7 | `POST /users/{id}/deactivate` | S | `user.deactivate` | `{ "reason": "..." }` |
+| B8 | `POST /users/{id}/reactivate` | S | `user.update` | none |
+| B9 | `PATCH /users/me` | S | `profile.update` | `full_name`, `phone` only |
+
+### B2 `POST /users`
+
+- **Purpose:** create an Auth identity and its `users` profile in one command.
+- **Headers:** CSRF; `Idempotency-Key` **required**.
+- **Body:** `{ "username", "full_name", "email", "phone", "role_name", "facility_id", "region_id", "jurisdiction_ids": [], "assignment_facility_ids": [] }`.
+- **Validation:** username and email unique; email format; role one of the five; `FACILITY_ADMIN` requires `facility_id`; `DINAS_KESEHATAN` requires at least one jurisdiction; `FIELD_ENGINEER` is expected to have at least one active assignment, and PRD N.2 permits none only with a warning.
+- **Success:** `201` + `Location` + the user object.
+- **Errors:** `409 DUPLICATE_RECORD`, `403 FORBIDDEN` (non-super-admin targeting `PLATFORM_ADMIN`), `422 BUSINESS_RULE_VIOLATION`.
+- **Audit:** one `CREATE` on `users` by trigger. `USER_CREATED`, `ROLE_ASSIGNED`, and `SUPER_ADMIN_GRANTED` are labels for that row, not extra rows.
+- **Side effects:** Supabase invite email; no password is stored in the app schema.
+- **Acceptance:** the invite arrives; a duplicate username or email is rejected; the role takes effect on the next request; one audit row per change.
+
+### B5 `PUT /users/{id}/role`
+
+- **Validation:** reason required; not self; target `PLATFORM_ADMIN` requires super-admin actor; the last active super-admin cannot be demoted.
+- **Success:** `200` + user.
+- **Errors:** `403 FORBIDDEN`, `422 BUSINESS_RULE_VIOLATION` (last super-admin), `409 CONFLICT` (concurrent change).
+- **Audit:** one `UPDATE` on `users` by trigger, with `before_data.role_id` and `after_data.role_id`; `ROLE_REVOKED` / `ROLE_ASSIGNED` are labels for that row.
+- **Acceptance:** the new role is reflected in `/auth/session` on the next request; every change is audited once.
+
+### B6 `PUT /users/{id}/scope`
+
+- **Validation:** facility and region must exist; jurisdiction rows must be unique; assignment facilities must exist; a Dinas user must keep at least one jurisdiction; reason required.
+- **Success:** `200` + user with scope.
+- **Errors:** `400 VALIDATION_ERROR`, `422 BUSINESS_RULE_VIOLATION`.
+- **Audit:** one trigger row per changed row in `users`, `user_jurisdictions`, and `engineer_facility_assignments`; `SCOPE_CHANGED` is the logical label.
+- **Side effects:** replaces the supplied scope lists in one transaction. Omitted lists are unchanged.
+- **Acceptance:** removed scope stops access on the next request.
+
+### B7 `POST /users/{id}/deactivate`
+
+- **Validation:** reason required; not self; last super-admin protected.
+- **Success:** `200` + user with `is_active = false`.
+- **Audit:** `UPDATE` on `users` (`is_active`); `USER_DEACTIVATED` is the logical label.
+- **Side effects:** sessions revoked; assignments remain but are inactive for authorization because the profile is inactive.
+- **Acceptance:** the next request from that user returns `401`; reactivation restores access.
+
+## 10.C Guidance Hub (Panduan)
+
+Module: PRD N.3. Permission: `guidance.read`, `guidance.manage`. **Status: D — deferred.**
+
+| # | Endpoint | Status | Reason |
+|---|---|---|---|
+| C1 | `GET /guidance` | D | No guidance table in the 21-table baseline |
+| C2 | `GET /guidance/{id}` | D | Same |
+| C3 | `POST /guidance` | D | Same; needs publish state and version model |
+| C4 | `PATCH /guidance/{id}` | D | Same |
+
+Blocking facts, stated so nobody implements a fake contract:
+
+1. `file_attachments.entity_type` allows `EQUIPMENT`, `TICKET`, `PM`, `HANDOVER`, `DISTRIBUTION`, `TRAINING`, `UJI_FUNGSI`; there is no `GUIDANCE`.
+2. `file_attachments.mime_type` does not allow `video/mp4`, which PRD N.3 requires for videos.
+3. There is no table for guidance documents, categories, publish state, or versions.
+4. Therefore the module cannot be served by `file_attachments` plus a bucket without a schema change. See OD-12 and §16.
+5. Until then, `/guidance` is not registered and returns `404`.
+
+## 10.D Dashboard and Reports
+
+Module: PRD N.4. Permissions: `dashboard.read`, `report.read`, `report.export`, scoped as `own facility`, `assigned`, `jurisdiction`, or `national`.
+
+| # | Endpoint | Status | Permission | Query |
+|---|---|---|---|---|
+| D1 | `GET /dashboard/summary` | S | `dashboard.read` | `from`, `to`, `facility_id`, `category_id` |
+| D2 | `GET /reports/equipment-status` | S | `report.read` | `from`, `to`, `facility_id`, `status`, `category_id` |
+| D3 | `GET /reports/downtime` | S | `report.read` | `from`, `to`, `facility_id`, `status` |
+| D4 | `GET /reports/pm-compliance` | S | `report.read` | `from`, `to`, `facility_id` |
+| D5 | `GET /reports/aspak-export` | S (≤5,000 rows) | `report.export` | `facility_id`, `region_id` |
+| D6 | `POST /exports` | P | `report.export` | `{ "report": "...", "format": "csv\|pdf", "filters": {...} }` |
+| D7 | `GET /exports/{id}` | P | `report.export` | — |
+
+### D1–D4 Read contract
+
+- **Validation:** `from` and `to` required as dates; `to >= from`; range ≤ 366 days; `facility_id` must be inside the caller's scope; unknown filters rejected.
+- **Success:** `200` with `data.metrics[]`, each carrying `key`, `value`, `unit`, `denominator`, `period`, and `available`.
+- **Unavailable metrics:** return `available: false` with `reason`. Utilization (OD-04) and national coverage (OD-03) are never returned as a number. No zero-filled chart.
+- **Errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`.
+- **Audit:** none for reads.
+- **Acceptance:** a Facility Admin sees own-facility data only; Dinas sees jurisdiction only; an empty dataset returns `available: true` with `value: null` and an explicit empty marker, not a fabricated zero.
+
+### D5 `GET /reports/aspak-export`
+
+- **Success:** `200` with `Content-Type: text/csv` is **not** used; the envelope carries `{ "row_count": 812, "download_url": "https://...", "expires_at": "..." }` because all responses use the JSON envelope.
+- **Limit:** up to 5,000 rows inline. Above 5,000 the endpoint returns `422 BUSINESS_RULE_VIOLATION` with `details.code = EXPORT_TOO_LARGE` and the client must use D6.
+- **Audit:** `EXPORT_REQUESTED` and `EXPORT_COMPLETED`.
+- **Acceptance:** the CSV columns match the approved ASPAK template; unavailable values are empty, not invented.
+
+### D6 `POST /exports` — **Proposed**
+
+- **Body:** report key, format, filters.
+- **Success:** `202` with `job_id` and `status`.
+- **Blocker:** no export job store exists. `file_attachments.entity_type` has no `EXPORT`; the queue message type is not implemented. OD-11 covers the durable store. Until it closes, only D5 is implementable.
+
+## 10.E Distribution and Delivery Receipt
+
+Module: PRD N.5. Permissions: `distribution.read`, `distribution.create`, `distribution.update`, `distribution.receipt.confirm`.
+
+| # | Endpoint | Status | Permission | Body / query |
+|---|---|---|---|---|
+| E1 | `GET /distributions` | S | `distribution.read` | `facility_id`, `status`, `from`, `to`, `q` (batch code / resi), `sort` (`dispatch_date`, `created_at`) |
+| E2 | `POST /distributions` | S | `distribution.create` | batch + items below |
+| E3 | `GET /distributions/{id}` | S | `distribution.read` | include items and equipment summary |
+| E4 | `PATCH /distributions/{id}` | S | `distribution.update` | `carrier`, `estimated_delivery_date`, `resi_number` while `ON_DELIVERY` |
+| E5 | `POST /distributions/{id}/items` | S | `distribution.update` | `{ "equipment_ids": [] }` |
+| E6 | `DELETE /distributions/{id}/items/{item_id}` | S | `distribution.update` | while `ON_DELIVERY` only |
+| E7 | `POST /distributions/{id}/receipt` | S | `distribution.receipt.confirm` | receipt fields below |
+
+No `PUT /distributions/{id}/status` is exposed: dispatch is implied by creation (`ON_DELIVERY`), and `SELESAI` is reachable only through E7. This prevents skipping the receipt guard.
+
+### E2 `POST /distributions`
+
+- **Headers:** CSRF; `Idempotency-Key` **required**.
+- **Body:** `{ "batch_code", "resi_number", "carrier", "facility_id", "dispatch_date", "estimated_delivery_date", "equipment_ids": [] }`.
+- **Validation:** `batch_code` unique; `resi_number` and `dispatch_date` required; facility must be in scope of the actor (Platform Admin: national); every equipment id must exist, be in `PENDING_DELIVERY`, and not belong to another open batch (`distribution_items.equipment_id` is unique); at least one item.
+- **Success:** `201` + `Location` + distribution with items.
+- **Errors:** `409 DUPLICATE_RECORD`, `422 BUSINESS_RULE_VIOLATION` (equipment already in an open batch or wrong status).
+- **Audit:** `CREATE` rows on `distributions` and `distribution_items`. `DISTRIBUTION_CREATED` / `DISTRIBUTION_DISPATCHED` are labels, not extra rows.
+- **Side effects:** equipment stays `PENDING_DELIVERY` until receipt; dispatch notice queued.
+- **Acceptance:** a Facility Admin gets `403`; an equipment id in two open batches is rejected; one audit row per created row.
+
+### E7 `POST /distributions/{id}/receipt`
+
+- **Headers:** CSRF; `Idempotency-Key` **required**; optional `If-Match`.
+- **Body:** `{ "actual_delivery_date", "receiver_name", "receiver_jabatan", "receiver_phone", "receiver_email", "receiver_notes", "receipt_file_id" }`.
+- **Validation:** actor is the destination Facility Admin or Platform Admin; distribution is `ON_DELIVERY`; `actual_delivery_date >= dispatch_date`; `receiver_name`, `receiver_jabatan`, `receiver_phone`, `actual_delivery_date`, and a registered `receipt_file_id` are required (PRD N.5; trigger `guard_distribution_receipt` enforces the date, name, and object path); file must be a PDF/JPG/PNG within limits.
+- **Storage dependency:** no bucket maps to `entity_type = DISTRIBUTION`, so M1 cannot issue an upload intent for this file until OD-13 closes. The trigger cannot be satisfied without a receipt object path. This endpoint is contract-complete but **not implementable** yet.
+- **Success:** `200` + distribution with `status: "SELESAI"` and `receipt_object_path`; `ETag`.
+- **Errors:** `400 VALIDATION_ERROR` (`DISTRIBUTION_RECEIPT_INCOMPLETE`), `409 INVALID_TRANSITION` (already `SELESAI`), `409 CONFLICT` (stale `If-Match`), `404 NOT_FOUND` (other facility).
+- **Audit:** `STATUS_CHANGE` on `distributions`; equipment `STATUS_CHANGE` rows from the receipt trigger; `FILE_UPLOAD` at registration. `DISTRIBUTION_RECEIPT_CONFIRMED` labels the distribution row.
+- **Side effects (trigger `apply_distribution_receipt`):** every item of this batch in `ON_DELIVERY` becomes `DELIVERED` with `status_reason` naming the batch. Equipment in another status is untouched. Confirmation mail to Platform Admin queued.
+- **Acceptance:** confirming twice returns `409`; equipment status becomes `DELIVERED` exactly once; a receipt without a file is rejected; a Facility Admin cannot confirm another facility's batch.
+
+## 10.F Functional Testing (Uji Fungsi)
+
+Module: PRD N.6. Permissions: `test.read`, `test.record`, `test.verify`.
+
+| # | Endpoint | Status | Permission | Body / query |
+|---|---|---|---|---|
+| F1 | `GET /functional-tests` | S | `test.read` | `equipment_id`, `facility_id`, `test_result`, `verified`, `sort` (`created_at`) |
+| F2 | `POST /functional-tests` | S | `test.record` | attempt fields below |
+| F3 | `GET /functional-tests/{id}` | S | `test.read` | includes equipment summary |
+| F4 | `PATCH /functional-tests/{id}/installation` | S | `test.record` | `installation_result`, `actual_installation_date`, `installation_doc_file_id`, `notes` |
+| F5 | `PATCH /functional-tests/{id}/result` | S | `test.record` | `test_result`, `actual_test_date`, `test_doc_file_id`, `notes` |
+| F6 | `POST /functional-tests/{id}/verify` | S | `test.verify` | none |
+
+### F2 `POST /functional-tests`
+
+- **Headers:** CSRF; `Idempotency-Key` **required**.
+- **Body:** `{ "equipment_id", "facility_id", "target_installation_date", "target_test_date", "technician_id" }`.
+- **Validation:** equipment exists and its facility equals `facility_id`; actor is an assigned Field Engineer or Platform Admin; no other unverified attempt for the equipment; `reference_code` is server-generated in the form `UF-<YYYYMMDD>-<seq>` and rejected if supplied.
+- **Success:** `201` + `Location`.
+- **Errors:** `422 BUSINESS_RULE_VIOLATION`, `403 FORBIDDEN` (unassigned facility), `409 DUPLICATE_RECORD`.
+- **Audit:** one `CREATE` on `functional_tests` and one on `file_attachments`; `FUNCTIONAL_TEST_CREATED` and `FILE_UPLOAD` label them.
+- **Acceptance:** a failed attempt is kept; a retry creates a new row; attempt history shows every try.
+
+### F4 / F5
+
+- **Storage dependency:** no bucket maps to `entity_type = UJI_FUNGSI`, so installation and test documents cannot be uploaded until OD-13 closes. The endpoints are contract-complete but **not implementable** with document evidence yet.
+- **Validation:** installation document required before a result (PRD N.6); result required; a `GAGAL` result requires `notes`; a verified attempt rejects every change (trigger `stamp_functional_test_verification`); `installation_result` and `test_result` accept only `LULUS`, `GAGAL`, `PENDING`.
+- **Success:** `200` + attempt + `ETag`.
+- **Errors:** `409 CONFLICT` (`..._VERIFIED_IMMUTABLE`), `400 VALIDATION_ERROR`, `422 BUSINESS_RULE_VIOLATION`.
+- **Audit:** `UPDATE` on `functional_tests`; `FUNCTIONAL_TEST_RESULT_RECORDED` labels that row.
+- **Side effects:** none automatic; lifecycle advancement is a separate equipment transition.
+
+### F6 `POST /functional-tests/{id}/verify`
+
+- **Validation:** actor is Platform Admin; `test_result = 'LULUS'`; not already verified; sets `verified_by` and `verified_at` server-side.
+- **Success:** `200` + attempt.
+- **Errors:** `422 BUSINESS_RULE_VIOLATION` (`VERIFY_REQUIRES_LULUS`), `409 CONFLICT` (already verified), `403 FORBIDDEN`.
+- **Audit:** `UPDATE` on `functional_tests`; `FUNCTIONAL_TEST_VERIFIED` labels that row.
+- **Acceptance:** verification cannot be revoked; the verified row rejects later edits; the lifecycle gate for `TRAINING` now passes.
+
+## 10.G Training (Pelatihan)
+
+Module: PRD N.7. Permissions: `training.read`, `training.schedule`, `training.record`, `training.verify`.
+
+| # | Endpoint | Status | Permission | Body / query |
+|---|---|---|---|---|
+| G1 | `GET /trainings` | S | `training.read` | `equipment_id`, `facility_id`, `status`, `sort` (`scheduled_date`, `created_at`) |
+| G2 | `POST /trainings` | S | `training.schedule` | `equipment_id`, `facility_id`, `trainer_name`, `scheduled_date` |
+| G3 | `GET /trainings/{id}` | S | `training.read` | — |
+| G4 | `PATCH /trainings/{id}` | S | `training.schedule` | `trainer_name`, `scheduled_date` while not `LULUS`/`GAGAL` |
+| G5 | `PATCH /trainings/{id}/outcome` | S | `training.record` | `status`, `actual_date`, `training_doc_file_id`, `notes` |
+| G6 | `POST /trainings/{id}/verify` | S | `training.verify` | none |
+
+- **G2 validation:** equipment has a verified `LULUS` functional test (PRD N.7), which is the rule that blocks training before testing; `scheduled_date` not in the past for a new schedule; actor is an assigned Field Engineer or Platform Admin.
+- **G5 validation:** `status` in `MENUNGGU_JADWAL`, `TERJADWAL`, `LULUS`, `GAGAL`, `BELUM_DILAKSANAKAN`; `LULUS`/`GAGAL` require `actual_date` (constraint `trainings_completion_required`); `GAGAL` requires `notes`; a verified row rejects every change (trigger `stamp_training_verification`).
+- **Success:** `200/201` + training; `ETag`.
+- **Errors:** `422 BUSINESS_RULE_VIOLATION` (no verified test), `409 CONFLICT` (verified immutable), `400 VALIDATION_ERROR`.
+- **Audit:** `CREATE`/`UPDATE`/`STATUS_CHANGE` rows on `trainings`; the three names label them.
+- **Acceptance:** training before a verified test is impossible; retraining preserves the failed record; a failed training keeps the equipment out of handover.
+
+## 10.H Handover (Serah Terima)
+
+Module: PRD N.8. Permissions: `handover.read`, `handover.manage`, `handover.complete`.
+
+| # | Endpoint | Status | Permission | Body |
+|---|---|---|---|---|
+| H1 | `GET /handovers` | S | `handover.read` | query: `facility_id`, `status` |
+| H2 | `POST /handovers` | S | `handover.manage` | `equipment_id`, `facility_id` |
+| H3 | `GET /handovers/{id}` | S | `handover.read` | — |
+| H4 | `PATCH /handovers/{id}` | S | `handover.manage` | `sttb_file_id`, `basto_file_id`, `ba_aspak_file_id` |
+| H5 | `POST /handovers/{id}/complete` | S | `handover.complete` | `verified_by` is server-set; `completed_at` server-set |
+
+- **H2 validation:** passing training exists; one handover per equipment (`handovers.equipment_id` unique); actor is Platform Admin. Creating the row does not change equipment status.
+- **H4 validation:** documents are registered files of entity type `HANDOVER`, bucket `handover-docs`, PDF only, ≤5 MB; paths are written server-side from file metadata; a client-supplied path is rejected.
+- **H5 validation:** all three object paths present; `verified_by` set by the service from the session; status `PENDING`.
+- **Success:** `200` + handover with `status: "SELESAI"` and `completed_at`.
+- **Errors:** `422 BUSINESS_RULE_VIOLATION` (`HANDOVER_DOCUMENTS_REQUIRED`, `HANDOVER_VERIFIER_REQUIRED`), `409 INVALID_TRANSITION`, `409 DUPLICATE_RECORD`.
+- **Audit:** trigger rows on `handovers` (`CREATE`, `UPDATE`, `STATUS_CHANGE`) and on `equipment` (`STATUS_CHANGE` at activation). `HANDOVER_*` and `EQUIPMENT_ACTIVATED` are labels for those rows.
+- **Side effects (trigger `apply_handover_completion`):** if equipment is in `HANDOVER`, it becomes `ACTIVE` and `aspak_registered = true` in the same transaction. No separate activation endpoint exists, because a second activation call would be a no-op or a false claim.
+- **Acceptance:** completion without one of the three documents is rejected; a second handover for the same equipment is rejected; activation appears once in `equipment_status_history`.
+
+## 10.I Fault Tickets (Laporan Kendala)
+
+Module: PRD N.9. Permissions: `ticket.read`, `ticket.create`, `ticket.message`, `ticket.progress`, `ticket.resolve`.
+
+| # | Endpoint | Status | Permission | Body / query |
+|---|---|---|---|---|
+| I1 | `GET /fault-tickets` | S | `ticket.read` | `facility_id`, `equipment_id`, `status`, `fault_type`, `assigned_to`, `sla_breached`, `q` (ticket number), `sort` (`created_at`, `sla_deadline`) |
+| I2 | `POST /fault-tickets` | S | `ticket.create` | ticket fields below |
+| I3 | `GET /fault-tickets/{id}` | S | `ticket.read` | includes equipment, facility, downtime summary |
+| I4 | `GET /fault-tickets/{id}/messages` | S | `ticket.read` | chronological, paginated |
+| I5 | `POST /fault-tickets/{id}/messages` | S | `ticket.message` | `{ "message", "attachment_file_id" }` |
+| I6 | `POST /fault-tickets/{id}/follow-up` | S | `ticket.progress` | `{ "follow_up_action", "follow_up_note", "assigned_to" }` |
+| I7 | `POST /fault-tickets/{id}/resolve` | S | `ticket.resolve` | `{ "ba_penyelesaian_file_id", "follow_up_note" }` |
+
+### I2 `POST /fault-tickets`
+
+- **Headers:** CSRF; `Idempotency-Key` **required** (offline replay depends on it).
+- **Body:** `{ "equipment_id", "facility_id", "fault_type", "description", "admin_name", "admin_phone", "evidence_file_id" }`.
+- **Validation:** `fault_type` in `HARDWARE`, `SOFTWARE`, `POWER_BATTERY`, `OTHER`; description 10–2,000 chars; `admin_name` and `admin_phone` required; equipment's facility must equal `facility_id` (trigger `TICKET_EQUIPMENT_FACILITY_MISMATCH`); the caller must access the facility; evidence recommended, required when `fault_type = 'OTHER'`; `ticket_number`, `status`, `sla_deadline`, `reported_by` are server-owned.
+- **Success:** `201` + `Location` + ticket. `sla_deadline` defaults to `created_at + 24 hours` from the column default.
+- **Errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`, `409 DUPLICATE_RECORD`.
+- **Audit:** one `CREATE` on `fault_tickets` and one on `file_attachments`; `TICKET_CREATED` and `FILE_UPLOAD` label them.
+- **Side effects:** Platform Admin notification queued.
+- **Acceptance:** a ticket for another facility's equipment is rejected; a client-supplied `status` is rejected; replay with the same key returns the same ticket, not a second one.
+
+### I5 `POST /fault-tickets/{id}/messages`
+
+- **Validation:** actor can view the ticket; message 1–4,000 chars; attachment optional; sender set from the session; a Facility Admin may message only own-facility tickets; a Field Engineer has no `ticket.message` permission in v1.
+- **Success:** `201` + message.
+- **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `400 VALIDATION_ERROR`.
+- **Audit:** one `CREATE` on `ticket_messages`; `TICKET_MESSAGE_POSTED` labels that row.
+- **Acceptance:** thread is chronological; no endpoint updates or deletes a message; the counterparty is notified once.
+
+### I6 `POST /fault-tickets/{id}/follow-up`
+
+- **Validation:** actor is Platform Admin; status is `PENDING`; `follow_up_action` in `SERVICE`, `RETURN`, `DISKUSI` (trigger `TICKET_FOLLOWUP_REQUIRED`); `assigned_to`, if present, is an active user.
+- **Success:** `200` + ticket with `status: "ON_PROGRESS"` and `responded_at`.
+- **Errors:** `409 INVALID_TRANSITION`, `422 BUSINESS_RULE_VIOLATION`, `403 FORBIDDEN`.
+- **Audit:** `STATUS_CHANGE` on `fault_tickets`; `TICKET_FOLLOWUP_ASSIGNED` labels that row.
+- **Side effects (triggers):** `open_ticket_downtime` inserts one `downtime_records` row (`ON_PROGRESS`) and sets equipment `ACTIVE → DOWNTIME`. Duplicate active downtime is suppressed by the partial unique index.
+- **Acceptance:** progress without a follow-up action is rejected; two tickets for the same equipment produce one active downtime; the facility is notified.
+
+### I7 `POST /fault-tickets/{id}/resolve`
+
+- **Validation:** actor is Platform Admin; status is `ON_PROGRESS`; a registered `ba_penyelesaian_file_id` of entity type `TICKET`/bucket `service-reports` is required (trigger `TICKET_CLOSURE_REQUIRES_BA_PENYELESAIAN`).
+- **Success:** `200` + ticket with `status: "SELESAI"` and `resolved_at`.
+- **Errors:** `422 BUSINESS_RULE_VIOLATION`, `409 INVALID_TRANSITION`.
+- **Audit:** `STATUS_CHANGE` on `fault_tickets` and on `downtime_records` from the trigger; `TICKET_RESOLVED` and `DOWNTIME_RESOLVED` label those rows.
+- **Side effects (trigger `close_ticket_downtime`):** downtime becomes `RESOLVED` with `resolve_date` and `resolved_hours`; equipment returns to `ACTIVE` only when no other pending/on-progress ticket and no open downtime remains.
+- **Acceptance:** resolution without BA is rejected; reopen is impossible in v1; the second ticket does not close downtime early.
+
+## 10.J Downtime Monitoring
+
+Module: PRD N.10. Permission: `downtime.read`. **Read-only by construction:** `authenticated` has `SELECT` only; there is no insert, update, or delete policy.
+
+| # | Endpoint | Status | Permission | Query |
+|---|---|---|---|---|
+| J1 | `GET /downtime` | S | `downtime.read` | `facility_id`, `equipment_id`, `status`, `from`, `to` |
+| J2 | `GET /downtime/{id}` | S | `downtime.read` | — |
+
+- **Success:** `200`; `resolved_hours` is the authoritative duration, not a client computation.
+- **Errors:** baseline only.
+- **Audit:** none from the API; the ticket triggers write the `downtime_records` rows. `DOWNTIME_OPENED` and `DOWNTIME_RESOLVED` label those rows.
+- **Acceptance:** no endpoint can create, edit, or close downtime directly; an overlapping second ticket does not create a second row.
+
+## 10.K Preventive Maintenance (PM)
+
+Module: PRD N.11. Permissions: `pm.read`, `pm.complete`.
+
+| # | Endpoint | Status | Permission | Body / query |
+|---|---|---|---|---|
+| K1 | `GET /maintenance-schedules` | S | `pm.read` | `facility_id`, `equipment_id`, `status`, `due_before`, `overdue`, `sort` (`due_date`) |
+| K2 | `GET /maintenance-schedules/{id}` | S | `pm.read` | — |
+| K3 | `POST /maintenance-schedules/{id}/completion` | S | `pm.complete` | `actual_date`, `proof_file_id`, `notes` |
+
+No create or delete endpoint is exposed: schedules are generated by seed (first cycle) and by the PM trigger (successors). `maintenance_schedules` insert is Platform Admin only in RLS, but exposing manual creation would let a client invent a counter and break `pm_cycle_unique` semantics.
+
+### K3 `POST /maintenance-schedules/{id}/completion`
+
+- **Headers:** CSRF; `Idempotency-Key` **required**.
+- **Body:** `{ "actual_date": "2026-12-15", "proof_file_id": "...", "notes": "..." }`.
+- **Validation:** status `BELUM_SELESAI`; `actual_date` required and not before the previous completion; a registered proof file of entity type `PM` is required (constraint `pm_completion_fields`); notes required for any flagged item; equipment must be `ACTIVE` or `UNDER_MAINTENANCE` (PRD N.11).
+- **Success:** `200` with `{ "completed": {...}, "next_schedule": {...} }`.
+- **Errors:** `409 INVALID_TRANSITION` (already `SELESAI`), `422 BUSINESS_RULE_VIOLATION`, `400 VALIDATION_ERROR`.
+- **Audit:** `STATUS_CHANGE` on the completed schedule, `INSERT` on the successor, and `UPDATE` on `equipment`. `PM_COMPLETED` / `PM_SCHEDULE_GENERATED` label those rows.
+- **Side effects (trigger `complete_pm_cycle`):** increments `equipment.maintenance_counter`, stamps `last_maintenance_at`, inserts the successor with `counter + 1` and `due_date = actual_date + category interval` (default 180). `(equipment_id, counter)` unique makes retries safe.
+- **Acceptance:** completing twice does not create two successors; counter increases by one; a completion without proof is rejected.
+
+## 10.L Notifications
+
+Module: PRD N.12. Permissions: `notification.read`, `notification.update`. Scope: `own` only.
+
+| # | Endpoint | Status | Permission | Body / query |
+|---|---|---|---|---|
+| L1 | `GET /notifications` | S | `notification.read` | `is_read`, `type`, pagination |
+| L2 | `PATCH /notifications/{id}` | S | `notification.update` | `{ "is_read": true }` only |
+| L3 | `POST /notifications/read-all` | S | `notification.update` | none |
+| L4 | `PUT /notification-preferences` | D | — | No preference table exists |
+
+- **L1:** returns own rows only; `dedupe_key` is not exposed.
+- **L2:** another user's id returns `404`; `is_read` is one-way (`true` cannot become `false`).
+- **L3:** marks every unread own row; returns `204`.
+- **Audit:** none (AUDIT.md §3.3). Delivery failures are system events, not user actions.
+- **Acceptance:** unread count equals rows; a second `PATCH` is a no-op; no other user's notification is readable.
+
+## 10.M Files
+
+Module: cross-cutting. Permission follows the owning entity. **No public bucket, no client-supplied path.**
+
+| # | Endpoint | Status | Permission | Body |
+|---|---|---|---|---|
+| M1 | `POST /files/upload-intents` | S | Entity permission | `entity_type`, `entity_id`, `file_name`, `mime_type`, `size_bytes`, `checksum_sha256` |
+| M2 | `POST /files` | S | Entity permission | `intent_id`, `object_path`, `checksum_sha256` |
+| M3 | `GET /files/{id}` | S | Entity scope | — |
+| M4 | `GET /files/{id}/download` | S | Entity scope | — |
+| M5 | `DELETE /files/{id}` | P | `PLATFORM_ADMIN` | retention decision OD-08 |
+
+### M1 `POST /files/upload-intents`
+
+- **Headers:** CSRF; `Idempotency-Key` **required**.
+- **Validation:** `entity_type` in `EQUIPMENT`, `TICKET`, `PM`, `HANDOVER`, `DISTRIBUTION`, `TRAINING`, `UJI_FUNGSI`; entity exists and is in the caller's scope; the caller holds the write permission for that entity; `mime_type` in the usable intersection of the metadata constraint and the bucket list (`application/pdf`, `image/jpeg`, `image/png`; DOC/DOCX are allowed by metadata but no bucket accepts them); `size_bytes > 0`, ≤5 MB (application limit), and ≤ the bucket ceiling (1 MB for `qr-codes`); `file_name` sanitised, no path separators; derived `object_path = <entity_type>/<entity_id>/<uuid>-<safe_name>`.
+- **Success:** `201` with `{ "intent_id", "bucket", "object_path", "upload_url", "expires_at" }`. `upload_url` is a Supabase signed upload URL valid for 60 seconds and scoped to that exact object.
+- **Errors:** `415 UNSUPPORTED_MEDIA_TYPE`, `413 PAYLOAD_TOO_LARGE`, `403 FORBIDDEN`, `404 NOT_FOUND`, and `422 BUSINESS_RULE_VIOLATION` when the entity type has no bucket. Today that applies to `DISTRIBUTION` and `UJI_FUNGSI` (OD-13).
+- **Audit:** none until registration.
+- **Side effects:** none server-side; no metadata row yet.
+- **Acceptance:** a rejected file never receives a URL; a caller cannot obtain a URL for an entity outside scope; a path from another entity type is refused by `storage_bucket_type_ok`.
+
+### M2 `POST /files`
+
+- **Validation:** intent belongs to the caller and is unused; object exists at the recorded path in the recorded bucket; uploaded size and MIME match; checksum matches when supplied; the intent has not expired (then `409 CONFLICT` and the client requests a new intent).
+- **Success:** `201` + file metadata; `Location: /api/v1/files/{id}`.
+- **Errors:** `409 CONFLICT`, `400 VALIDATION_ERROR`, `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`.
+- **Audit:** one `CREATE` on `file_attachments`; `FILE_UPLOAD` labels that row. No second row.
+- **Side effects:** a new `file_attachments` row. If a file with the same `(entity_type, entity_id, file_name)` is current, the previous row is marked `is_current = false` and `version` is incremented in the same transaction.
+- **Acceptance:** an unregistered object cannot be attached to a record; a second registration of the same intent returns `409`.
+
+### M4 `GET /files/{id}/download`
+
+- **Success:** `200` with `{ "download_url", "expires_at", "file_name", "mime_type", "size_bytes" }`; URL TTL 3600 seconds.
+- **Errors:** `404 NOT_FOUND` outside entity scope.
+- **Audit:** `FILE_DOWNLOAD` recorded as a daily aggregate per file and user, not per click (AUDIT.md §7).
+- **Side effects:** signed URL issued; never stored in the database or logs.
+- **Acceptance:** the URL stops working after one hour; a caller outside scope cannot obtain one; no public bucket URL exists.
+
+## 10.N Audit
+
+Module: PRD N.13. Permissions: `audit.read`, `audit.export`. Scope: `national` for read; `PLATFORM_ADMIN` for export; `KEMENKES` read-only.
+
+| # | Endpoint | Status | Permission | Query / body |
+|---|---|---|---|---|
+| N1 | `GET /audit-events` | S | `audit.read` | `from`, `to`, `actor_id`, `role`, `facility_id`, `table_name`, `record_id`, `action`, `request_id` |
+| N2 | `GET /audit-events/{id}` | S | `audit.read` | — |
+| N3 | `POST /audit-exports` | P | `audit.export` | `{ "filters": {...} }` |
+
+- **N1 validation:** date range required and ≤366 days; filters validated; pagination 25/100; cursor above 10,000 rows.
+- **N1 success:** `200`; before/after values are redacted for password, token, key, and free-text note fields before serialisation.
+- **N1 errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`.
+- **N1 audit:** none; reading the audit log is not itself audited in v1. `AUDIT_EXPORTED` exists for exports.
+- **N2 success:** `200` with a redacted diff.
+- **N3 blocker:** same durable export store gap as D6 (OD-11). Row cap 50,000; asynchronous above 5,000.
+- **Acceptance:** a Facility Admin gets `403`; Kemenkes can read and cannot export; an `UPDATE` or `DELETE` on `audit_log` is rejected by the database, not by the API.
+
+## 10.O Reference Data and Configuration
+
+Module: PRD N.14. Permissions: `reference.read`, `facility.manage`, `category.manage`, `config.manage`.
+
+| # | Endpoint | Status | Permission | Body / query |
+|---|---|---|---|---|
+| O1 | `GET /regions` | S | `reference.read` | `province_code`, `city_code`, `q` |
+| O2 | `GET /facilities` | S | `reference.read` | `region_id`, `facility_type`, `is_active`, `q`, `sort` (`name`, `facility_code`) |
+| O3 | `GET /facilities/{id}` | S | `reference.read` | — |
+| O4 | `POST /facilities` | S | `facility.manage` | facility fields |
+| O5 | `PATCH /facilities/{id}` | S | `facility.manage` | `name`, `address`, `phone`, `email`, `aspak_code`, `facility_type`, `region_id`, `is_active` |
+| O6 | `GET /equipment-categories` | S | `reference.read` | — |
+| O7 | `POST /equipment-categories` | S | `category.manage` | `category_name`, `description`, `maintenance_interval_days`, `default_maintenance_type` |
+| O8 | `PATCH /equipment-categories/{id}` | S | `category.manage` | same, partial |
+| O9 | `GET /roles` | S | `reference.read` | — |
+| O10 | `PUT /settings` | D | `config.manage` | No settings table exists |
+
+- **O4 validation:** `facility_code` unique; `region_id` required and must exist; `facility_type` in `PUSKESMAS`, `RSUD`, `RSIA`, `RS_RUJUKAN`, `KLINIK`; `aspak_code` unique when present.
+- **O5 validation:** deactivating a facility with active dependencies is rejected (`422 BUSINESS_RULE_VIOLATION`) until equipment and users are reassigned; no delete endpoint exists (`ON DELETE RESTRICT`).
+- **O7 validation:** `category_name` unique; `maintenance_interval_days > 0`; `default_maintenance_type` defaults to `Overhaul`.
+- **Audit:** trigger rows on `facilities` and `equipment_categories`; the PRD names label those rows.
+- **Acceptance:** a duplicate code is rejected; a region change is audited; regions cannot be hand-edited through the API (import only, OD-03).
+
+## 10.P Equipment
+
+Module: PRD C (onboarding) and N.5. Permissions: `equipment.read`, `equipment.create`, `equipment.update`, `equipment.status.transition`.
+
+| # | Endpoint | Status | Permission | Body / query |
+|---|---|---|---|---|
+| P1 | `GET /equipment` | S | `equipment.read` | `facility_id`, `status`, `category_id`, `q`, `sort` (`serial_number`, `created_at`, `last_maintenance_at`) |
+| P2 | `POST /equipment` | S | `equipment.create` | equipment fields |
+| P3 | `GET /equipment/{id}` | S | `equipment.read` | includes status history summary |
+| P4 | `PATCH /equipment/{id}` | S | `equipment.update` | `product_name`, `manufacturer`, `manufacture_date`, `warranty_expiry`, `category_id`, `notes` |
+| P5 | `POST /equipment/{id}/status` | S | `equipment.status.transition` | `{ "to_status", "reason", "reference_type", "reference_id" }` |
+| P6 | `GET /equipment/{id}/history` | S | `equipment.read` | paginated `equipment_status_history` |
+| P7 | `GET /equipment/{id}/qr` | S | `equipment.read` | returns `{ "download_url", "expires_at" }` |
+| P8 | `POST /equipment/import` | D | `equipment.create` | Bulk CSV/Excel needs a job store and a validation report format |
+
+### P2 `POST /equipment`
+
+- **Headers:** CSRF; `Idempotency-Key` **required**.
+- **Body:** `{ "product_code", "serial_number", "product_name", "category_id", "facility_id", "manufacturer", "manufacture_date", "warranty_expiry", "notes" }`.
+- **Validation:** `serial_number` unique; `product_code` required; category exists; facility, when present, exists; warranty not before manufacture (`equipment_warranty_after_manufacture`); `status` server-owned and always starts `PENDING_DELIVERY`; `maintenance_counter`, `qr_code_object_path`, `last_maintenance_at`, `aspak_registered` server-owned.
+- **Success:** `201` + `Location`.
+- **Errors:** `409 DUPLICATE_RECORD`, `400 VALIDATION_ERROR`, `422 BUSINESS_RULE_VIOLATION`.
+- **Audit:** `CREATE` on `equipment`; the PRD equipment event name labels it.
+- **Side effects:** none; a QR is generated on demand (P7).
+- **Acceptance:** a duplicate serial is rejected; a client cannot create an equipment in `ACTIVE`.
+
+### P5 `POST /equipment/{id}/status`
+
+- **Body:** `{ "to_status": "UNDER_MAINTENANCE", "reason": "...", "reference_type": "PM", "reference_id": "..." }`.
+- **Validation:** the transition must be an edge in `validate_equipment_transition`; `reason` required for `UNDER_MAINTENANCE` and `DECOMMISSIONED`; lifecycle gates apply (`FUNCTIONAL_TEST` needs `LULUS`, `TRAINING` needs verified `LULUS`, `HANDOVER` needs passed training, `ACTIVE` from `HANDOVER` needs the three handover documents); `reference_type` in the trigger's accepted values or null.
+- **Success:** `200` + equipment + `ETag`.
+- **Errors:** `409 INVALID_TRANSITION`, `422 BUSINESS_RULE_VIOLATION` (`LIFECYCLE_GATE`), `400 VALIDATION_ERROR` (`TRANSITION_REASON_REQUIRED`).
+- **Audit:** `STATUS_CHANGE` on `equipment` plus one `equipment_status_history` row written by the trigger. No service duplicate.
+- **Side effects:** `status_reason` is consumed and cleared by the trigger; history is append-only.
+- **Acceptance:** only listed edges succeed; a reason is required where the trigger demands one; every change appears once in history.
+
+### P7 `GET /equipment/{id}/qr`
+
+- **Success:** `200` with a signed URL for a PNG in `qr-codes` (`entity_type = EQUIPMENT`), TTL 3600 seconds.
+- **Errors:** `404 NOT_FOUND` outside scope.
+- **Side effects:** the PNG is generated and stored once, then reused; `qr_code_object_path` is updated on first generation.
+- **Limitation:** the bucket allows SVG, but `file_attachments.mime_type` does not. The API therefore serves PNG only; SVG registration would violate the MIME constraint (§15).
+
+## 10.Q Internal Jobs
+
+Module: cross-cutting. Auth: no user session; see §12. **Status: P** for all four until OD-06 names a runtime owner. These routes are not publicly routable and return `404` without a valid job token.
+
+| # | Endpoint | Status | Job | Idempotency key |
+|---|---|---|---|---|
+| Q1 | `POST /internal/jobs/sla-scan` | P | SLA breach scan | `sla:{ticket_id}:{deadline}` |
+| Q2 | `POST /internal/jobs/pm-due` | P | PM due and overdue scan | `pm-due:{schedule_id}:{due_date}` |
+| Q3 | `POST /internal/jobs/notifications` | P | Notification fan-out | `notify:{event_id}:{user_id}` |
+| Q4 | `POST /internal/jobs/exports` | P | Export generation | `export:{request_id}` |
+
+Each returns `202` with `{ "job_id", "status": "QUEUED" }`, writes `SYSTEM_JOB_EXECUTION`, and never accepts a user cookie or CSRF token.
+
+# 11. File Lifecycle
+
+This is the only permitted flow. It is derived from ARCHITECTURE §7 and `20261207091200_storage_buckets.sql`.
+
+```
+authorize → validate → upload → register → audit → authorize download → signed URL
+```
+
+| Step | Rule |
+|---|---|
+| 1. Authorize | Caller must hold the write permission for the owning entity and pass the entity scope predicate |
+| 2. Validate | MIME in the allowed list; size ≤5 MB (application) and ≤10 MB (bucket); name sanitised; entity type maps to exactly one bucket |
+| 3. Upload | Signed upload URL valid 60 s, scoped to one object path. The object lands in a private bucket |
+| 4. Register | `file_attachments` row with bucket, object_path, name, MIME, size, checksum, entity, version |
+| 5. Audit | One `CREATE` on `file_attachments`; `FILE_UPLOAD` is its logical label, not a second row |
+| 6. Download | Re-check entity scope, then issue a 3600 s signed URL |
+| 7. Sensitive download audit | `FILE_DOWNLOAD` aggregated daily per file and user |
+
+| Bucket | Entity type | Allowed MIME (application) | Max |
+|---|---|---|---|
+| `evidence` | `TICKET` | PDF, JPEG, PNG | 5 MB |
+| `pm-proofs` | `PM` | PDF, JPEG, PNG | 5 MB |
+| `handover-docs` | `HANDOVER` | PDF | 5 MB |
+| `training-docs` | `TRAINING` | PDF, JPEG, PNG | 5 MB |
+| `service-reports` | `TICKET` | PDF, JPEG, PNG | 5 MB |
+| `qr-codes` | `EQUIPMENT` | PNG (SVG blocked by metadata constraint) | 1 MB |
+
+`file_attachments.mime_type` also allows `application/msword` and `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, but no bucket allows either. The API accepts PDF, JPEG, and PNG only, which is the usable intersection.
+
+Two entity types are allowed by `file_attachments` but have **no bucket**: `DISTRIBUTION` (delivery receipt evidence) and `UJI_FUNGSI` (installation and test documents). `storage_bucket_type_ok` returns false for both, so uploads are refused. Distribution receipt (E7) and functional-test evidence (F4, F5) therefore cannot be implemented until a bucket and policy exist (OD-13).
+
+Hard rules:
+
+1. Buckets are private. There is no public URL, ever.
+2. Clients send metadata, never `object_path` for attachment fields. The server derives the path. M2 accepts the path only because it echoes the value the server issued in M1, and it must match the intent.
+3. Signed URLs are generated at read time and never stored.
+4. A rejected file never reaches Storage.
+5. A file cannot be attached to an entity the caller cannot access.
+
+# 12. Internal Jobs
+
+Jobs are not user endpoints. They run from Cloudflare Cron or Queue, never from a browser.
+
+| Job | Trigger | Auth mechanism | Idempotency key | Audit |
+|---|---|---|---|---|
+| SLA scan | Cron every 15 min | Worker binding; no public route | `sla:{ticket_id}:{deadline}` | `SLA_BREACH_DETECTED`, `SYSTEM_JOB_EXECUTION` |
+| PM due/overdue | Cron daily 23:00 UTC | Same | `pm-due:{schedule_id}:{due_date}` | `PM_OVERDUE`, `SYSTEM_JOB_EXECUTION` |
+| Notification fan-out | Queue event | Same | `notify:{event_id}:{user_id}` | `NOTIFICATION_SENT`, `NOTIFICATION_FAILED` |
+| Export generation | Queue event | Same | `export:{request_id}` | `EXPORT_COMPLETED`, `EXPORT_FAILED` |
+
+If a job must be invoked over HTTP (for example a manual replay), the route is `POST /internal/jobs/{job}` and requires all of:
+
+1. A network path that is not publicly routable (Worker-to-Worker binding or Cloudflare Access).
+2. `X-IHSS-Job-Token`: HMAC-SHA256 of `{job}:{timestamp}:{nonce}` with the worker secret, compared in constant time.
+3. `X-IHSS-Job-Timestamp` within 300 seconds of server time; a replayed nonce is rejected.
+4. A body naming the job, the target ids, and the deterministic key.
+5. `actor_type = SYSTEM`, `user_id = null`, and a stable `job_id` in `after_data`.
+
+No user session or CSRF token is accepted on `/internal`. A request without a valid token returns `404 NOT_FOUND`, not `401`, so the route is not discoverable. Job ownership and deployment are unresolved (OD-06); the contract is defined, the runtime does not exist.
+
+# 13. RBAC Matrix
+
+Roles are fixed: `FACILITY_ADMIN`, `FIELD_ENGINEER`, `PLATFORM_ADMIN`, `DINAS_KESEHATAN`, `KEMENKES`. `PLATFORM_ADMIN` plus `users.is_super_admin` is the protected super-admin subset (ADR 0009). It is not a sixth role.
+
+| Group | Facility Admin | Field Engineer | Platform Admin | Dinas Kesehatan | Kemenkes |
+|---|---|---|---|---|---|
+| A Auth and session | own | own | own | own | own |
+| B Users | — | — | read/write | — | — |
+| C Guidance | read (deferred) | read (deferred) | manage (deferred) | read (deferred) | read (deferred) |
+| D Dashboard/reports | own facility; export | assigned; no export | national; export | jurisdiction; export | national; export |
+| E Distribution | own facility; confirm receipt | read assigned | national; create/update | read jurisdiction | read national |
+| F Functional tests | read own | record assigned | record/verify national | read jurisdiction | read national |
+| G Training | read own | schedule/record assigned | schedule/record/verify | read jurisdiction | read national |
+| H Handover | read own | read assigned | manage/complete | read jurisdiction | read national |
+| I Fault tickets | create/read/message own | — | read/progress/resolve | read jurisdiction | read national |
+| J Downtime | read own | read assigned | read national | read jurisdiction | read national |
+| K PM | read/complete own | read/complete assigned | read/complete national | read jurisdiction | read national |
+| L Notifications | own | own | own | own | own |
+| M Files | entity scope | entity scope | all | read entity scope | read national |
+| N Audit | — | — | read/export | — | read only |
+| O Reference | read | read | read/manage | read | read |
+| P Equipment | read own | read assigned | create/update/transition | read jurisdiction | read national |
+
+Every row above is a consequence of a permission key in PRD §P. A role holding `*.read` never gains `*.update`, `*.verify`, `*.resolve`, or `*.complete`. Route middleware blocks the page; the service checks the key and scope; RLS enforces rows; Storage enforces object scope. UI visibility is not a boundary.
+
+Super-admin additions, and only these:
+
+- `PUT /users/{id}/role` may grant or revoke `PLATFORM_ADMIN`.
+- `SUPER_ADMIN_GRANTED` can be written.
+- MFA is mandatory.
+
+All other Platform Admin permissions are identical. No endpoint may be gated on `is_super_admin` for data access.
+
+# 14. Worked Examples
+
+All examples use real column names and real enum labels. No example is an executed response.
+
+Examples are abridged where a field is not the subject of the example. A real response carries every documented column, with `null` for an empty nullable value.
+
+## 14.1 Login success
+
+Request:
+
+```http
+POST /api/v1/auth/login
+Content-Type: application/json
+Accept-Language: id
+```
+
+```json
+{
+  "identifier": "santi.puskesmas1",
+  "password": "correct-horse-battery"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": "3f0c2f8e-6d4a-4b0e-9a0f-3c0d6f6a1b22",
+      "username": "santi.puskesmas1",
+      "full_name": "Santi Rahayu",
+      "role_id": "4a8b2c1d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "role_name": "FACILITY_ADMIN",
+      "facility_id": "b7f0d2c2-9a1e-4a6e-8b2f-1f6d0f6e2a11",
+      "region_id": "a1d4e8b0-3c2f-4f5a-9d7e-2b8c0a1f4e33",
+      "is_super_admin": false
+    },
+    "permissions": ["auth.session", "equipment.read", "ticket.create"],
+    "mfa_required": false
+  },
+  "meta": {
+    "request_id": "req_01JABCDEF",
+    "timestamp": "2026-12-08T09:30:00.000Z"
+  }
+}
+```
+
+`Set-Cookie: ihss_access=...; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=3600`.
+
+## 14.2 Create fault ticket — request
+
+```http
+POST /api/v1/fault-tickets
+Content-Type: application/json
+X-CSRF-Token: 8f2c...
+Idempotency-Key: 9b1d4c2e-7a3f-4d6b-9c1e-5a2f8b3d7c40
+```
+
+```json
+{
+  "equipment_id": "c2a1f5d0-7b3e-4c9a-8e2d-6f1a0b3c4d55",
+  "facility_id": "b7f0d2c2-9a1e-4a6e-8b2f-1f6d0f6e2a11",
+  "fault_type": "HARDWARE",
+  "description": "Layar tidak menyala saat perangkat dihidupkan. Indikator daya tetap merah.",
+  "admin_name": "Santi Rahayu",
+  "admin_phone": "081234567890",
+  "evidence_file_id": "e9c7b1a2-4d5f-4e6a-9b8c-0d1e2f3a4b5c"
+}
+```
+
+Response `201`:
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "6f1c8b2a-0d3e-4a7b-9c5d-2e8f1a0b3c44",
+    "ticket_number": "#20261208001",
+    "equipment_id": "c2a1f5d0-7b3e-4c9a-8e2d-6f1a0b3c4d55",
+    "facility_id": "b7f0d2c2-9a1e-4a6e-8b2f-1f6d0f6e2a11",
+    "reported_by": "3f0c2f8e-6d4a-4b0e-9a0f-3c0d6f6a1b22",
+    "fault_type": "HARDWARE",
+    "description": "Layar tidak menyala saat perangkat dihidupkan. Indikator daya tetap merah.",
+    "admin_name": "Santi Rahayu",
+    "admin_phone": "081234567890",
+    "evidence_object_path": "TICKET/6f1c8b2a-0d3e-4a7b-9c5d-2e8f1a0b3c44/e9c7b1a2-4d5f-4e6a-9b8c-0d1e2f3a4b5c-bukti.pdf",
+    "status": "PENDING",
+    "follow_up_action": null,
+    "follow_up_note": null,
+    "ba_penyelesaian_object_path": null,
+    "assigned_to": null,
+    "sla_deadline": "2026-12-09T09:30:00.000Z",
+    "responded_at": null,
+    "resolved_at": null,
+    "created_at": "2026-12-08T09:30:00.000Z",
+    "updated_at": "2026-12-08T09:30:00.000Z"
+  },
+  "meta": {
+    "request_id": "req_01JABCDEF",
+    "timestamp": "2026-12-08T09:30:00.000Z"
+  }
+}
+```
+
+## 14.3 Ticket follow-up — request and response
+
+```http
+POST /api/v1/fault-tickets/6f1c8b2a-0d3e-4a7b-9c5d-2e8f1a0b3c44/follow-up
+```
+
+```json
+{
+  "follow_up_action": "SERVICE",
+  "follow_up_note": "Teknisi dijadwalkan ke lokasi.",
+  "assigned_to": "8a4b1c2d-3e4f-5a6b-7c8d-9e0f1a2b3c4d"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "6f1c8b2a-0d3e-4a7b-9c5d-2e8f1a0b3c44",
+    "status": "ON_PROGRESS",
+    "follow_up_action": "SERVICE",
+    "responded_at": "2026-12-08T10:05:00.000Z",
+    "downtime": {
+      "record_code": "2026120001",
+      "status": "ON_PROGRESS"
+    }
+  },
+  "meta": {
+    "request_id": "req_01JABCDG",
+    "timestamp": "2026-12-08T10:05:00.000Z"
+  }
+}
+```
+
+## 14.4 Validation error
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Data yang dikirim tidak valid.",
+    "details": [
+      { "field": "description", "code": "TOO_SHORT", "message": "Deskripsi minimal 10 karakter." },
+      { "field": "evidence_file_id", "code": "REQUIRED", "message": "Bukti wajib untuk jenis gangguan OTHER." }
+    ]
+  },
+  "meta": {
+    "request_id": "req_01JABCDH",
+    "timestamp": "2026-12-08T10:06:00.000Z"
+  }
+}
+```
+
+## 14.5 Invalid lifecycle transition
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "INVALID_TRANSITION",
+    "message": "Perubahan status tidak diizinkan.",
+    "details": [
+      { "field": "to_status", "code": "INVALID_EDGE", "message": "DELIVERED tidak dapat langsung menjadi ACTIVE." }
+    ]
+  },
+  "meta": {
+    "request_id": "req_01JABCDJ",
+    "timestamp": "2026-12-08T10:07:00.000Z"
+  }
+}
+```
+
+## 14.6 PM completion — response with successor
+
+```json
+{
+  "success": true,
+  "data": {
+    "completed": {
+      "id": "d1a2b3c4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "status": "SELESAI",
+      "counter": 2,
+      "actual_date": "2026-12-15"
+    },
+    "next_schedule": {
+      "id": "f2b3c4d5-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+      "due_date": "2027-06-13",
+      "counter": 3,
+      "status": "BELUM_SELESAI",
+      "maintenance_type": "Overhaul"
+    }
+  },
+  "meta": {
+    "request_id": "req_01JABCDK",
+    "timestamp": "2026-12-15T08:00:00.000Z"
+  }
+}
+```
+
+# 15. Reconciliation
+
+| # | Conflict | Resolution | Authority |
+|---|---|---|---|
+| R-01 | PRD §K shows `POST /auth/login` returning a JWT and `Authorization: Bearer` on every request | Session cookies only; no JWT in any body; `Authorization` is not accepted for users in v1 | §3, ADR 0004 |
+| R-02 | PRD §K envelope `{ success, data, error?: string }` | Canonical success/error envelopes with `meta.request_id` | §5, `Implementation.md` §4 |
+| R-03 | PRD §K uses Indonesian paths (`/laporan-kendala`, `/uji-fungsi`, `/pelatihan`, `/serah-terima`) | English resource paths aligned to table names (`/fault-tickets`, `/functional-tests`, `/trainings`, `/handovers`) | §10 |
+| R-04 | PRD §K `PATCH /distributions/:id/receipt` | `POST /distributions/{id}/receipt` as a command, not a partial resource update | §10.E |
+| R-05 | PRD §L sends `evidence_object_path` and `proof_document_url` containing signed URLs | Clients send `*_file_id`; the server derives paths and never accepts or stores a signed URL | §11 |
+| R-06 | PRD §L uses `equipment_id: "eq_IHSS-MP-001234"` and `ticket_id: "tk_20260113_001"` | Both are UUIDs; human codes are display-only | §2 |
+| R-07 | PRD §L returns `equipment.product_name` and `facility.name` inline | Detail and create responses return foreign keys; `include` or a nested summary is explicit per endpoint and is not implicit | §9, §10 |
+| R-08 | PRD §K exposes `POST /uploads` returning a signed URL | Two-step intent + registration; the upload URL is short-lived and path-scoped | §10.M, §11 |
+| R-09 | PRD N.8 lists activation as a separate step after handover completion | Completion sets equipment `ACTIVE` in the same trigger transaction; no activation endpoint exists | §10.H |
+| R-10 | PRD §K exposes `PATCH /equipment/:id/status` for Field Engineers "maintenance only, if policy allows" | v1 allows Platform Admin only; the permission matrix marks Field Engineer as no | §10.P, PRD §P |
+| R-11 | PRD §K exposes `POST /preventive-maintenance/:id/checklist` | `POST /maintenance-schedules/{id}/completion`; no create endpoint | §10.K |
+| R-12 | `Implementation.md` §4 owns the API contract and duplicates envelopes/errors | This document owns the wire contract; `Implementation.md` §4 becomes a pointer | §1 |
+| R-13 | ARCHITECTURE §2.3 sends `Bearer JWT`; §2.10 says every audit row carries `request_id`; §11 repeats it | Diagrams and text corrected to cookie session and to the documented audit gap | ARCHITECTURE edits |
+| R-14 | `docs/DOCUMENTATION.md` and `README.md` have no API entry | Added | navigation edits |
+| R-15 | PRD N.3 guidance has no table, no `GUIDANCE` entity type, no MP4 MIME | Module deferred; recorded as OD-12 | §10.C, §16 |
+| R-16 | `qr-codes` bucket allows SVG; `file_attachments.mime_type` does not | API serves PNG only; SVG would violate the metadata constraint | §10.P, §11 |
+| R-17 | PRD N.4 requires asynchronous exports above 5,000 rows; no export store exists | Inline export capped at 5,000; asynchronous path proposed and blocked by OD-11 | §10.D, §16 |
+| R-18 | The former `Implementation.md` §4.7 promised 24-hour idempotency replay; no idempotency table exists | Semantics kept; storage gap stated; OD-11 opened | §8.1 |
+| R-19 | PRD N.1 allows login by facility code; `facility_code` is not unique per user | Username or email only; facility-code login deferred | §3.2, §16 |
+| R-20 | AUDIT.md lists `LOGIN_FAILURE`, `EXPORT`, role events; `audit_action` enum has no such labels | Events are written with the closest `audit_action` plus `table_name`; the catalogue stays authoritative | AUDIT.md §9.2 |
+| R-21 | The former `Implementation.md` §4.8 listed `Authorization: Bearer` as a request header | Header table marks it as not used for user sessions in v1 | §4, `Implementation.md` edit |
+| R-22 | `file_attachments` allows `DISTRIBUTION` and `UJI_FUNGSI`; no Storage bucket maps to either | Receipt and functional-test documents are blocked; recorded as OD-13 | §11, §16 |
+| R-23 | `file_attachments` allows DOC/DOCX; every bucket allows PDF/JPEG/PNG only | API accepts the usable intersection: PDF, JPEG, PNG | §11 |
+
+# 16. Dependencies and Unresolved Items
+
+These are recorded, not silently chosen.
+
+| Ref | Item | Effect on the API | Needs |
+|---|---|---|---|
+| OD-01 | Remote schema divergence | No deploy target; contract cannot be exercised against the remote project | Reset or new project decision |
+| OD-02 | Region `ap-northeast-1` | Deployment blocked; no API behaviour change | Residency decision |
+| OD-03 | BPS dataset | `GET /regions` returns whatever is seeded; no completeness claim | Approved snapshot |
+| OD-04 | Utilization source | `GET /dashboard/summary` returns `available: false` for utilization | Named source |
+| OD-06 | Job ownership | §12 has no runtime; SLA and PM jobs do not run | Deployed queue/cron owner |
+| OD-07 | Forced password change | A1 returns `mfa_required` but there is no `password_change_required` flag in `users`; the server-side guard is unbuilt | Approved flow |
+| OD-08 | File retention | M5 delete stays **Proposed**; no purge job | Retention schedule |
+| OD-09 | Email volume | Notification fan-out is contract-only | Provider decision |
+| OD-11 | **New:** durable API state store for idempotency keys and export/job state | Blocks §8.1 replay guarantees, D6/D7, N3 | Store choice (table, KV, or queue state) |
+| OD-12 | **New:** Guidance hub persistence and media types | Blocks all of §10.C | Schema and MIME decision |
+| OD-13 | **New:** Storage buckets for `DISTRIBUTION` and `UJI_FUNGSI` documents | Blocks E7 receipt evidence and F4/F5 installation and test evidence | Bucket ids, MIME list, and scope policy |
+| — | Facility-code login | No unique mapping from facility to user | Product decision |
+| — | Personal access tokens for scripts | `Authorization` is unused for users | Future decision |
+| — | `settings` table | O10 deferred | Schema decision |
+| — | Notification channel preferences | L4 deferred | Schema decision |
+| — | Bulk equipment import | P8 deferred | Job store and error-report format |
+| — | `users.first_login_password_change` (or equivalent) | Forced change cannot be enforced server-side | OD-07 resolution |
+
+# 17. Contract Checks
+
+`docs/openapi.yaml` is **not** created in this cycle. The contract is not fully settled: OD-11 (idempotency/export store), OD-12 (Guidance persistence and media), OD-13 (missing `DISTRIBUTION`/`UJI_FUNGSI` buckets), unresolved RLS/request-correlation gaps, and no app route implementation mean a generated spec would encode guesses. Unresolved items are listed in §16. No runtime dependency was added.
+
+Run before merging a change to this document or to the API code.
+
+| Check | Method | Expected |
+|---|---|---|
+| Every endpoint has a status | `grep -c` per group against the catalogue | No unmarked endpoint |
+| Every `S` endpoint has a permission key | Table review | Permission exists in PRD §P verbatim |
+| Every enum value in this document exists in `20261207090000_enums.sql` | `grep` each literal | No invented label |
+| Every field in an example exists in its table migration | Manual + `grep` | No invented column |
+| Envelope shape | Every success example has `success`, `data`, `meta.request_id`, `meta.timestamp` | No bare body |
+| Error shape | Every error example has one `error.code`, localised `message`, `meta` | No `errors[]` array |
+| No token in a body, URL, or log | Text scan for `Bearer`, `access_token`, `jwt` | Only the explicit prohibition in §3 |
+| No signed URL persisted | Text scan for `storage/v1/object/sign` in request bodies | None |
+| No public bucket | Text scan for `public: true` | None |
+| Permission vocabulary | Compare §10 with PRD §P | Exact match |
+| Mermaid fences in linked docs | Fence-parity scan | Balanced |
+| Relative links | Link scan | Zero broken |
+| Trigger-to-code mapping | Compare §6.2 with `RAISE EXCEPTION` prefixes | Every prefix mapped |

@@ -58,21 +58,27 @@ Until this lands, the audit viewer shows `request_id` as empty for trigger-captu
 
 ### 3.2 Service events (no row change)
 
-| Event | When | `table_name` | `record_id` |
-|---|---|---|---|
-| `LOGIN` | Successful login | `auth` | user id |
-| `LOGOUT` | Explicit logout | `auth` | user id |
-| `LOGIN_FAILURE` | Failed login | `auth` | attempted identifier hash or null |
-| `PASSWORD_CHANGE` | Password changed | `auth` | user id |
-| `MFA_ENROLLED` | MFA verified | `auth` | user id |
-| `EXPORT_REQUESTED` / `EXPORT_COMPLETED` / `EXPORT_FAILED` | Export lifecycle | `export` | export id |
-| `FILE_DOWNLOAD` | Sensitive document download (sampled/aggregated, see §7) | `storage` | file id |
-| `ROLE_ASSIGNED` / `ROLE_REVOKED` | Admin role change | `users` | target user id |
-| `SUPER_ADMIN_GRANTED` | Super-admin flag set | `users` | target user id |
-| `SLA_BREACH_DETECTED` | Cron finds a breach | `fault_tickets` | ticket id |
-| `SYSTEM_JOB_EXECUTION` | Job finished with a material side effect | `jobs` | job id |
+`audit_log.action` is the enum `CREATE`, `UPDATE`, `DELETE`, `STATUS_CHANGE`, `LOGIN`, `FILE_UPLOAD`. There is no separate event-name column: a logical event that shares an enum value is distinguished by `table_name` plus `after_data.event`.
 
-`actor_type = SYSTEM` for jobs and cron. The job id is written to `after_data` as `{"job_id": "..."}`.
+| Logical event | Stored `action` | `table_name` | `record_id` | `after_data.event` |
+|---|---|---|---|---|
+| `LOGIN` | `LOGIN` | `auth` | user id | `LOGIN` |
+| `LOGOUT` | `LOGIN` | `auth` | user id | `LOGOUT` |
+| `LOGIN_FAILURE` | `LOGIN` | `auth` | null | `LOGIN_FAILURE` |
+| `PASSWORD_CHANGE` | `UPDATE` | `auth` | user id | `PASSWORD_CHANGE` |
+| `MFA_ENROLLED` | `UPDATE` | `auth` | user id | `MFA_ENROLLED` |
+| `EXPORT_REQUESTED` | `CREATE` | `export` | export id | `EXPORT_REQUESTED` |
+| `EXPORT_COMPLETED` / `EXPORT_FAILED` | `UPDATE` | `export` | export id | the event name |
+| `FILE_DOWNLOAD` | `FILE_UPLOAD` | `storage` | file id | `FILE_DOWNLOAD` |
+| `ROLE_ASSIGNED` / `ROLE_REVOKED` / `SUPER_ADMIN_GRANTED` | `UPDATE` | `users` | target user id | the label |
+| `SLA_BREACH_DETECTED` | `UPDATE` | `fault_tickets` | ticket id | `SLA_BREACH_DETECTED` |
+| `SYSTEM_JOB_EXECUTION` | `CREATE` or `UPDATE` (per side effect) | `jobs` | job id | `SYSTEM_JOB_EXECUTION` |
+
+Rows whose logical name is `CREATE`, `UPDATE`, `DELETE`, or `STATUS_CHANGE` carry no `after_data.event`.
+
+`actor_type = SYSTEM` for jobs and cron. The job id is written to `after_data` as `{"job_id": "..."}`. When the enum is extended, the stored action moves to the dedicated value and `after_data.event` stays for compatibility.
+
+**Label versus row.** The PRD and `API.md` use logical names such as `ROLE_ASSIGNED`, `SUPER_ADMIN_GRANTED`, `FILE_UPLOAD`, `TICKET_CREATED`, `HANDOVER_COMPLETED`, and `PM_COMPLETED`. Each is a label for a row that a trigger already writes; it is not an extra insert and not a value of `audit_log.action`. `audit_log.action` only holds the enum values above (`CREATE`, `UPDATE`, `DELETE`, `STATUS_CHANGE`, and the service events listed in this table). A service event row is written only when the event changes no audited row. This keeps the no-duplicate rule in §3.1 true.
 
 ### 3.3 Events that are not audited
 
@@ -152,7 +158,7 @@ Current pgTAP suite covers append-only rejection, trigger presence, and the abse
 ## 9. Known Limitations
 
 1. `request_id`, IP, and user agent are not populated by row triggers today.
-2. `audit_action` has no dedicated values for `LOGIN_FAILURE`, `EXPORT`, or role changes; those use the closest existing value plus `table_name` until the enum is extended.
+2. `audit_action` has no dedicated value for logout, login failure, password change, MFA, export, download, or job events. §3.2 gives the stored action and the `after_data.event` that distinguishes each one until the enum is extended.
 3. No partition or archive job exists.
 4. The viewer is specified but not implemented.
 5. Database-owner tampering cannot be prevented inside the database.

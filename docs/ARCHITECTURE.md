@@ -7,6 +7,7 @@
 
 - [1. System Overview](#1-system-overview)
 - [2. Architecture Diagrams](#2-architecture-diagrams)
+  - [Diagram Index](#diagram-index)
 - [3. Application Layers](#3-application-layers)
 - [4. Request Lifecycle](#4-request-lifecycle)
 - [5. Identity and Authorization](#5-identity-and-authorization)
@@ -82,6 +83,24 @@ IHSS is a multi-tenant operational system for the Indonesian primary-health equi
 
 # 2. Architecture Diagrams
 
+## Diagram Index
+
+Eleven diagrams, each with one owner and one canonical source for the detail it shows. A change to the behaviour requires a change to the owning document first, then the diagram.
+
+| # | Diagram | Shows | Canonical detail |
+|---|---|---|---|
+| 2.1 | System context | Actors, app, Supabase services, queues, observability | `PRD.md` H, this document §1.2 |
+| 2.2 | Application component architecture | Browser and Worker layers, Supabase clients, jobs | This document §3, `Implementation.md` §2 |
+| 2.3 | Frontend-to-backend request flow | One command end to end | This document §4, `API.md` §9 |
+| 2.4 | Authentication and authorization flow | Login, MFA gate, session cookie, per-request check | This document §5, `API.md` §3 |
+| 2.5 | RLS identity propagation | JWT to policy predicate; system job path | `RLS_MATRIX.md` §1, ADR 0005 |
+| 2.6 | Entity relationship overview | 21-table cardinality | `ERD.md`, migrations |
+| 2.7 | File upload and download lifecycle | Intent, upload, register, signed download | `API.md` §11, `RLS_MATRIX.md` §6 |
+| 2.8 | Notification and background job architecture | Outbox, queue, idempotent fan-out | This document §8, `API.md` §12 |
+| 2.9 | Offline submission and sync | Queue states and conflict resolution | This document §9, `PRD.md` F.2 |
+| 2.10 | Audit event lifecycle | Trigger and service capture, rollback | `AUDIT.md` §2–3 |
+| 2.11 | Production deployment topology | Edge, Worker, Supabase, queue, backups | This document §10 |
+
 ## 2.1 System context
 
 ```mermaid
@@ -95,7 +114,7 @@ flowchart LR
     APP[IHSS Nuxt app<br/>Cloudflare Workers] --> SA[Supabase Auth]
     APP --> DB[(Supabase PostgreSQL<br/>RLS enforced)]
     APP --> ST[Supabase Storage<br/>private buckets]
-    APP --> RT[Supabase Realtime]
+    APP --> RT[Supabase Realtime<br/>OD-05 open]
     APP --> Q[Cloudflare Queues]
     CRON[Cloudflare Cron] --> Q
     Q --> W[Worker job handlers]
@@ -153,7 +172,7 @@ sequenceDiagram
     participant DB as Supabase/Postgres
     U->>N: Submit form
     N->>N: Client validation (Zod)
-    N->>A: HTTPS + Bearer JWT + Idempotency-Key
+    N->>A: HTTPS + session cookie + CSRF + Idempotency-Key
     A->>A: Verify session, resolve profile, assign request_id
     A->>S: Validated command
     S->>S: Authorize role + resource scope
@@ -169,14 +188,14 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    L[Login: username or facility code + password] --> R[Server lookup:<br/>users.username -> provisioned email]
+    L[Login: username or email + password] --> R[Server lookup:<br/>users.username -> provisioned email]
     R --> SU[Supabase Auth signInWithPassword]
     SU -->|failure| E[Generic invalid-credentials error<br/>rate limit + audit LOGIN_FAILURE]
-    SU -->|success| J[Access token + refresh token]
+    SU -->|success| J[Tokens held server-side]
     J --> P[Server loads users profile by auth.uid]
     P -->|missing or inactive| D[Deny and sign out]
-    P -->|active| C[Session cookie + client state]
-    C --> RQ[Every request: verify JWT, load role/scope]
+    P -->|active| C[HttpOnly session cookies + client state]
+    C --> RQ[Every request: verify session, load role/scope]
     RQ --> AUTHZ{Authorized for action and resource?}
     AUTHZ -->|no| F[403 FORBIDDEN, no data]
     AUTHZ -->|yes| DB[(Query under RLS)]
@@ -299,9 +318,9 @@ sequenceDiagram
     C->>A: Mutation
     A->>DB: BEGIN; authorize; write row
     DB->>T: AFTER INSERT/UPDATE/DELETE
-    T->>L: INSERT actor, action, before, after, request_id
+    T->>L: INSERT actor, action, before, after
     DB-->>A: COMMIT
-    Note over T,L: A failed transaction rolls back its audit row too.
+    Note over T,L: request_id stays null until the AUDIT.md 2.1 gap closes.<br/>A failed transaction rolls back its audit row too.
     A->>L: Explicit LOGIN/EXPORT/FILE events when no row trigger applies
 ```
 
@@ -311,7 +330,7 @@ sequenceDiagram
 flowchart TB
     DNS[Cloudflare DNS/WAF] --> WK[Worker: ihss]
     WK --> ASSET[Static assets]
-    WK --> SUP[Supabase project<br/>ap-southeast / approved region]
+    WK --> SUP[Supabase project<br/>approved region (OD-02 open)]
     WK --> Q1[Queue: ihss-jobs]
     CR1[Cron: SLA scan] --> Q1
     CR2[Cron: PM reminders] --> Q1
@@ -364,8 +383,8 @@ flowchart TB
 ## 5.1 Authentication
 
 - Supabase Auth is the only identity and password provider (ADR 0004).
-- A login identifier (`username` or facility code) is resolved server-side to the provisioned email. The client never queries the identity mapping directly.
-- Access tokens are held in HttpOnly, Secure, SameSite cookies set by the server; the browser never persists service keys.
+- A login identifier (`username` or email) is resolved server-side to the provisioned email. Facility-code login is deferred because `facility_code` is not unique per user (`API.md` §16). The client never queries the identity mapping directly.
+- Access and refresh tokens live only in server-set `HttpOnly`, `Secure`, `SameSite` cookies. The browser never receives a token value and never persists a service key.
 - Session refresh uses Supabase's refresh flow. Expired sessions return `401 SESSION_EXPIRED`, not a generic error.
 - Login failures are rate-limited per identifier and IP, return a generic message, and write `LOGIN_FAILURE` audit events.
 - MFA is required for super-admin accounts and recommended for all Platform Admin accounts (ADR 0009).
@@ -479,7 +498,7 @@ Only two workflows are offline-capable in the baseline: **fault-ticket creation 
 
 - Database triggers capture row-level CREATE/UPDATE/DELETE/STATUS_CHANGE for critical tables.
 - Services capture events with no row change: LOGIN, LOGOUT, LOGIN_FAILURE, PASSWORD_CHANGE, EXPORT, FILE_UPLOAD, FILE_DELETE, ROLE_ASSIGNED, ROLE_REVOKED, PERMISSION_CHANGED, SYSTEM_JOB_EXECUTION.
-- Every audit row carries `request_id`; jobs carry `job_id`; system rows carry `actor_type = SYSTEM`.
+- Row-trigger audit rows do **not** populate `request_id`, IP, or user agent today (`AUDIT.md` §2.1). Service events carry `request_id`; jobs carry `job_id`; system rows carry `actor_type = SYSTEM`. Do not claim end-to-end correlation until the documented fix lands.
 - Audit rows are append-only by grant and by a mutation-rejecting trigger.
 - Logs are structured JSON with `request_id`, route, status, duration, and user id (never tokens or passwords). Sentry captures exceptions with the same correlation id. Metrics cover request rate, error rate, latency, job failures, and queue depth.
 
@@ -500,6 +519,7 @@ Only two workflows are offline-capable in the baseline: **fault-ticket creation 
 ## Canonical References
 
 - Product behaviour: [`PRD.md`](PRD.md)
+- HTTP contract: [`API.md`](API.md)
 - Data model and RLS matrix: [`ERD.md`](ERD.md)
 - Execution conventions and API contract: [`Implementation.md`](Implementation.md)
 - Stack and versions: [`TECH_STACK.md`](TECH_STACK.md)

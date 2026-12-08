@@ -55,6 +55,12 @@ ERD now documents all 21. Before this pass it documented 20: `user_jurisdictions
 | D-22 | `fault_tickets` SLA | "24 hr SLA" | `DEFAULT now() + INTERVAL '24 hours'` | Match | None |
 | D-23 | Audit `LOGIN`, `LOGIN_FAILURE`, role events | Named as audit actions | `audit_action` enum has no such values | `AUDIT.md` maps them to closest values until enum extension | Open gap |
 | D-24 | `users.is_super_admin` | ADR 0009 requires it | Column does not exist | Planned migration; bootstrap blocked until then | Open gap |
+| D-25 | API contract ownership | `Implementation.md` §4 owned envelopes, errors, headers, pagination, and idempotency; PRD §K owned a second endpoint list | Both duplicated each other and disagreed on auth | `API.md` owns the wire contract; `Implementation.md` §4 and PRD §K/L defer to it | Resolved in docs |
+| D-26 | Storage coverage | `file_attachments` allows `DISTRIBUTION` and `UJI_FUNGSI` | No bucket maps to either; `storage_bucket_type_ok` returns false | Receipt and test evidence blocked; OD-13 opened | Open gap |
+| D-27 | Guidance hub | PRD N.3 requires documents, versions, publish state, MP4 | No table, no `GUIDANCE` entity type, no `video/mp4` MIME | Module deferred; OD-12 opened | Open gap |
+| D-28 | QR media type | Bucket allows PNG and SVG | `file_attachments.mime_type` has no `image/svg+xml` | API serves PNG only | Doc constraint |
+| D-30 | Upload media types | Metadata allows DOC and DOCX | No bucket allows DOC or DOCX | API accepts PDF, JPEG, PNG only | Doc constraint |
+| D-29 | Idempotency and export state | `Implementation.md` §4.7 promises 24-hour replay; PRD N.4 promises async exports | No idempotency or export table | Semantics kept, storage gap stated; OD-11 opened | Open gap |
 
 ## 4. Enum Inventory
 
@@ -126,5 +132,8 @@ None are left unrecorded. The open items are gaps, not conflicting statements:
 4. `is_super_admin` column and bootstrap script absent.
 5. Audit enum lacks dedicated login/export/role values.
 6. Database has never been executed.
+7. No bucket accepts `DISTRIBUTION` or `UJI_FUNGSI` documents (OD-13).
+8. Guidance hub has no persistence model (OD-12).
+9. Idempotency and export state have no store (OD-11).
 
 Each is tracked in the readiness report with an owner and an unblock condition.

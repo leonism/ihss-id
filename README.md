@@ -22,7 +22,7 @@ Specification is complete. The Nuxt shell builds and tests clean. The database b
 - `supabase/migrations/` - ordered schema, RLS, trigger, storage, and hardening migrations.
 - `supabase/tests/` - pgTAP database contract tests.
 - `supabase/seeds/` - local/UAT seed data.
-- `docs/` - BRD, PRD, ERD, design, UX, migration, UAT, readiness, and decision records.
+- `docs/` - BRD, PRD, API contract, ERD, design, UX, migration, UAT, readiness, and decision records.
 
 ## Prerequisites
 
@@ -63,6 +63,7 @@ npm run build
 
 - [Documentation index](docs/DOCUMENTATION.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [API contract](docs/API.md)
 - [Implementation blueprint](docs/Implementation.md)
 - [Implementation readiness](docs/IMPLEMENTATION_READINESS.md)
 - [RLS matrix](docs/RLS_MATRIX.md)

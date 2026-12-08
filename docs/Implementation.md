@@ -1,6 +1,6 @@
 # IHSS Implementation Blueprint
 
-> **Canonical source for:** repository structure, coding standards, API contract, data-access rules, delivery sequence, and testing gates.
+> **Canonical source for:** repository structure, coding standards, data-access rules, delivery sequence, and testing gates. **API wire contract:** [`API.md`](API.md).
 > **Architecture:** [`ARCHITECTURE.md`](ARCHITECTURE.md). **Behaviour:** [`PRD.md`](PRD.md). **Schema:** [`ERD.md`](ERD.md). **Schema changes:** [`MIGRATION.md`](MIGRATION.md).
 
 ## 1. Current State
@@ -103,116 +103,16 @@ Rules:
 
 ## 4. Canonical API Contract
 
-### 4.1 Versioning
+The wire contract is owned by [`API.md`](API.md). It defines authentication and cookies, headers, success and error envelopes, error codes and trigger mapping, pagination, idempotency, the file lifecycle, the endpoint catalogue, and the endpoint-level RBAC matrix. It is not duplicated here.
 
-- Base path: `/api/v1`.
-- Additive fields are allowed within `v1`.
-- Removing or changing a field's meaning requires `/api/v2`.
-- Deprecated endpoints carry `Deprecation` and `Sunset` headers for at least one release.
+Implementation notes that stay in this document:
 
-### 4.2 Success envelope
-
-```json
-{
-  "success": true,
-  "data": {},
-  "meta": {
-    "request_id": "req_01JABCDEF",
-    "timestamp": "2026-12-08T09:30:00.000Z"
-  }
-}
-```
-
-### 4.3 Error envelope
-
-```json
-{
-  "success": false,
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Data yang dikirim tidak valid.",
-    "details": [
-      { "field": "serial_number", "code": "REQUIRED", "message": "Nomor seri wajib diisi." }
-    ]
-  },
-  "meta": {
-    "request_id": "req_01JABCDEF",
-    "timestamp": "2026-12-08T09:30:00.000Z"
-  }
-}
-```
-
-- `message` is localized to the request locale and safe to show.
-- `details` is present only for `VALIDATION_ERROR` and field-level conflicts.
-- Internal stack traces and database messages never reach the client.
-- A failed request has exactly one error code.
-
-### 4.4 Error codes
-
-| HTTP | Code | Meaning |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | Payload failed schema validation |
-| 401 | `UNAUTHENTICATED` | Missing or invalid session |
-| 401 | `SESSION_EXPIRED` | Refresh required; client should re-authenticate |
-| 403 | `FORBIDDEN` | Authenticated but not permitted |
-| 404 | `NOT_FOUND` | Missing, or not visible to this caller (no existence leak) |
-| 409 | `CONFLICT` | State changed; client must reload |
-| 409 | `DUPLICATE_RECORD` | Unique business key already exists |
-| 409 | `INVALID_TRANSITION` | Lifecycle transition not allowed |
-| 413 | `PAYLOAD_TOO_LARGE` | Upload or body over limit |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | File type not allowed |
-| 422 | `BUSINESS_RULE_VIOLATION` | Valid shape, rejected by a domain rule |
-| 429 | `RATE_LIMITED` | Too many attempts; `Retry-After` set |
-| 500 | `INTERNAL_ERROR` | Unexpected failure; request id logged |
-| 503 | `DEPENDENCY_UNAVAILABLE` | Database, Auth, or Storage unavailable |
-
-Domain errors raised by triggers map to a stable code:
-
-| Trigger exception | API code | HTTP |
-|---|---|---|
-| `INVALID_EQUIPMENT_TRANSITION` | `INVALID_TRANSITION` | 409 |
-| `INVALID_TICKET_TRANSITION` | `INVALID_TRANSITION` | 409 |
-| `LIFECYCLE_GATE` | `BUSINESS_RULE_VIOLATION` | 422 |
-| `TRANSITION_REASON_REQUIRED` | `VALIDATION_ERROR` | 400 |
-| `TICKET_CLOSURE_REQUIRES_BA_PENYELESAIAN` | `BUSINESS_RULE_VIOLATION` | 422 |
-| `TICKET_EQUIPMENT_FACILITY_MISMATCH` | `VALIDATION_ERROR` | 400 |
-| unique violation | `DUPLICATE_RECORD` | 409 |
-
-### 4.5 Request ID
-
-- Middleware accepts `X-Request-ID` only if it matches `^[A-Za-z0-9_-]{8,64}$`; otherwise it generates one.
-- The id is returned in `meta.request_id` and the `X-Request-ID` response header.
-- The id is attached to logs, audit rows for non-row events, and Sentry events.
-
-### 4.6 Pagination
-
-- Query: `?page=1&page_size=25` (default 25, max 100) or `?cursor=<opaque>` for large feeds.
-- `meta.pagination`: `{ "page": 1, "page_size": 25, "total": 132, "total_pages": 6 }`.
-- Cursor responses return `next_cursor` and omit `total`.
-- Sort: `?sort=-created_at` (`-` = descending). Allowed sort fields are per-resource and validated.
-- Filters are explicit query parameters, validated by Zod; unknown filters return `VALIDATION_ERROR`.
-
-### 4.7 Idempotency
-
-- Mutating `POST`/`PATCH` accepts `Idempotency-Key` (UUID or 8–64 safe characters).
-- The key is stored with the actor, route, request hash, and stored response for 24 hours.
-- Replay with the same key and same body returns the stored response.
-- Replay with the same key and a different body returns `409 CONFLICT`.
-- Offline replay always sends a key. A queued item keeps its key across retries.
-- Jobs use their own deterministic keys (`sla:{ticket_id}:{deadline}`), independent of HTTP keys.
-
-### 4.8 Headers
-
-| Header | Direction | Purpose |
-|---|---|---|
-| `Authorization: Bearer <jwt>` | Request | User access token |
-| `X-Request-ID` | Both | Correlation |
-| `Idempotency-Key` | Request | Mutation replay safety |
-| `Accept-Language` | Request | `id` or `en` |
-| `Retry-After` | Response | Rate limit or transient failure |
-| `Deprecation`, `Sunset` | Response | Version deprecation |
-
-Cookies are HttpOnly, Secure, SameSite=Lax. The browser never stores a service key.
+- Routes live in `server/api/v1/...`. A route parses and validates input, calls one service, and returns the canonical envelope. No SQL and no multi-step business rule in a route.
+- `server/middleware` assigns `request_id`, resolves the session, enforces CSRF on unsafe methods, and renders the error envelope.
+- Services translate database exceptions to API codes using [`API.md` §6.2](API.md#62-trigger-to-api-mapping). Raw database text never reaches a response.
+- Every mutation runs in one transaction: data change, audit row, and outbox or notification. Signed URLs and email are produced after commit.
+- The envelope, header, and error lists are not redefined here. A change to either is a change to `API.md`.
+- `GET /api/health` stays outside `/api/v1` and outside the user contract.
 
 ## 5. Data Access Rules
 
@@ -291,7 +191,7 @@ A slice is done when:
 3. Every mutation writes an audit event exactly once.
 4. Validation messages exist in `id` and `en`.
 5. Loading, empty, error, and forbidden states are implemented.
-6. The API contract matches §4 and has a test.
+6. The endpoint matches [`API.md`](API.md) and has a test.
 7. The migration applies from a clean database and is documented.
 8. Traceability in [`IMPLEMENTATION_READINESS.md`](IMPLEMENTATION_READINESS.md) is updated.
 9. Documentation links resolve and no claim exceeds executed evidence.
