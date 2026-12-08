@@ -1,8 +1,8 @@
--- Reconcile audit read access with ADR 0009 (super-admin full audit only).
--- Conservative scoped model:
--- - super-admin: full audit log
--- - PLATFORM_ADMIN (non-super-admin) and KEMENKES: own auth events + shared reference-data audit rows only
--- - others: no direct audit_log read
+-- Reconcile audit read access with ADR 0009.
+-- - super-admin: complete cross-tenant audit log
+-- - KEMENKES: read-only access to its own auth events and shared reference-data events
+-- - ordinary PLATFORM_ADMIN and all other roles: no direct audit_log read
+-- Export remains a super-admin-only application permission.
 
 DROP POLICY IF EXISTS audit_log_read ON public.audit_log;
 
@@ -12,9 +12,9 @@ USING (
   private.current_is_super_admin()
   OR (
     private.is_active_app_user()
-    AND private.current_role_name() IN ('PLATFORM_ADMIN', 'KEMENKES')
+    AND private.current_role_name() = 'KEMENKES'
     AND (
-      user_id = private.current_app_user_id()
+      (table_name = 'auth' AND user_id = private.current_app_user_id())
       OR table_name IN ('regions', 'facilities', 'equipment_categories', 'roles')
     )
   )

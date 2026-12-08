@@ -118,6 +118,18 @@ BEGIN
      OR has_table_privilege('authenticated','public.audit_log','DELETE') THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_AUDIT_LOG_DML_GRANTED';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.audit_log'::regclass
+      AND conname = 'audit_log_record_required'
+      AND convalidated
+  ) THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_AUDIT_NULL_SUBJECT_GUARD_MISSING';
+  END IF;
+  IF (SELECT is_nullable FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'audit_log' AND column_name = 'record_id') <> 'YES' THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_AUDIT_RECORD_ID_MUST_ALLOW_CONSTRAINED_NULL';
+  END IF;
   IF has_table_privilege('authenticated','public.equipment_status_history','INSERT')
      OR has_table_privilege('authenticated','public.equipment_status_history','UPDATE')
      OR has_table_privilege('authenticated','public.equipment_status_history','DELETE') THEN
