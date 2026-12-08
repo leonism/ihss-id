@@ -78,8 +78,8 @@ SELECT lives_ok($sql$INSERT INTO public.audit_log (user_id, actor_type, action, 
   'valid non-null subject audit row remains permitted');
 
 -- Ordinary authentication events without a subject must still be rejected.
-SELECT throws_ok($INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
-  VALUES ('a1000000-0000-0000-0000-000000000001','USER','LOGIN','auth',NULL,NULL,'{"event":"LOGIN"}'::jsonb,'00000000-0000-0000-0000-000000000003')$,
+SELECT throws_ok($q$INSERT INTO public.audit_log (user_id, actor_type, action, table_name, record_id, before_data, after_data, request_id)
+  VALUES ('a1000000-0000-0000-0000-000000000001','USER','LOGIN','auth',NULL,NULL,'{"event":"LOGIN"}'::jsonb,'00000000-0000-0000-0000-000000000003')$q$,
   '23514', NULL, 'reject null record_id on normal auth row');
 
 -- Setup role fixtures using the Auth UUID, not the application profile UUID.
@@ -131,8 +131,7 @@ SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000005';
 SET LOCAL request.jwt.claim.role = 'authenticated';
 SELECT ok((SELECT count(*) >= 4 FROM public.audit_log), 'super-admin can read audit log rows including operational');
 
--- PLATFORM_ADMIN non-super-admin own auth + shared reference only (use 0009? no, 0009 is KEMENKES; need PLATFORM_ADMIN non-superadmin)
--- 0005 is super-admin now. Use a different PLATFORM_ADMIN? Check seed. Fallback: use KEMENKES as non-superadmin scoped role.
+-- KEMENKES (0009) is limited to own authentication events and approved shared-reference rows.
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000009';
