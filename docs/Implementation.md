@@ -5,7 +5,7 @@
 
 ## 1. Current State
 
-The repository currently contains a Nuxt 4 shell, one health endpoint, a complete authored database baseline, seed files, and pgTAP tests. No business module, REST resource, auth screen, or ORM schema exists yet. Everything below marked **target** is a specification for the next slices, not a claim about the current tree.
+The repository currently contains a Nuxt 4 shell, health endpoint, authored database baseline, seed files, pgTAP tests, and an in-progress auth/RBAC foundation slice (login/logout/session/password/MFA endpoint skeletons, server identity guards, CSRF middleware). Business modules and full auth contract compliance are not complete. Everything below marked **target** is a specification for the next slices unless explicitly evidenced.
 
 | Area | State |
 |---|---|

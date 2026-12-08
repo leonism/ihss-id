@@ -29,3 +29,22 @@ export function requireFacilityScope(identity: AppIdentity, facilityId: string) 
   // Field engineer/dinas scope requires DB assignment/jurisdiction check in real query.
   throw createError({ statusCode: 403, statusMessage: 'FORBIDDEN', data: { code: 'FORBIDDEN' } })
 }
+
+export function requireAssignedFacility(identity: AppIdentity, facilityId: string, activeAssignedFacilityIds: string[]) {
+  if (identity.role_name === 'PLATFORM_ADMIN' || identity.role_name === 'KEMENKES') return
+  if (identity.role_name === 'FACILITY_ADMIN') return requireFacilityScope(identity, facilityId)
+  if (identity.role_name === 'FIELD_ENGINEER') {
+    if (!activeAssignedFacilityIds.includes(facilityId)) {
+      throw createError({ statusCode: 403, statusMessage: 'FORBIDDEN', data: { code: 'FORBIDDEN' } })
+    }
+    return
+  }
+  if (identity.role_name === 'DINAS_KESEHATAN') {
+    // Jurisdiction resolved separately; caller must pass only facilities inside jurisdiction.
+    if (!activeAssignedFacilityIds.includes(facilityId)) {
+      throw createError({ statusCode: 403, statusMessage: 'FORBIDDEN', data: { code: 'FORBIDDEN' } })
+    }
+    return
+  }
+  throw createError({ statusCode: 403, statusMessage: 'FORBIDDEN', data: { code: 'FORBIDDEN' } })
+}
