@@ -19,7 +19,7 @@ assert_rejected_without_docker() {
   local label="$1"
   shift
   : > "$DOCKER_LOG"
-  if env -u DATABASE_URL -u SUPABASE_DB_URL \
+  if env -u IHSS_RUN_LEGACY_SECURITY_TESTS -u DATABASE_URL -u SUPABASE_DB_URL \
     DOCKER_CALL_LOG="$DOCKER_LOG" PATH="$TMP_DIR/bin:$PATH" "$@"; then
     printf 'FAIL: %s unexpectedly succeeded\n' "$label" >&2
     exit 1
@@ -40,7 +40,7 @@ assert_rejected_without_docker "SUPABASE_DB_URL rejected" env IHSS_RUN_LEGACY_SE
 # With explicit opt-in but a Docker daemon that is unavailable, the runner must
 # fail closed before creating a container.
 : > "$DOCKER_LOG"
-if env -u DATABASE_URL -u SUPABASE_DB_URL \
+if env -u IHSS_RUN_LEGACY_SECURITY_TESTS -u DATABASE_URL -u SUPABASE_DB_URL \
   IHSS_RUN_LEGACY_SECURITY_TESTS=1 DOCKER_CALL_LOG="$DOCKER_LOG" \
   PATH="$TMP_DIR/bin:$PATH" "$RUNNER"; then
   printf 'FAIL: unavailable Docker daemon unexpectedly succeeded\n' >&2
