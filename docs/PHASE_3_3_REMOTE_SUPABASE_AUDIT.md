@@ -3,14 +3,16 @@
 **Audit date:** 2026-12-09  
 **Method:** Read-only Supabase project inventory, migration listing, table/extension/advisor inspection, and SELECT-only PostgreSQL queries.  
 **Target:** `ihss` (`uitozuuuvypkqdnslsij`)  
-**Status:** **Not ready for production migration or deployment.**  
+**Status:** **Not ready for production migration or deployment.** This is the first-pass Phase 3.3 audit report. Its earlier migration and canonical-schema counts have been superseded by the Phase 3.3-B read-only reconciliation below and in the companion documents.  
 **Tracking:** [Issue #34](https://github.com/leonism/ihss-id/issues/34)
 
 > No remote DDL, DML, Auth, Storage, project configuration, migration, or deployment action was performed.
+>
+> **Current source of truth:** [Phase 3.3-B security remediation design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md), [object reconciliation](REMOTE_OBJECT_RECONCILIATION.md), [security traceability](PHASE_3_3_B_SECURITY_TRACEABILITY.md), and [backup/recovery plan](REMOTE_BACKUP_RESTORE_PLAN.md).
 
 ## 1. Executive finding
 
-The live Supabase project is healthy and running PostgreSQL 17.11, but it is still the legacy prototype schema, not the repository's canonical IHSS schema. The current canonical migration set must not be pushed to this project until a complete object-level reconciliation and verified backup/restore plan have been approved.
+The live Supabase project is healthy and running PostgreSQL 17.11, but it is still a legacy prototype schema, not the repository's canonical IHSS schema. The later Phase 3.3-B reconciliation recorded 52 remote migration records and 23 canonical repository migrations (rather than the initial 51 / 16 snapshot recorded in this first-pass audit). The current canonical migration set must not be pushed to this project until a complete object-level reconciliation and verified backup/restore plan have been approved.
 
 A critical Supabase advisor finding also identifies 24 monthly child partitions under `audit.logs` where RLS is disabled. Direct privilege checks currently show no `SELECT` or `INSERT` grants to `anon` or `authenticated` on those child partitions. That mitigates immediate Data API access through those roles, but the RLS gap remains a critical defense-in-depth issue.
 
@@ -22,18 +24,24 @@ A critical Supabase advisor finding also identifies 24 monthly child partitions 
 | Project status | `ACTIVE_HEALTHY` |
 | Region | `ap-northeast-1` |
 | PostgreSQL | `17.11.0.003` |
-| Remote migration records | 51 |
+| Remote migration records | **52** (latest `20260505144513`) |
 | Latest remote migration | `20260505144513` |
-| Public tables | 28 |
+| Public tables / views | **28 / 2** |
 | Canonical public table names present | 3 of 21 |
 | Canonical public table names absent | 18 |
+| Public rows | **13,241** (reconciled later snapshot) |
+| Audit stores | `audit.logs`: **1,427**; `public.audit_logs`: **3,696** (distinct stores) |
+| Audit child partitions | **24** (`2026_01`–`2027_12`) |
+| Public + audit functions | **15** (10 `SECURITY DEFINER`) |
+| Non-internal public table triggers | **35** (event triggers tracked separately) |
+| Foreign keys | **50** (42 without a covering index) |
 | Auth users | 22 |
 | Storage buckets | 1 |
 | Custom audit schema | Present |
 | Audit child partitions | 24 |
 | Edge Functions | 0 |
 
-The canonical repository baseline has 16 migrations dated 2026-12-07/08 and defines 21 application tables. Only three canonical table names overlap the current remote public schema. The remote schema includes legacy tables such as `products`, `distribution_logs`, `test_logs`, `training_logs`, `handover_records`, `issue_reports`, `maintenance_logs`, and `system_settings`.
+The initial audit recorded 16 canonical migrations. The consolidated Phase 3.3-B inventory now records **23 canonical migrations** (`20261207090000` through `20261208015000`) and 21 application tables. Only three canonical table names overlap the current remote public schema. The remote schema includes legacy tables such as `products`, `distribution_logs`, `test_logs`, `training_logs`, `handover_records`, `issue_reports`, `maintenance_logs`, and `system_settings`.
 
 The 22 Auth users and existing Storage bucket are preservation-sensitive assets. Do not delete, replace, or recreate them as part of schema reconciliation.
 
@@ -88,7 +96,9 @@ ALTER TABLE audit.logs_2027_12 ENABLE ROW LEVEL SECURITY;
 
 Supabase reports nine SECURITY DEFINER functions executable by `anon` and `authenticated`. The database inspection shows a mixture of ordinary scalar helpers and trigger/event-trigger functions. Trigger and event-trigger functions cannot be invoked as ordinary RPCs, so the advisor list must be triaged rather than bulk-revoked.
 
-The directly callable helper candidates include:
+The initial advisor result flagged nine functions with executable grants for `anon` and/or `authenticated`. The later complete catalog inventory records 15 public/audit functions, 10 of them `SECURITY DEFINER`. These are different counts: the total `SECURITY DEFINER` inventory is not the same as the subset exposed to a particular role. Inspect each function signature, ACL, and caller path individually. Do not bulk-revoke helpers used by RLS policies.
+
+The directly callable helper candidates identified in the initial review include:
 
 - `public.get_auth_facility_id()`
 - `public.get_auth_role()`
@@ -104,11 +114,11 @@ Nine functions are flagged for mutable `search_path`. Review each function's bod
 
 ### 4.3 Auth password protection
 
-Supabase Auth leaked-password protection is disabled. Review and enable the feature through the approved Auth configuration process after considering sign-in and password-reset policy.
+The earlier Auth dashboard snapshot reported leaked-password protection disabled. The later SQL-only reconciliation did not re-check this hosted Auth setting. Treat its present value as **unverified** until checked in the Dashboard/Management API, then change it only through an approved Auth configuration process.
 
 ### 4.4 Performance observations
 
-The advisor also reports 24 audit partitions without primary keys, 42 unindexed foreign keys, and 106 unused indexes. These are observations, not automatic change instructions. Review partition-key uniqueness, workload, and index usage before changing them.
+The earlier advisor snapshot reported 24 audit partitions without primary keys, 42 unindexed foreign keys, and 106 unused indexes. The later reconciliation confirmed 50 foreign keys, 42 without a covering index. These are observations, not automatic change instructions. Review partition-key uniqueness, workload, and index usage before changing them.
 
 ## 5. Application and deployment state
 
@@ -139,8 +149,8 @@ The Worker and Durable Object are not deployed or bound in the live Cloudflare e
 2. Complete a row-by-row remote migration and object reconciliation matrix.
 3. Review the 24 audit partition RLS configuration and function execute grants.
 4. Review mutable search paths and Auth leaked-password protection.
-5. Produce a full backup set: database schema/data, migration history, Auth inventory/config, Storage bucket definitions and object manifest/content as required, extensions, custom schemas, functions, triggers, policies, and grants.
-6. Restore the backup to an isolated project and verify it.
+5. Create the approved backup set using supported methods: application-owned schema/data, catalog and migration inventory, separate Auth recovery evidence/path, Storage bucket metadata and object bytes, extensions, functions, triggers, policies, and grants. Do not treat raw managed-schema dumps or Auth CSV inventory as restorable backups.
+6. Restore the supported backup to an isolated project/clone and verify it. The current backup plan remains designed only; no backup or restore rehearsal has been completed.
 7. Agree a migration plan that preserves the 22 Auth users and all required data/assets.
 8. Obtain explicit approval for the exact target, operations, backup evidence, maintenance window, and rollback plan.
 9. Apply reviewed changes only after those gates pass.
@@ -158,7 +168,7 @@ The Worker and Durable Object are not deployed or bound in the live Cloudflare e
 
 ## 8. Evidence and limitations
 
-Evidence was obtained from the Supabase project inventory, migration listing, table listing, security advisor, extension listing, edge-function listing, branch listing, and SELECT-only SQL queries. The API exposed-schema configuration was not independently verified through the management API. No application login or production request was exercised against the live project.
+Evidence was obtained from the Supabase project inventory, migration listing, table listing, security advisor, extension listing, edge-function listing, branch listing, and SELECT-only SQL queries. The API exposed-schema configuration was not independently verified through the management API. No application login or production request was exercised against the live project. The current object-level inventory, trigger-count reconciliation, and F-01 through F-14 traceability are maintained in the Phase 3.3-B companion documents; prefer those for current counts and execution gates.
 
 Related documents:
 
