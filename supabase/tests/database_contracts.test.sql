@@ -103,23 +103,22 @@ SELECT ok(
 -- Fixtures (RLS bypassed as migration owner)
 -- ---------------------------------------------------------------------------
 INSERT INTO regions (id, province_name, province_code, city_name, city_code)
-VALUES ('11111111-1111-1111-1111-111111111111', 'JAWA BARAT', '32', 'KAB. BANDUNG', '3204');
+VALUES ('11111111-1111-1111-1111-111111111111', 'JAWA BARAT', '32', 'KAB. TEST', '3299');
 
 INSERT INTO facilities (id, facility_code, name, facility_type, region_id)
 VALUES ('22222222-2222-2222-2222-222222222222', 'TEST-FAC', 'Test Facility', 'PUSKESMAS',
         '11111111-1111-1111-1111-111111111111');
 
 INSERT INTO equipment_categories (id, category_name)
-VALUES ('33333333-3333-3333-3333-333333333333', 'Diagnostik');
+VALUES ('33333333-3333-3333-3333-333333333333', 'Test Diagnostik');
 
-INSERT INTO roles (id, role_name, display_name)
-VALUES ('77777777-7777-7777-7777-777777777777', 'FACILITY_ADMIN', 'Facility Admin');
+-- Reuse seeded FACILITY_ADMIN role (seeded by 002_seed_roles.sql).
 
 INSERT INTO users (id, auth_user_id, facility_id, role_id, username, full_name, email)
 VALUES ('88888888-8888-8888-8888-888888888888',
         '99999999-9999-9999-9999-999999999999',
         '22222222-2222-2222-2222-222222222222',
-        '77777777-7777-7777-7777-777777777777',
+        (SELECT id FROM public.roles WHERE role_name = 'FACILITY_ADMIN' LIMIT 1),
         'test-admin', 'Test Admin', 'test-admin@example.test');
 
 INSERT INTO facilities (id, facility_code, name, facility_type, region_id)
@@ -130,7 +129,7 @@ INSERT INTO users (id, auth_user_id, facility_id, role_id, username, full_name, 
 VALUES ('88888888-8888-8888-8888-888888888889',
         'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
         '22222222-2222-2222-2222-222222222223',
-        '77777777-7777-7777-7777-777777777777',
+        (SELECT id FROM public.roles WHERE role_name = 'FACILITY_ADMIN' LIMIT 1),
         'other-admin', 'Other Admin', 'other-admin@example.test');
 
 INSERT INTO equipment (id, product_code, serial_number, product_name, category_id, facility_id, status)
