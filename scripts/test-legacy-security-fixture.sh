@@ -100,6 +100,11 @@ extension_present="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABAS
   "SELECT count(*) = 1 FROM pg_extension WHERE extname = 'pgtap';")"
 [[ "$extension_present" == "t" ]] || fail "pgTAP extension was not installed."
 
+# Packages are installed while the container can reach Debian repositories.
+# Detach it from the bridge before loading/executing the SQL fixture. The test
+# process uses only the container-local PostgreSQL Unix socket thereafter.
+docker network disconnect bridge "$CONTAINER_NAME"
+
 pg_prove_present="$(docker exec "$CONTAINER_NAME" sh -lc 'command -v pg_prove >/dev/null 2>&1 && echo yes || echo no')"
 [[ "$pg_prove_present" == "yes" ]] || fail "pg_prove is unavailable; refusing to treat psql exit status as a TAP pass."
 
