@@ -15,8 +15,8 @@ The specification set is complete enough to start implementation. The Nuxt shell
 | Schema baseline (authored) | Ready for validation | 14 migrations, 21 tables, 16 enums |
 | Schema baseline (executed) | **Blocked** | No Docker, no Supabase CLI |
 | RLS and trigger tests | **Blocked** | 22 assertions authored, 0 executed |
-| Nuxt application shell | Ready | typecheck, 2 unit tests, production build pass |
-| CI pipeline | App job verified locally; DB job never ran | `.github/workflows/ci.yml` |
+| Nuxt application shell | Locally verified (this pass) | `npm run typecheck` exit 0; `npm run test` 2/2 passed; `npm run build` complete (2026-12-08 run, local) |
+| CI pipeline | App commands passed locally; DB job not executed (no Docker/Supabase CLI) | `.github/workflows/ci.yml` |
 | API contract | Ready; 2 endpoint groups deferred | `API.md`: 17 groups A–Q, 98 endpoint rows (83 settled, 8 proposed, 7 deferred), 13 valid JSON examples; no `openapi.yaml` (OD-11/12/13 and unexecuted contract block a settled spec) |
 | Deployment target | **Blocked** | OD-01 schema divergence, OD-02 region mismatch |
 
