@@ -97,3 +97,8 @@ Architecture decisions that are not yet closed are tracked in [`OPEN_DECISIONS.m
 - **KPI**: metric definitions, denominators, exclusions.
 - **MIGRATION**: executable migration/seed/runbook procedures (validate against Supabase CLI).
 - **UAT**: test cases, execution, defects, sign-off.
+
+
+## Current infrastructure readiness
+
+- [Phase 3.3 Live Supabase Audit](PHASE_3_3_REMOTE_SUPABASE_AUDIT.md): verified read-only live project inventory, security advisor findings, migration divergence, and operational restrictions.
