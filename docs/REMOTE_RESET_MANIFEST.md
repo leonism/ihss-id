@@ -1,6 +1,6 @@
 # Remote Reset Manifest (Draft)
 
-> **Status:** Draft. No destructive remote action executed. Requires remote inventory + backup verification + explicit project-owner execution approval.
+> **Status:** Draft. No destructive remote action executed. Inventory complete (Phase 3.3-B). Still requires verified backup, clone rehearsal, and explicit project-owner execution approval. Strategy A (in-place additive reconcile, then contract) is recommended: [Phase 3.3-B design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md) §7.
 
 ## Target
 
@@ -9,7 +9,7 @@
 
 ## Observed snapshot (reconfirm before execution)
 
-- 51 applied migrations, 28 public tables, 22 auth users, 1 storage bucket, 0 storage objects.
+- 52 applied migrations, 28 public tables, 2 views, 12 enums, 15 functions, 35 triggers, 22 Auth users, 1 private bucket with 0 objects, 24 `audit.logs` children (1427 rows), `public.audit_logs` 3696 rows.
 - Legacy objects reported: `distribution_logs`, `products`, `product_categories`, `product_manufacturers`, `product_models`, `facilities`, `users`, `maintenance_logs`, `audit_logs`, `system_settings`, `handover_records`, `issue_reports`.
 - `audit` schema contains partitioned `logs` table + monthly partitions (ownership/dependency unknown).
 

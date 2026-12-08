@@ -170,7 +170,22 @@ The database policy implements ADR 0009 through the forward migrations. The appl
 
 The authentication audit/RLS pgTAP suite defines 42 assertions covering the constrained anonymous payload, role visibility, and append-only permissions. The authoritative result is the exact-head clean-room CI run. Row-trigger correlation remains a separate gap described in §2.1.
 
-## 9. Known Limitations
+## 9. Remote legacy audit surface (Phase 3.3-B, read-only)
+
+The hosted project does **not** use this canonical `audit_log` design. It carries two legacy stores and two trigger families:
+
+| Surface | Rows | Trigger | Notes |
+|---|---|---|---|
+| `public.audit_logs` | 3696 | `audit_trigger` → `public.handle_audit_log()` | permissive `SELECT USING (true)` policy for `authenticated` (F-04) |
+| `audit.logs` | 1427 | `audit_capture` → `audit.capture_change()` | partitioned into 24 children; parent RLS on, children RLS off (F-06) |
+
+Both families fire on the same nine tables, and the counts disagree, so neither is proven equivalent. `public.set_audit_context(text,text)` lets any caller set `app.client_ip` and `app.user_agent`, which the legacy capture trigger records as metadata; the actor still comes from `auth.uid()`, so actor spoofing is not possible, but IP/UA evidence is forgeable (F-07).
+
+No role holds `SELECT` on `audit.logs` or its children today, and `service_role` has no `USAGE` on schema `audit`. The exposure is defense-in-depth, not a live read path.
+
+Disposition is in the [Phase 3.3-B design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md) §3 and the [object reconciliation](REMOTE_OBJECT_RECONCILIATION.md) §7–8. Do not drop either family before a row-level comparison on a clone. The canonical `audit_log` remains the target design.
+
+## 10. Known Limitations
 
 1. Row triggers do not populate `request_id`, IP, or user agent; the authentication service does populate those fields for service-level authentication events.
 2. Anonymous `LOGIN_FAILURE` is allowed only for the complete, boolean-safe SYSTEM/auth exception enforced by migration `20261208015000`; all other null `record_id` rows are rejected.

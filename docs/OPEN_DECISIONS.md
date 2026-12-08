@@ -6,7 +6,7 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 
 | ID | Decision | Status | Owner | Impact if unresolved | Evidence needed to close |
 |---|---|---|---|---|---|
-| OD-01 | Remote Supabase schema divergence (55 remote migrations/prototype schema vs 14 repo migrations) | **Confirmed direction; execution pending** | Engineering lead | No safe deployment target until reconciled | Project-owner confirmed: keep existing remote project (no deletion/replacement), app data disposable. Still needs inventory, backup verification, reset manifest, explicit execution approval. |
+| OD-01 | Remote Supabase schema divergence (52 remote migrations/prototype schema vs 23 repo migrations) | **Confirmed direction; reconciliation designed, execution pending** | Engineering lead | No safe deployment target until reconciled | Project-owner confirmed: keep existing remote project (no deletion/replacement), app data disposable. Inventory complete; object matrix, security design, backup/restore plan, and migration inventory written; needs verified backup, clone rehearsal, explicit execution approval. |
 | OD-02 | Data residency / project region (`ap-northeast-1` reported) | **Region approved by project owner; verify actual config** | Kemenkes + engineering lead | Wrong documented assumption if actual region differs | Verify and record actual configured region in target project; do not create replacement project. |
 | OD-03 | Official BPS geography dataset | **Blocked; external data required** | Data owner | Facility/region reference data cannot be authoritative | Approved BPS release, checksum, version/date, owner sign-off, import validation report |
 | OD-04 | Service-utilization measurement source | **Recommended defer (KPI) ; approval required** | Kemenkes programme owner | +15% utilization KPI unmeasurable | Named source, period, numerator/denominator, aggregation, missing-data rule |
@@ -19,6 +19,7 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 | OD-11 | Durable idempotency/export/job state store | **Recommended; schema decision required** | Engineering lead | No safe replay/async export claim | Approved store design (DB table first), migration, RLS, API/ERD updates |
 | OD-12 | Guidance hub scope/persistence | **Recommended defer from v1; product approval required** | Product + engineering lead | Incomplete module blocks contract/implementation | Product decision: defer v1 or approve schema/media/versioning model |
 | OD-13 | Storage coverage for `DISTRIBUTION` and `UJI_FUNGSI` evidence | **Engineering design resolved; migration required** | Engineering lead | Mandatory receipt/test evidence cannot be uploaded | Apply reviewed migration, RLS/Storage tests, API/ERD/RLS/AUDIT sync |
+| OD-14 | Remote reconciliation and security-remediation strategy | **Recommended (Strategy A); approval required** | Engineering lead + security owner | Remote project cannot be safely migrated or hardened | Approve Strategy A, backup set, clone rehearsal evidence, and exact SQL; name rollback authority |
 
 ---
 
@@ -26,15 +27,15 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 
 ### OD-01 — Remote Supabase schema divergence
 
-- **Existing problem.** Remote project observed at 51 applied migrations, 28 public tables, PG17, 22 auth users, 1 bucket/0 objects, legacy prototype objects (`distribution_logs`, `products`, etc.) and `audit.logs` partitioned table. Repo baseline is 14 migrations (`20261207090000`–`20261207091300`, 21 tables). `supabase/README.md` stale sequence was reconciled.
+- **Existing problem.** Remote project observed at **52** applied migrations, 28 public tables, 2 views, 12 enums, 15 functions, 35 triggers, PG17, 22 Auth users, 1 private bucket/0 objects, legacy prototype objects (`distribution_logs`, `products`, etc.) and `audit.logs` partitioned into 24 children. Repo baseline is **23** migrations (`20261207090000`–`20261208015000`, 21 tables, 16 enums). `supabase/README.md` stale sequence was reconciled.
 - **Implications.** Technical: migration-history drift, enum/type/table conflict, RLS/policy mismatch, non-deterministic deploy. Business: no trustworthy deployment target until reconciled.
-- **Confirmed decision (project owner).** Use **existing remote Supabase project** as target. Existing application data is **disposable**. Project deletion **not permitted**. Replacement project **not required**.
-- **Engineering treatment.** Perform controlled reconciliation on existing project: inventory -> verified backup -> object-level reset manifest -> explicit approval -> remove/reconcile application-owned conflicting objects -> apply canonical 14 migrations -> verify. Do not migrate to replacement project. Do not delete project.
-- **Required approval/evidence.** Verified backup, reset manifest review, explicit execution approval, maintenance window, Auth/Storage retention choices within "app data disposable" scope.
-- **Affected.** remote migration history, public/private app objects, Auth users/app profiles, Storage app objects (per manifest), `docs/SUPABASE_RESET_RUNBOOK.md`, `MIGRATION.md`, `IMPLEMENTATION_READINESS.md`.
-- **Tasks.** Inventory remote; backup/verify; classify managed vs app objects; build manifest; obtain execution approval; reconcile; verify.
-- **Acceptance.** Existing project retained; app schema matches 14 repo migrations; managed Supabase schemas intact; smoke/lint/tests pass on target.
-- **Status.** Confirmed direction; execution pending (no destructive action taken).
+- **Confirmed decision (project owner).** Use **existing remote Supabase project** as target. Existing application data is **disposable** within an approved scope. Project deletion **not permitted**. Replacement project **not required**.
+- **Engineering treatment.** Controlled reconciliation on the existing project: inventory (complete) -> object-level reconciliation matrix (complete) -> security remediation design (complete) -> verified backup -> clone rehearsal -> explicit approval -> Strategy A (in-place additive then contract) -> verify. Do not migrate to a replacement project. Do not delete the project.
+- **Required approval/evidence.** Verified encrypted backup with restore rehearsal, object/data mapping sign-off, clone test evidence, explicit execution approval, maintenance window, named rollback authority, Auth/Storage retention choices within the "app data disposable" scope.
+- **Affected.** remote migration history, public/audit objects, Auth users/app profiles, Storage app objects (per manifest), `docs/SUPABASE_RESET_RUNBOOK.md`, `MIGRATION.md`, `IMPLEMENTATION_READINESS.md`.
+- **Tasks.** Inventory remote (done); write reconciliation matrix, security design, backup plan, migration inventory (done); map values; back up and rehearse restore; obtain execution approval; reconcile; verify.
+- **Acceptance.** Existing project retained; app schema matches 23 repo migrations; managed Supabase schemas intact; smoke/lint/tests pass on target.
+- **Status.** Confirmed direction; reconciliation designed; execution pending (no destructive action taken).
 
 ### OD-02 — Data residency
 
@@ -237,12 +238,22 @@ $$;
 
 Also tighten `file_attachments_update` (see § "Additional reconciliation findings").
 
+### OD-14 — Remote reconciliation and security-remediation strategy
+
+- **Existing problem.** The live project holds a legacy prototype schema with verified exposures: `anon` reads `system_settings` and `products`; any authenticated user can write the catalog tables; any authenticated user can read all `public.audit_logs`; 24 audit partitions have RLS disabled; 9 `SECURITY DEFINER` functions are RPC-callable by `anon`/`authenticated`; 9 functions have mutable `search_path`; Auth leaked-password protection is reported disabled. Full detail: [Phase 3.3-B design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md).
+- **Options.** (A) In-place additive reconcile then contract. (B) Parallel schema build and cutover. (C) Clean rebuild in the existing project.
+- **Recommendation.** A. It preserves the project, the 22 Auth users, and the Storage bucket, and has a single tested rollback (restore the verified dump). B adds a second schema and an exposed-schema configuration change for little benefit at 28 MB. C is the fallback only after a clone restore proves byte-level recovery.
+- **Required approval/evidence.** Signed approval of Strategy A, encrypted backup with checksum manifest, clone restore log with all checks green, clone probe matrix green, named rollback authority, maintenance window.
+- **Affected.** `docs/PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md`, `docs/REMOTE_OBJECT_RECONCILIATION.md`, `docs/REMOTE_SECURITY_REMEDIATION_PLAN.md`, `docs/REMOTE_BACKUP_RESTORE_PLAN.md`, `docs/SUPABASE_RESET_RUNBOOK.md`, `docs/IMPLEMENTATION_READINESS.md`, remote policies/grants/functions.
+- **Acceptance.** Clone rehearsal reproduces the canonical schema with preserved Auth/Storage and no exposure from the probe matrix; production execution stops on any stop condition in the design §11.
+- **Status.** Recommended; approval required.
+
 ---
 
 ## Additional reconciliation findings (this review)
 
-1. **`supabase/README.md` stale.** It referenced 23 migrations `202604...`; actual baseline is 14 migrations `2026120709...`. Fixed.
-2. **Test count mismatch.** `database_contracts.test.sql` contains 22 pgTAP assertions (`SELECT plan(22)`). `RLS_MATRIX.md` lists 24 negative-test *cases* (some planned/unwritten). Readiness previously mixed terms. Fixed to distinguish assertions/cases/written/passing.
+1. **`supabase/README.md` stale.** It referenced 23 migrations `202604...`; the actual baseline is 23 migrations `20261207...`–`20261208...`. Fixed.
+2. **Test count mismatch.** Canonical pgTAP is 104 assertions in 4 files (26 + 30 + 42 + 6); `security_invariants.test.sql` adds 11, for 115. `RLS_MATRIX.md` lists 24 negative-test *cases* (some planned/unwritten). Readiness previously mixed terms. Fixed to distinguish assertions/cases/written/passing.
 3. **`file_attachments` update policy risk.** Policy allows uploader to update own metadata row with no column restriction; uploader could retarget `object_path`/`bucket`/`entity_id` to an object they can access differently. Proposed fix: trigger or policy restricting mutable columns to `is_current`, `version` metadata workflow only; block `object_path`, `bucket`, `entity_type`, `entity_id`, `mime_type`, `size_bytes`, `checksum_sha256` changes after insert.
 4. **Settled endpoint vs runtime deps.** API endpoints remain contract-settled but not implemented; several are runtime/schema blocked (OD-11/12/13, request correlation, auth runtime, jobs). `API.md` and readiness updated.
 5. **Audit correlation gap.** `request_id`/IP/UA columns exist but trigger path does not populate them (AUDIT.md §2.1). No end-to-end correlation claim.
@@ -250,4 +261,4 @@ Also tighten `file_attachments_update` (see § "Additional reconciliation findin
 
 ## Closed decisions
 
-See [`adr/`](adr/README.md). Do not move OD-01..OD-13 to closed without required approval/evidence.
+See [`adr/`](adr/README.md). Do not move OD-01..OD-14 to closed without required approval/evidence.
