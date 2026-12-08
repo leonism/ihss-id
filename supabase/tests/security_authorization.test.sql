@@ -2,7 +2,7 @@
 -- Run with: supabase test db
 
 BEGIN;
-SELECT plan(23);
+SELECT plan(25);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -149,6 +149,24 @@ SELECT is(
    WHERE id = 'a4444444-4444-4444-4444-444444444442'),
   true,
   'facility admin A cannot update other-facility equipment'
+);
+
+-- The previous assertion temporarily resets to the owner role to inspect
+-- the protected row. Re-enter the authenticated facility-admin context before
+-- testing INSERT; otherwise the table owner bypasses RLS and masks regressions.
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999993'; -- FA A
+
+SELECT is(
+  current_user::text,
+  'authenticated',
+  'cross-facility INSERT test executes as authenticated, not the table owner'
+);
+
+SELECT is(
+  private.current_role_name(),
+  'FACILITY_ADMIN',
+  'cross-facility INSERT test uses the facility-admin A JWT identity'
 );
 
 DO $test$
