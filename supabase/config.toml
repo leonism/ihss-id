@@ -1,6 +1,4 @@
 # IHSS local Supabase configuration.
-# Validate against the installed Supabase CLI version before relying on it in CI.
-
 project_id = "ihss"
 
 [api]
