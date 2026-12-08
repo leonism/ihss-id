@@ -30,12 +30,14 @@ export function getTrustedClientIp(event: H3Event): string | undefined {
   // Trust cf-connecting-ip only when the request is actually running in the
   // Cloudflare Worker context. Never accept a forwarded header in Node prod.
   const cloudflare = getCloudflareContext(event)
+  if (cloudflare) {
+    const edgeIp = getHeader(event, 'cf-connecting-ip')?.trim()
+    if (edgeIp && edgeIp.length <= 64 && !edgeIp.includes(',')) return edgeIp
+    // A Cloudflare request without edge IP metadata must fail closed.
+    return undefined
+  }
+
   const appEnv = String(useRuntimeConfig(event).public.appEnv || '').toLowerCase()
-
-  if (!cloudflare) return appEnv === 'production' ? undefined : '127.0.0.1'
-
-  const edgeIp = getHeader(event, 'cf-connecting-ip')?.trim()
-  if (edgeIp && edgeIp.length <= 64 && !edgeIp.includes(',')) return edgeIp
   return appEnv === 'production' ? undefined : '127.0.0.1'
 }
 
