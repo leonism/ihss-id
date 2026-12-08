@@ -106,3 +106,18 @@ jobs:
       - name: Stop Supabase
         if: always()
         run: supabase stop
+
+  legacy_database_security:
+    name: Legacy database security (disposable PostgreSQL 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify runner safety guards
+        run: bash scripts/test-legacy-security-runner.sh
+
+      - name: Run isolated legacy fixture regression
+        env:
+          IHSS_RUN_LEGACY_SECURITY_TESTS: "1"
+        run: bash scripts/test-legacy-security-fixture.sh
