@@ -151,7 +151,7 @@ SELECT is(
   'facility admin A cannot update other-facility equipment'
 );
 
-DO $
+DO $test$
 BEGIN
   INSERT INTO public.equipment (
     id, product_code, serial_number, product_name, category_id, facility_id, status
@@ -173,7 +173,7 @@ EXCEPTION
     -- RLS WITH CHECK violations raise SQLSTATE 42501.
     PERFORM set_config('ihss_test.cross_facility_equipment_insert_denied', 'yes', true);
 END;
-$;
+$test$;
 
 RESET ROLE;
 SELECT is(
