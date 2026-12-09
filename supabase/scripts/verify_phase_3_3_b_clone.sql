@@ -97,6 +97,7 @@ f08 AS (
     'schema', n.nspname,
     'name', p.proname,
     'args', pg_get_function_identity_arguments(p.oid),
+    'arg_types', oidvectortypes(p.proargtypes),
     'security_definer', p.prosecdef,
     'owner', pg_get_userbyid(p.proowner),
     'proconfig', p.proconfig,

@@ -199,7 +199,7 @@ def eval_findings(data, mode):
         fn for fn in f08
         if fn.get('schema') == 'public'
         and fn.get('name') == 'set_audit_context'
-        and ''.join(str(fn.get('args','')).split()) == 'text,text'
+        and ''.join(str(fn.get('arg_types','')).split()) == 'text,text'
     ), None)
     exposed = bool(f and (f.get('anon_execute') or f.get('authenticated_execute')))
     rem_ok = bool(f and (not f.get('anon_execute')) and (not f.get('authenticated_execute')) and f.get('service_role_execute'))
@@ -228,7 +228,7 @@ def eval_findings(data, mode):
     seen = set()
     bad=[]
     for fn in f08:
-        key=(fn['schema'],fn['name'],fn.get('args',''))
+        key=(fn['schema'],fn['name'],fn.get('arg_types',fn.get('args','')))
         seen.add(key)
         cfg = fn.get('proconfig') or []
         configured = [str(x).split('=',1)[1].strip().replace(' ', '') for x in cfg if isinstance(x,str) and x.startswith('search_path=')]
