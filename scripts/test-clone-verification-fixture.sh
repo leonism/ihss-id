@@ -234,6 +234,7 @@ REVOKE USAGE ON SCHEMA audit FROM anon, authenticated;
 -- F-07
 REVOKE ALL ON FUNCTION public.set_audit_context(text,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.set_audit_context(text,text) TO service_role;
+REVOKE ALL ON FUNCTION public.get_auth_facility_id() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.handle_audit_log() FROM PUBLIC, anon, authenticated;
 -- F-08
 ALTER FUNCTION public.get_auth_role() SET search_path = pg_catalog;
