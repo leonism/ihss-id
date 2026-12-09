@@ -3,7 +3,7 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { compile, computed, createApp, defineComponent, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { formatDateTime, mapAdminError } from '../app/utils/admin-users'
+import { ADMIN_STATE_MESSAGES, formatDateTime, mapAdminError } from '../app/utils/admin-users'
 
 const source = readFileSync(`${process.cwd()}/app/pages/admin/users/reconciliations.vue`, 'utf8')
 const { descriptor } = parse(source)
@@ -14,8 +14,8 @@ const apps: ReturnType<typeof createApp>[] = []
 
 function mount(fetch: ReturnType<typeof vi.fn>, role = 'PLATFORM_ADMIN') {
   const session = ref({ user: { role_name: role }, permissions: role === 'PLATFORM_ADMIN' ? ['user.create'] : [] })
-  const component = new Function('_defineComponent', 'ref', 'computed', 'onMounted', 'onBeforeUnmount', 'useAuthSession', '$fetch', 'formatDateTime', 'mapAdminError', javascript)(
-    defineComponent, ref, computed, onMounted, onBeforeUnmount, () => session, fetch, formatDateTime, mapAdminError,
+  const component = new Function('_defineComponent', 'ref', 'computed', 'onMounted', 'onBeforeUnmount', 'useAuthSession', '$fetch', 'formatDateTime', 'mapAdminError', 'ADMIN_STATE_MESSAGES', javascript)(
+    defineComponent, ref, computed, onMounted, onBeforeUnmount, () => session, fetch, formatDateTime, mapAdminError, ADMIN_STATE_MESSAGES,
   )
   const setup = component.setup
   component.setup = (props: unknown, context: unknown) => {
