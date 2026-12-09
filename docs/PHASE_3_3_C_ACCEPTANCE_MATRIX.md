@@ -89,3 +89,8 @@ Manifest category CREATED means only that an inventory file exists and is checks
 - No production deployment.
 
 Phase acceptance is limited to offline/synthetic implementation after exact-head CI passes. OD-01/OD-14 remain open; OD-15/OD-16 track owner-key and recovery-objective decisions.
+
+
+## Final merged harness verification
+
+The TLS integration, clone runner guard, synthetic PostgreSQL 17 baseline/remediated fixture, report sanitization and read-only transaction checks passed in post-merge main CI run #48215447610. This accepts the harness only. It does not resolve findings whose evidence requires a real clone, approved owner trust anchor, DBA assessment or live behavioral authorization testing.

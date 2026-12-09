@@ -36,3 +36,8 @@ Manifest category CREATED means only that an inventory file exists and is checks
 - No production deployment.
 
 Phase acceptance is limited to offline/synthetic implementation after exact-head CI passes. OD-01/OD-14 remain open; OD-15/OD-16 add owner-key and recovery-objective decisions.
+
+
+## CI verification
+
+Phase 3.3-D signed-evidence tests and the synthetic PostgreSQL 17 backup/restore rehearsal passed in post-merge main run #48215447610. This proves only the synthetic tooling. The owner trust anchor, online approval revocation/single-use registry, production backup, Auth/Storage recovery, RPO/RTO and retention decisions remain open.

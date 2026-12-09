@@ -88,16 +88,16 @@ No reset starts without a verified backup.
 
 If any check fails: stop.
 
-## 4b. Migration-history reconciliation (52 remote vs 23 repo)
+## 4b. Migration-history reconciliation (52 remote vs 24 repo)
 
-Observed: remote has **52** applied migrations (latest `20260505144513`); repo has **23** canonical migrations (`20261207090000`–`20261208015000`). No remote version matches a canonical version.
+Observed: remote has **52** applied migrations (latest `20260505144513`); repo now has **24** canonical migrations (`20261207090000`–`20261209010000`). No remote version matches a canonical version.
 
 Rules:
 - Do **not** run `supabase db reset --linked`.
 - Do **not** delete/rewrite `supabase_migrations.schema_migrations` blindly.
 - Do **not** run `supabase migration repair` without an approved, recorded plan.
 - After approved app-schema reconciliation, reconcile history records explicitly so remote history reflects the canonical baseline only when safe.
-- Preferred sequence: backup -> verify restore -> reconcile app-owned objects per manifest -> reconcile migration history records explicitly -> apply canonical 23 migrations -> verify.
+- Preferred sequence: backup -> verify restore -> reconcile app-owned objects per manifest -> reconcile migration history records explicitly -> apply canonical 24 migrations -> verify.
 - Record every repair command in the execution log.
 
 Acceptance: `supabase migration list` (or equivalent) shows only the intended canonical state for the target project, and every canonical object exists with the expected shape.
@@ -148,7 +148,7 @@ Acceptance: `supabase migration list` (or equivalent) shows only the intended ca
 4. **Verify backup.** Complete §4.2.
 5. **Confirm target.** Use the existing project `uitozuuuvypkqdnslsij` in `ap-northeast-1`. Do not create a replacement project.
 6. **Apply the approved reconciliation step.** Strategy A: additive create, backfill, rename legacy tables, then a separately approved contract phase. Never touch Supabase-managed schemas.
-7. **Apply baseline migrations in order.** `20261207090000` → `20261208015000`.
+7. **Apply baseline migrations in order.** `20261207090000` → `20261209010000`.
 8. **Apply seed decision.** UAT seeds only in non-production/UAT environment; do not load fake national data as production reference (OD-03).
 9. **Verify schema.** Table count (21), enum count (16), FK presence, trigger presence, RLS enabled on all public tables, policies present.
 10. **Verify RLS/Storage.** Run `supabase db lint` and `supabase test db`; add missing negative tests before claiming isolation.
@@ -158,13 +158,13 @@ Acceptance: `supabase migration list` (or equivalent) shows only the intended ca
 
 ## 8. Super-admin bootstrap (ADR 0009)
 
-Schema status: `users.is_super_admin`, `private.current_is_super_admin()`, `private.guard_super_admin_flag()`, and `trg_guard_super_admin_flag` exist in `20261207091500_super_admin.sql`. They are **not applied remotely**.
+Canonical schema status: users.is_super_admin, private.current_is_super_admin() and the super-admin guard exist in 20261207091500_super_admin.sql; Phase 3.3-E extends lifecycle and role authorization in 20261209010000_super_admin_lifecycle_guard.sql. The bootstrap script is present and guarded. These migrations and the script have not been applied or executed on the hosted project.
 
 Before production bootstrap:
 - Apply the canonical migrations through the approved reconciliation path.
 - Create a one-time admin procedure (SQL/script) that: creates/links the Auth user, inserts/updates `public.users` as `PLATFORM_ADMIN` with `is_super_admin=true`, and records audit evidence.
 - Never expose super-admin grant in normal UI/API without the existing ADR guard.
-- Verify last-super-admin protection after the column exists.
+- Verify last-super-admin protection after the column exists, including deactivation and role-change paths covered by Phase 3.3-E pgTAP.
 
 Until then, "super-admin bootstrap" is blocked.
 
