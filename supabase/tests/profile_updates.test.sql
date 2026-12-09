@@ -52,9 +52,9 @@ SELECT lives_ok(
 
 -- RLS hides non-owned profiles from UPDATE even though the columns are granted.
 SELECT lives_ok(
-  $ UPDATE public.users
+  $sql$ UPDATE public.users
        SET full_name = 'Unauthorized Cross Scope Update'
-     WHERE id = 'a1000000-0000-0000-0000-000000000002' $,
+     WHERE id = 'a1000000-0000-0000-0000-000000000002' $sql$,
   'cross-scope profile UPDATE is filtered by RLS without changing another account'
 );
 
