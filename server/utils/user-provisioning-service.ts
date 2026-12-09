@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { meta } from './auth-contract'
+import { fail, meta } from './auth-contract'
 import type { AppIdentity } from './identity'
 import { claimIdempotency, releaseIdempotency } from './idempotency'
 import type { UserProvisioningPayload } from './user-provisioning'
@@ -107,13 +107,6 @@ function buildInviteRedirectUrl(event: H3Event): string {
   return redirectTo.toString()
 }
 
-function dependencyUnavailable(message: string) {
-  return createError({
-    statusCode: 503,
-    statusMessage: 'DEPENDENCY_UNAVAILABLE',
-    data: { code: 'DEPENDENCY_UNAVAILABLE', message },
-  })
-}
 
 export async function provisionUserAccount(
   event: H3Event,
@@ -126,13 +119,9 @@ export async function provisionUserAccount(
     decision = await claimIdempotency(event, identity, 'users.create.v1', idempotencyKey, payload)
   } catch (error) {
     if (error instanceof TypeError) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: 'VALIDATION_ERROR',
-        data: { code: 'VALIDATION_ERROR', message: 'Header Idempotency-Key tidak valid.' },
-      })
+      fail(event, 400, 'VALIDATION_ERROR', 'Header Idempotency-Key tidak valid.')
     }
-    throw dependencyUnavailable('Layanan provisioning belum tersedia.')
+    fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan provisioning belum tersedia.')
   }
 
   if (decision.status === 'REPLAY') {
@@ -150,26 +139,14 @@ export async function provisionUserAccount(
     return response
   }
   if (decision.status === 'CONFLICT') {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'CONFLICT',
-      data: { code: 'CONFLICT', message: 'Idempotency-Key telah digunakan untuk data permintaan yang berbeda.' },
-    })
+    fail(event, 409, 'CONFLICT', 'Idempotency-Key telah digunakan untuk data permintaan yang berbeda.')
   }
   if (decision.status === 'IN_PROGRESS') {
     setHeader(event, 'Retry-After', decision.retryAfterSeconds)
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'IN_PROGRESS',
-      data: { code: 'IN_PROGRESS', message: 'Permintaan provisioning masih diproses.' },
-    })
+    fail(event, 409, 'IN_PROGRESS', 'Permintaan provisioning masih diproses.')
   }
   if (decision.status === 'RECONCILIATION_REQUIRED') {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'RECONCILIATION_REQUIRED',
-      data: { code: 'RECONCILIATION_REQUIRED', message: 'Permintaan sebelumnya memerlukan rekonsiliasi admin. Jangan kirim undangan ulang.' },
-    })
+    fail(event, 409, 'RECONCILIATION_REQUIRED', 'Permintaan sebelumnya memerlukan rekonsiliasi admin. Jangan kirim undangan ulang.')
   }
 
   let redirectTo: string
@@ -177,7 +154,7 @@ export async function provisionUserAccount(
     redirectTo = buildInviteRedirectUrl(event)
   } catch {
     await releaseBeforeAuth(event, decision, 'INVITE_REDIRECT_NOT_CONFIGURED')
-    throw dependencyUnavailable('Alamat aktivasi akun belum dikonfigurasi.')
+    fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Alamat aktivasi akun belum dikonfigurasi.')
   }
 
   let service: ReturnType<typeof createSupabaseServiceClient>
@@ -211,25 +188,13 @@ export async function provisionUserAccount(
   if (beginError || !sagaId) {
     await releaseBeforeAuth(event, decision, 'PROVISIONING_PRE_INVITE_FAILED')
     if (duplicateProvisioningError(beginError)) {
-      throw createError({
-        statusCode: 409,
-        statusMessage: 'DUPLICATE_RECORD',
-        data: { code: 'DUPLICATE_RECORD', message: 'Username atau email sudah digunakan.' },
-      })
+      fail(event, 409, 'DUPLICATE_RECORD', 'Username atau email sudah digunakan.')
     }
     if (forbiddenProvisioningError(beginError)) {
-      throw createError({
-        statusCode: 403,
-        statusMessage: 'FORBIDDEN',
-        data: { code: 'FORBIDDEN', message: 'Aksi provisioning tidak diizinkan.' },
-      })
+      fail(event, 403, 'FORBIDDEN', 'Aksi provisioning tidak diizinkan.')
     }
     if (beginError && ['22023', '23503', '23514'].includes(errorCode(beginError))) {
-      throw createError({
-        statusCode: 422,
-        statusMessage: 'BUSINESS_RULE_VIOLATION',
-        data: { code: 'BUSINESS_RULE_VIOLATION', message: 'Data pengguna atau cakupan akses tidak memenuhi aturan.' },
-      })
+      fail(event, 422, 'BUSINESS_RULE_VIOLATION', 'Data pengguna atau cakupan akses tidak memenuhi aturan.')
     }
     throw dependencyUnavailable('Pemeriksaan provisioning belum dapat diselesaikan. Permintaan aman untuk dicoba kembali dengan Idempotency-Key yang sama.')
   }
@@ -258,11 +223,7 @@ export async function provisionUserAccount(
 
   if (invitationFailed || !invitedUser || invitedUser.email?.trim().toLowerCase() !== payload.email) {
     await markForReconciliation(event, service, sagaId, invitedUser?.id || null, 'AUTH_INVITE_OUTCOME_UNKNOWN')
-    throw createError({
-      statusCode: 503,
-      statusMessage: 'RECONCILIATION_REQUIRED',
-      data: { code: 'RECONCILIATION_REQUIRED', message: 'Status undangan Auth belum dapat dipastikan. Periksa rekonsiliasi sebelum mencoba lagi.' },
-    })
+    fail(event, 503, 'RECONCILIATION_REQUIRED', 'Status undangan Auth belum dapat dipastikan. Periksa rekonsiliasi sebelum mencoba lagi.')
   }
 
   let inviteRecordFailed = false
@@ -277,11 +238,7 @@ export async function provisionUserAccount(
   }
   if (inviteRecordFailed) {
     await markForReconciliation(event, service, sagaId, invitedUser.id, 'AUTH_ID_PERSIST_FAILED')
-    throw createError({
-      statusCode: 503,
-      statusMessage: 'RECONCILIATION_REQUIRED',
-      data: { code: 'RECONCILIATION_REQUIRED', message: 'Undangan telah diproses, tetapi identitas Auth belum tercatat. Perlu rekonsiliasi admin.' },
-    })
+    fail(event, 503, 'RECONCILIATION_REQUIRED', 'Undangan telah diproses, tetapi identitas Auth belum tercatat. Perlu rekonsiliasi admin.')
   }
 
   let completed: unknown = null
@@ -304,11 +261,7 @@ export async function provisionUserAccount(
 
   if (completionFailed || !completedData || typeof completedData.id !== 'string') {
     await markForReconciliation(event, service, sagaId, invitedUser.id, 'PROFILE_COMMIT_FAILED')
-    throw createError({
-      statusCode: 503,
-      statusMessage: 'RECONCILIATION_REQUIRED',
-      data: { code: 'RECONCILIATION_REQUIRED', message: 'Undangan Auth telah dibuat, tetapi profil aplikasi belum dapat dipastikan. Perlu rekonsiliasi admin.' },
-    })
+    fail(event, 503, 'RECONCILIATION_REQUIRED', 'Undangan Auth telah dibuat, tetapi profil aplikasi belum dapat dipastikan. Perlu rekonsiliasi admin.')
   }
 
   setResponseStatus(event, 201)
