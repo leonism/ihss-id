@@ -461,10 +461,10 @@ onMounted(() => {
           {{ pagination.total }} pengguna / <span lang="en">users</span> · {{ pagination.total_pages ? pagination.page : 0 }} / {{ pagination.total_pages }}
         </p>
         <div class="flex gap-2">
-          <button type="button" class="rounded-md border px-3 py-2 disabled:opacity-50" :disabled="loading || refreshing || page <= 1" @click="changePage(page - 1)">
+          <button id="user-previous-page" type="button" class="rounded-md border px-3 py-2 disabled:opacity-50" :disabled="loading || refreshing || page <= 1" @click="changePage(page - 1)">
             Sebelumnya / <span lang="en">Previous</span>
           </button>
-          <button type="button" class="rounded-md border px-3 py-2 disabled:opacity-50" :disabled="loading || refreshing || page >= pagination.total_pages" @click="changePage(page + 1)">
+          <button id="user-next-page" type="button" class="rounded-md border px-3 py-2 disabled:opacity-50" :disabled="loading || refreshing || page >= pagination.total_pages" @click="changePage(page + 1)">
             Berikutnya / <span lang="en">Next</span>
           </button>
         </div>
