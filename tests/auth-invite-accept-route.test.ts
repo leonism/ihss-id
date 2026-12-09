@@ -54,7 +54,7 @@ function mockSupabase(options: { verifyError?: boolean; exchangeError?: boolean 
       })
   const client = { auth: { verifyOtp, setSession, signOut } }
   mocks.createSupabaseServerClient.mockReturnValue(client)
-  return { client, verifyOtp, exchangeCodeForSession, signOut }
+  return { client, verifyOtp, setSession, signOut }
 }
 
 describe('POST /api/v1/auth/invite/accept', () => {
