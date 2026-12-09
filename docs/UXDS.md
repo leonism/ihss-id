@@ -161,6 +161,8 @@ Additional required states for specific screens:
 
 State precedence when several apply: `Forbidden > Error > Conflict > Offline > Stale > Loading > Empty > Ready`.
 
+**Read-only collection applicability:** A screen whose only operation is a server-side GET, such as the provisioning reconciliation viewer, must implement loading, refreshing, empty, error, forbidden, offline and stale states as applicable. Queued/submitting applies only to an actual client mutation or queued operation. Conflict applies only when the screen has a state-changing request with an optimistic concurrency contract. Do not invent mutation controls or synthetic conflict behavior for a read-only screen. Preserve existing records on a failed refresh, identify stale data, and provide an accessible recovery path.
+
 # 9. Form Behaviour and Validation
 
 ## 9.1 Validation layers
