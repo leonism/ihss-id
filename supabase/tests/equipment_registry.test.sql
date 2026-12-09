@@ -17,9 +17,8 @@ $sql$, '42501', NULL, 'authenticated caller cannot choose lifecycle status on in
 
 SELECT lives_ok($sql$
   INSERT INTO public.equipment (
-    id, product_code, serial_number, product_name, category_id, facility_id
+    product_code, serial_number, product_name, category_id, facility_id
   ) VALUES (
-    '40000000-0000-0000-0000-000000000001',
     'MON-UAT-001',
     'SN-UAT-MON-001',
     'UAT Patient Monitor',
@@ -29,7 +28,9 @@ SELECT lives_ok($sql$
 $sql$, 'Platform Admin can create an equipment record');
 
 SELECT is(
-  (SELECT status::text FROM public.equipment WHERE id = '40000000-0000-0000-0000-000000000001'),
+  (SELECT status::text FROM public.equipment WHERE id = (
+    SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'
+  )),
   'PENDING_DELIVERY',
   'new equipment always starts at PENDING_DELIVERY'
 );
@@ -37,32 +38,31 @@ SELECT is(
 SELECT lives_ok($sql$
   UPDATE public.equipment
      SET notes = 'Permitted metadata update'
-   WHERE id = '40000000-0000-0000-0000-000000000001'
+   WHERE serial_number = 'SN-UAT-MON-001'
 $sql$, 'Platform Admin can update explicitly granted metadata columns');
 
 SELECT throws_ok($sql$
   UPDATE public.equipment
      SET status = 'DELIVERED'
-   WHERE id = '40000000-0000-0000-0000-000000000001'
+   WHERE serial_number = 'SN-UAT-MON-001'
 $sql$, '42501', NULL, 'authenticated caller cannot bypass the guarded lifecycle RPC');
 
 SELECT lives_ok($sql$
   DO $fixture$
   BEGIN
     INSERT INTO public.distributions (
-      id, batch_code, resi_number, facility_id, dispatch_date, created_by
+      batch_code, resi_number, facility_id, dispatch_date, created_by
     ) VALUES (
-      '50000000-0000-0000-0000-000000000001',
-      'BATCH-UAT-001',
-      'RESI-UAT-001',
+      'BATCH-P4B02-REGISTRY-TEST-500001',
+      'RESI-P4B02-REGISTRY-TEST-500001',
       '20000000-0000-0000-0000-000000000001',
       CURRENT_DATE,
       'a1000000-0000-0000-0000-000000000005'
     );
     INSERT INTO public.distribution_items (distribution_id, equipment_id)
     VALUES (
-      '50000000-0000-0000-0000-000000000001',
-      '40000000-0000-0000-0000-000000000001'
+      (SELECT id FROM public.distributions WHERE batch_code = 'BATCH-P4B02-REGISTRY-TEST-500001'),
+      (SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001')
     );
   END
   $fixture$;
@@ -70,23 +70,24 @@ $sql$, 'distribution reference fixture is linked to the equipment');
 
 SELECT lives_ok($sql$
   SELECT * FROM public.transition_equipment(
-    '40000000-0000-0000-0000-000000000001',
+    (SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'),
     'ON_DELIVERY',
     NULL,
-    (SELECT updated_at FROM public.equipment WHERE id = '40000000-0000-0000-0000-000000000001'),
+    (SELECT updated_at FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'),
     'DISTRIBUTION',
-    '50000000-0000-0000-0000-000000000001'
+    (SELECT id FROM public.distributions WHERE batch_code = 'BATCH-P4B02-REGISTRY-TEST-500001')
   )
 $sql$, 'valid lifecycle transition succeeds through the guarded RPC');
 
 SELECT is(
-  (SELECT status::text FROM public.equipment WHERE id = '40000000-0000-0000-0000-000000000001'),
+  (SELECT status::text FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'),
   'ON_DELIVERY',
   'equipment row reflects the accepted transition'
 );
 
 SELECT is(
-  (SELECT count(*)::int FROM public.equipment_status_history WHERE equipment_id = '40000000-0000-0000-0000-000000000001'),
+  (SELECT count(*)::int FROM public.equipment_status_history
+    WHERE equipment_id = (SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001')),
   1,
   'one lifecycle transition creates exactly one history row'
 );
@@ -94,10 +95,13 @@ SELECT is(
 SELECT is(
   (SELECT COALESCE(reference_type, '') || ':' || COALESCE(reference_id::text, '')
      FROM public.equipment_status_history
-    WHERE equipment_id = '40000000-0000-0000-0000-000000000001'
+    WHERE equipment_id = (SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001')
     ORDER BY created_at DESC, id DESC
     LIMIT 1),
-  'DISTRIBUTION:50000000-0000-0000-0000-000000000001',
+  'DISTRIBUTION:' || (
+    SELECT id::text FROM public.distributions
+    WHERE batch_code = 'BATCH-P4B02-REGISTRY-TEST-500001'
+  ),
   'status history persists the validated source reference'
 );
 
@@ -107,7 +111,7 @@ RESET ROLE;
 SELECT is(
   (SELECT count(*)::int FROM public.audit_log
     WHERE table_name = 'equipment'
-      AND record_id = '40000000-0000-0000-0000-000000000001'
+      AND record_id = (SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001')
       AND action = 'STATUS_CHANGE'),
   1,
   'equipment status update is audited exactly once as a status change'
@@ -118,34 +122,35 @@ SET LOCAL request.jwt.claim.role = 'authenticated';
 
 SELECT throws_ok($sql$
   SELECT * FROM public.transition_equipment(
-    '40000000-0000-0000-0000-000000000001',
+    (SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'),
     'ACTIVE',
     NULL,
-    (SELECT updated_at FROM public.equipment WHERE id = '40000000-0000-0000-0000-000000000001'),
+    (SELECT updated_at FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'),
     NULL,
     NULL
   )
 $sql$, '23514', NULL, 'invalid lifecycle edge is rejected');
 
 SELECT is(
-  (SELECT status::text FROM public.equipment WHERE id = '40000000-0000-0000-0000-000000000001'),
+  (SELECT status::text FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'),
   'ON_DELIVERY',
   'rejected transition leaves equipment status unchanged'
 );
 
 SELECT throws_ok($sql$
   SELECT * FROM public.transition_equipment(
-    '40000000-0000-0000-0000-000000000001',
+    (SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'),
     'DELIVERED',
     NULL,
-    (SELECT updated_at FROM public.equipment WHERE id = '40000000-0000-0000-0000-000000000001'),
+    (SELECT updated_at FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'),
     'TICKET',
     '50000000-0000-0000-0000-000000000099'
   )
 $sql$, '23514', NULL, 'reference must exist and belong to the equipment');
 
 SELECT is(
-  (SELECT count(*)::int FROM public.equipment_status_history WHERE equipment_id = '40000000-0000-0000-0000-000000000001'),
+  (SELECT count(*)::int FROM public.equipment_status_history
+    WHERE equipment_id = (SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001')),
   1,
   'invalid reference does not add a history row'
 );
@@ -157,17 +162,18 @@ SET LOCAL request.jwt.claim.role = 'authenticated';
 
 SELECT throws_ok($sql$
   SELECT * FROM public.transition_equipment(
-    '40000000-0000-0000-0000-000000000001',
+    (SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'),
     'DELIVERED',
     NULL,
-    (SELECT updated_at FROM public.equipment WHERE id = '40000000-0000-0000-0000-000000000001'),
+    (SELECT updated_at FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001'),
     NULL,
     NULL
   )
 $sql$, '42501', NULL, 'Facility Admin cannot transition equipment');
 
 SELECT is(
-  (SELECT count(*)::int FROM public.equipment_status_history WHERE equipment_id = '40000000-0000-0000-0000-000000000001'),
+  (SELECT count(*)::int FROM public.equipment_status_history
+    WHERE equipment_id = (SELECT id FROM public.equipment WHERE serial_number = 'SN-UAT-MON-001')),
   1,
   'Facility Admin can read status history only within its facility scope'
 );
