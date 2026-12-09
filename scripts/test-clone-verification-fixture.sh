@@ -6,20 +6,65 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB_NAME="ihss_clone_verify_test"
 IMAGE="postgres:17.11-bookworm"
 CONTAINER="ihss-clone-verify-$(date +%s)-$RANDOM"
+TLS_REF="abc123def456ghi789jk"
+TLS_HOST="db.$TLS_REF.supabase.co"
+WRONG_TLS_HOST="wrong.$TLS_REF.supabase.co"
+TLS_DIR="$(mktemp -d)"
+TLS_CA="$TLS_DIR/ca.crt"
+TLS_UNTRUSTED_CA="$TLS_DIR/untrusted-ca.crt"
 
 fail() { printf 'ERROR: %s\n' "$1" >&2; exit "${2:-1}"; }
 [[ "${IHSS_RUN_CLONE_VERIFICATION_FIXTURE:-}" == "1" ]] || fail "Set IHSS_RUN_CLONE_VERIFICATION_FIXTURE=1 to opt in." 2
 [[ $# -eq 0 ]] || fail "No positional args." 2
 command -v docker >/dev/null 2>&1 || fail "Docker required."
+command -v openssl >/dev/null 2>&1 || fail "OpenSSL required for local TLS integration."
 docker info >/dev/null 2>&1 || fail "Docker unavailable."
 
-cleanup() { local s=$?; trap - EXIT; docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; exit "$s"; }
+cleanup() {
+  local status=$?
+  trap - EXIT
+  docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+  rm -rf "$TLS_DIR"
+  exit "$status"
+}
 trap cleanup EXIT INT TERM
+
+# Create a disposable CA and a TLS server certificate with the synthetic
+# direct-host SAN. No real Supabase hostname or certificate is used.
+chmod 755 "$TLS_DIR"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+  -subj "/CN=IHSS Synthetic Test CA" \
+  -keyout "$TLS_DIR/ca.key" -out "$TLS_CA" >/dev/null 2>&1
+openssl req -newkey rsa:2048 -nodes \
+  -subj "/CN=$TLS_HOST" \
+  -keyout "$TLS_DIR/server.key" -out "$TLS_DIR/server.csr" >/dev/null 2>&1
+cat >"$TLS_DIR/server.ext" <<EOF
+subjectAltName=DNS:$TLS_HOST
+extendedKeyUsage=serverAuth
+keyUsage=digitalSignature,keyEncipherment
+EOF
+openssl x509 -req -in "$TLS_DIR/server.csr" \
+  -CA "$TLS_CA" -CAkey "$TLS_DIR/ca.key" -CAcreateserial -days 1 \
+  -extfile "$TLS_DIR/server.ext" -out "$TLS_DIR/server.crt" >/dev/null 2>&1
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+  -subj "/CN=IHSS Untrusted Synthetic CA" \
+  -keyout "$TLS_DIR/untrusted-ca.key" -out "$TLS_UNTRUSTED_CA" >/dev/null 2>&1
+rm -f "$TLS_DIR/ca.key" "$TLS_DIR/untrusted-ca.key" "$TLS_DIR/server.csr" "$TLS_DIR/server.ext"
+chmod 644 "$TLS_CA" "$TLS_UNTRUSTED_CA" "$TLS_DIR/server.crt"
+chmod 600 "$TLS_DIR/server.key"
+# Official postgres:17 images run the server as UID 999.
+sudo chown 999:999 "$TLS_DIR/server.key"
+printf '%s\n' "$TLS_HOST:5432:$DB_NAME:postgres:postgres" >"$TLS_DIR/pgpass"
+chmod 600 "$TLS_DIR/pgpass"
 
 docker run --detach --name "$CONTAINER" \
   --label com.ihss.purpose=clone-verification-fixture \
+  --add-host "$TLS_HOST:127.0.0.1" \
+  --add-host "$WRONG_TLS_HOST:127.0.0.1" \
   -e POSTGRES_DB="$DB_NAME" -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
-  -v "$ROOT:/workspace:ro" "$IMAGE" >/dev/null
+  -v "$ROOT:/workspace:ro" -v "$TLS_DIR:/tls:ro" \
+  "$IMAGE" postgres -c ssl=on -c ssl_cert_file=/tls/server.crt \
+  -c ssl_key_file=/tls/server.key -c listen_addresses='*' >/dev/null
 
 for _ in $(seq 1 45); do
   docker exec "$CONTAINER" pg_isready -U postgres -d "$DB_NAME" >/dev/null 2>&1 && break
@@ -29,6 +74,23 @@ docker exec "$CONTAINER" pg_isready -U postgres -d "$DB_NAME" >/dev/null 2>&1 ||
 
 ver="$(docker exec "$CONTAINER" psql -U postgres -d "$DB_NAME" -Atqc 'show server_version_num')"
 [[ "${ver:0:2}" == "17" ]] || fail "PG17 required."
+
+# Exercise actual libpq TLS verification inside the isolated container.
+# No port is published. The synthetic FQDN resolves only inside this container.
+tls_connect() {
+  local host="$1" rootcert="$2"
+  docker exec -e PGPASSFILE=/tls/pgpass "$CONTAINER" psql -X --no-password \
+    -v ON_ERROR_STOP=1 -Atq \
+    "host=$host port=5432 dbname=$DB_NAME user=postgres sslmode=verify-full sslrootcert=$rootcert" \
+    -c "select 1"
+}
+tls_connect "$TLS_HOST" /tls/ca.crt | grep -qx '1' || fail "trusted CA + matching hostname TLS connection failed"
+if tls_connect "$TLS_HOST" /tls/untrusted-ca.crt >/tmp/ihss-tls-untrusted.log 2>&1; then
+  fail "libpq unexpectedly trusted an untrusted CA"
+fi
+if tls_connect "$WRONG_TLS_HOST" /tls/ca.crt >/tmp/ihss-tls-hostname.log 2>&1; then
+  fail "libpq unexpectedly accepted a mismatched certificate hostname"
+fi
 
 run_psql() {
   # -i is required: the baseline and remediation overlays are supplied via
