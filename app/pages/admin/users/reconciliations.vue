@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatDateTime } from '../../../utils/admin-users'
+
 type Reconciliation = {
   id: string
   email: string
@@ -63,7 +65,7 @@ onMounted(loadReconciliations)
         <table class="w-full min-w-[900px] text-left text-sm">
           <caption class="sr-only">Rekonsiliasi provisioning / Provisioning reconciliation</caption>
           <thead class="border-b bg-muted"><tr><th scope="col" class="p-3">Pengguna / User</th><th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Kode kegagalan / Failure code</th><th scope="col" class="p-3">Dibuat / Created</th><th scope="col" class="p-3">Diperbarui / Updated</th></tr></thead>
-          <tbody><tr v-for="record in records" :key="record.id" class="border-b last:border-0"><th scope="row" class="p-3 font-medium">{{ record.username }}<span class="block font-normal">{{ record.email }}</span></th><td class="p-3">{{ record.state }}</td><td class="p-3">{{ record.failure_code || '—' }}</td><td class="p-3">{{ record.created_at }}</td><td class="p-3">{{ record.updated_at }}</td></tr></tbody>
+          <tbody><tr v-for="record in records" :key="record.id" class="border-b last:border-0"><th scope="row" class="p-3 font-medium">{{ record.username }}<span class="block font-normal">{{ record.email }}</span></th><td class="p-3">{{ record.state }}</td><td class="p-3">{{ record.failure_code || '—' }}</td><td class="p-3 whitespace-nowrap">{{ formatDateTime(record.created_at, 'id') }}</td><td class="p-3 whitespace-nowrap">{{ formatDateTime(record.updated_at, 'id') }}</td></tr></tbody>
         </table>
       </div>
     </template>

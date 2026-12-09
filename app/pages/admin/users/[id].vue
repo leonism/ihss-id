@@ -758,7 +758,7 @@ onMounted(() => {
               </div>
             </div>
 
-            <NuxtLink to="/admin/users/reconciliations" class="inline-block text-sm underline">
+            <NuxtLink to="/admin/users/reconciliations" class="block text-sm underline">
               Lihat rekonsiliasi provisioning / <span lang="en">View provisioning reconciliation</span>
             </NuxtLink>
           </div>

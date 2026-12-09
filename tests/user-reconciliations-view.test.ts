@@ -3,18 +3,19 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { compile, computed, createApp, defineComponent, nextTick, onMounted, ref } from 'vue'
 import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { formatDateTime } from '../app/utils/admin-users'
 
 const source = readFileSync(`${process.cwd()}/app/pages/admin/users/reconciliations.vue`, 'utf8')
 const { descriptor } = parse(source)
-const script = compileScript(descriptor, { id: 'reconciliations' }).content.replace(/^import .* from ['"]vue['"];?\n/m, '').replace('export default', 'return')
+const script = compileScript(descriptor, { id: 'reconciliations' }).content.replace(/^import .*$/gm, '').replace('export default', 'return')
 const javascript = ts.transpileModule(script, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
 const render = compile(descriptor.template!.content)
 const apps: ReturnType<typeof createApp>[] = []
 
 function mount(fetch: ReturnType<typeof vi.fn>, role = 'PLATFORM_ADMIN') {
   const session = ref({ user: { role_name: role }, permissions: role === 'PLATFORM_ADMIN' ? ['user.create'] : [] })
-  const component = new Function('_defineComponent', 'ref', 'computed', 'onMounted', 'useAuthSession', '$fetch', javascript)(
-    defineComponent, ref, computed, onMounted, () => session, fetch,
+  const component = new Function('_defineComponent', 'ref', 'computed', 'onMounted', 'useAuthSession', '$fetch', 'formatDateTime', javascript)(
+    defineComponent, ref, computed, onMounted, () => session, fetch, formatDateTime,
   )
   const setup = component.setup
   component.setup = (props: unknown, context: unknown) => {

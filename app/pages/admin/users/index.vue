@@ -354,7 +354,7 @@ onMounted(() => {
       </div>
 
       <div v-else-if="users.length" tabindex="0" role="region" aria-label="Direktori pengguna / User directory" class="max-w-full overflow-auto rounded-xl border bg-background">
-        <table class="w-full min-w-[900px] text-left text-sm">
+        <table class="w-full min-w-[1040px] text-left text-sm">
           <caption class="sr-only">Direktori pengguna / User directory</caption>
           <thead class="border-b bg-muted">
             <tr>
@@ -382,7 +382,7 @@ onMounted(() => {
                 <NuxtLink :to="`/admin/users/${user.id}`" class="underline">{{ user.full_name }}</NuxtLink>
                 <span class="block text-xs font-normal text-muted-foreground">{{ user.username }}</span>
               </th>
-              <td class="p-3 break-all">{{ user.email }}</td>
+              <td class="p-3 whitespace-nowrap text-xs">{{ user.email }}</td>
               <td class="p-3">{{ user.role.display_name }}</td>
               <td class="p-3">{{ scopeLabel(user) }}</td>
               <td class="p-3">
@@ -390,9 +390,9 @@ onMounted(() => {
                   {{ user.is_active ? 'Aktif / Active' : 'Nonaktif / Inactive' }}
                 </span>
               </td>
-              <td class="p-3">{{ formatDateTime(user.created_at, 'id') }}</td>
-              <td class="p-3">{{ formatDateTime(user.updated_at, 'id') }}</td>
-              <td class="p-3">{{ formatDateTime(user.last_login_at, 'id') }}</td>
+              <td class="p-3 whitespace-nowrap">{{ formatDateTime(user.created_at, 'id') }}</td>
+              <td class="p-3 whitespace-nowrap">{{ formatDateTime(user.updated_at, 'id') }}</td>
+              <td class="p-3 whitespace-nowrap">{{ formatDateTime(user.last_login_at, 'id') }}</td>
             </tr>
           </tbody>
         </table>
