@@ -262,3 +262,8 @@ Also tighten `file_attachments_update` (see § "Additional reconciliation findin
 ## Closed decisions
 
 See [`adr/`](adr/README.md). Do not move OD-01..OD-14 to closed without required approval/evidence.
+
+
+## OD-3.3C — Disposable clone verification evidence
+- Status: harness only; no real clone created/verified.
+- Required before Phase 3.3-D: owner-approved disposable clone ref, verified backup/restore evidence, F-10 Auth config evidence, rollback-only probe session report.

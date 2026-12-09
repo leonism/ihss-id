@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/scripts/lib/clone-verification-guards.sh"
+
+fail() { printf 'ERROR: %s\n' "$1" >&2; exit "${2:-1}"; }
+
+MODE="${IHSS_CLONE_VERIFICATION_MODE:-baseline}"
+EXPECTED_REF="${IHSS_EXPECTED_CLONE_PROJECT_REF:-}"
+OPT_IN="${IHSS_RUN_CLONE_VERIFICATION:-}"
+ROLLBACK_PROBES="${IHSS_CLONE_ROLLBACK_PROBES:-0}"
+DBURL="${IHSS_CLONE_DATABASE_URL:-}"
+
+[[ $# -eq 0 ]] || fail "No positional args. Use env vars only." 2
+clone_verification_opt_in_is_valid "$OPT_IN" || fail "Set IHSS_RUN_CLONE_VERIFICATION=1 for explicit opt-in." 3
+clone_verification_mode_is_valid "$MODE" || fail "IHSS_CLONE_VERIFICATION_MODE must be baseline or remediated." 4
+clone_verification_expected_ref_is_valid "$EXPECTED_REF" || fail "IHSS_EXPECTED_CLONE_PROJECT_REF must be a 20-char lowercase project ref." 5
+clone_verification_ref_is_not_production "$EXPECTED_REF" || fail "Production project ref is forbidden." 6
+[[ -n "$DBURL" ]] || fail "IHSS_CLONE_DATABASE_URL is required (not printed)." 7
+clone_verification_url_is_safe "$DBURL" "$EXPECTED_REF" >/dev/null || fail "Database URL does not match expected clone ref/shape." 8
+[[ "$ROLLBACK_PROBES" == "0" || "$ROLLBACK_PROBES" == "1" ]] || fail "IHSS_CLONE_ROLLBACK_PROBES must be 0 or 1." 9
+
+command -v psql >/dev/null 2>&1 || fail "psql is required."
+
+# Verify identity before probes. Never print URL.
+ACTUAL_DB="$(psql "$DBURL" -Atqc "select current_database()" </dev/null 2>/dev/null)" || fail "Could not connect for identity check." 10
+[[ "$ACTUAL_DB" == "postgres" ]] || fail "Unexpected database name." 11
+VER_NUM="$(psql "$DBURL" -Atqc "show server_version_num" </dev/null 2>/dev/null)" || fail "Could not read server version." 12
+[[ "${VER_NUM:0:2}" == "17" ]] || fail "PostgreSQL 17 required." 13
+
+# Best-effort ref check via settings/extensions is unavailable; rely on host/ref guard.
+# Caller must supply clone ref that was separately approved.
+
+OUT_DIR="${IHSS_CLONE_REPORT_DIR:-$ROOT/artifacts}"
+mkdir -p "$OUT_DIR"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+JSON_OUT="$OUT_DIR/phase-3-3-c-clone-verification-$STAMP.json"
+MD_OUT="$OUT_DIR/phase-3-3-c-clone-verification-$STAMP.md"
+
+echo "Target verified (host/ref guard + PG17). Mode=$MODE rollback_probes=$ROLLBACK_PROBES"
+echo "Report: $MD_OUT"
+
+psql "$DBURL" -v ON_ERROR_STOP=1 \
+  -v mode="$MODE" \
+  -v expected_ref="$EXPECTED_REF" \
+  -v rollback_probes="$ROLLBACK_PROBES" \
+  -f "$ROOT/supabase/scripts/verify_phase_3_3_b_clone.sql" > "$MD_OUT"
+
+# Minimal JSON wrapper (sanitized).
+python3 - "$JSON_OUT" "$MODE" "$EXPECTED_REF" "$STAMP" "$MD_OUT" <<'PY'
+import json,sys
+out,mode,ref,stamp,md = sys.argv[1:6]
+json.dump({
+  "timestamp_utc": stamp,
+  "expected_clone_ref": ref,
+  "mode": mode,
+  "report_markdown": md,
+  "status": "GENERATED",
+  "note": "Sanitized report. No credentials. No production access."
+}, open(out,'w'), indent=2)
+print(out)
+PY

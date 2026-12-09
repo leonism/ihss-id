@@ -229,3 +229,7 @@ No dashboard may render an unavailable KPI as zero.
 10. First feature slice ships behind `API.md` contract and passes acceptance/security tests.
 
 When all hold, verdict can move to READY for scoped release. Until then: **NOT READY / READY WITH CONDITIONS (docs only)**.
+
+
+## Phase 3.3-C (harness only)
+- Clone-verification harness/guards/synthetic fixture added. No real clone created, no hosted SQL executed, no backup/export performed. F-10 remains MANUAL_REQUIRED.
