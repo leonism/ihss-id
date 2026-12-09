@@ -14,7 +14,9 @@ See [`docs/TECH_STACK.md`](docs/TECH_STACK.md) for the distilled stack and [`doc
 
 ## Status
 
-Authentication/RBAC foundation and the canonical database baseline have GitHub Actions clean-room evidence (Nuxt build/tests, PostgreSQL 17 reset/lint/pgTAP/seed-idempotency/schema-contract on recorded runs). This is **not production readiness**. The connected live Supabase project remains a legacy prototype (read-only verified 2026-12-09, `uitozuuuvypkqdnslsij`, ap-northeast-1, PG 17.11): 52 remote migration records vs 23 canonical migrations, 28 public tables vs 21 canonical tables, 22 Auth users, 1 private Storage bucket (0 objects). Verified findings include 24 `audit.logs` partitions with RLS disabled (no direct grant today), broad public grants/policies, and definer/search_path risks. No remote migration, remediation, Auth/Storage change, or deployment was executed. A Phase 3.3-C clone-verification harness is under active synthetic-only validation; it is not evidence of production remediation, and no real clone was created or accessed. See [`docs/PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md`](docs/PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md) and [`docs/IMPLEMENTATION_READINESS.md`](docs/IMPLEMENTATION_READINESS.md).
+Authentication/RBAC foundation and the canonical database baseline have GitHub Actions clean-room evidence (Nuxt build/tests, PostgreSQL 17 reset/lint/pgTAP/seed-idempotency/schema-contract on recorded runs). This is **not production readiness**. The connected live Supabase project remains a legacy prototype (read-only verified 2026-12-09, `uitozuuuvypkqdnslsij`, ap-northeast-1, PG 17.11): 52 remote migration records vs 23 canonical migrations, 28 public tables vs 21 canonical tables, 22 Auth users, 1 private Storage bucket (0 objects). Verified findings include 24 `audit.logs` partitions with RLS disabled (no direct grant today), broad public grants/policies, and definer/search_path risks. No remote migration, remediation, Auth/Storage change, or deployment was executed.
+
+Phase 3.3-C provides a synthetic-only read-only clone-verification harness. Phase 3.3-D adds Ed25519 approval/provenance verification, a nine-category backup manifest with SHA-256 integrity checks, and a disposable PostgreSQL 17 backup/restore rehearsal in CI. The clone runner requires signed pre-operation approval, signed post-operation provenance, and an externally verified owner public key/fingerprint. The real owner trust anchor is not configured, so live operations remain MANUAL_REQUIRED. No real clone, production backup/export/restore, hosted database connection, Auth/Storage change, Cloudflare/DNS operation, or deployment has been performed. See the [Phase 3.3-D approval and provenance specification](docs/PHASE_3_3_D_APPROVAL_AND_PROVENANCE_SPEC.md), [backup inventory](docs/PHASE_3_3_D_BACKUP_INVENTORY.md), [restore rehearsal](docs/PHASE_3_3_D_BACKUP_RESTORE_REHEARSAL.md), [acceptance matrix](docs/PHASE_3_3_D_ACCEPTANCE_MATRIX.md), and [operational authorization gate](docs/PHASE_3_3_D_OPERATIONAL_AUTHORIZATION.md), plus the [implementation readiness report](docs/IMPLEMENTATION_READINESS.md).
 
 ## Repository Contents
 
@@ -67,6 +69,10 @@ npm run build
 - [Implementation blueprint](docs/Implementation.md)
 - [Supabase reset runbook](docs/SUPABASE_RESET_RUNBOOK.md)
 - [Implementation readiness](docs/IMPLEMENTATION_READINESS.md)
+- [Phase 3.3-D approval and provenance](docs/PHASE_3_3_D_APPROVAL_AND_PROVENANCE_SPEC.md)
+- [Phase 3.3-D backup inventory](docs/PHASE_3_3_D_BACKUP_INVENTORY.md)
+- [Phase 3.3-D backup/restore rehearsal](docs/PHASE_3_3_D_BACKUP_RESTORE_REHEARSAL.md)
+- [Phase 3.3-D operational authorization](docs/PHASE_3_3_D_OPERATIONAL_AUTHORIZATION.md)
 - [RLS matrix](docs/RLS_MATRIX.md)
 - [Audit log](docs/AUDIT.md)
 - [Seed data](docs/SEEDS.md)

@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, codex/ihss-specification-completion, codex/ihss-phase-3-3-c-clone-verification]
+    branches: [main, codex/ihss-specification-completion, codex/ihss-phase-3-3-c-clone-verification, codex/ihss-phase-3-3-d-recovery-readiness]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -155,3 +155,35 @@ jobs:
           IHSS_RUN_CLONE_VERIFICATION_FIXTURE: "1"
         run: bash scripts/test-clone-verification-fixture.sh
 
+
+  phase_3_3_d_recovery_readiness:
+    name: Phase 3.3-D signed evidence and recovery readiness
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Check signed-evidence CLI syntax
+        run: node --check scripts/phase-3-3-d-evidence.mjs
+
+      - name: Run signed approval, provenance, and backup-manifest tests
+        run: node --test scripts/test-phase-3-3-d-evidence.mjs
+
+      - name: Check shell scripts
+        run: |
+          bash -n scripts/run-phase-3-3-b-clone-verification.sh
+          bash -n scripts/run-phase-3-3-b-clone-verification-internal.sh
+          bash -n scripts/test-phase-3-3-d-runner-authorization.sh
+          bash -n scripts/test-phase-3-3-d-recovery-fixture.sh
+
+      - name: Verify clone authorization fails closed without owner trust anchor
+        run: bash scripts/test-phase-3-3-d-runner-authorization.sh
+
+      - name: Run synthetic PostgreSQL 17 backup and restore rehearsal
+        env:
+          IHSS_RUN_PHASE_3_3_D_RECOVERY_FIXTURE: "1"
+        run: bash scripts/test-phase-3-3-d-recovery-fixture.sh
