@@ -439,9 +439,22 @@ BEGIN
 
   -- Retain historical assignments as inactive rows; reactivating an existing
   -- unique row is safe and avoids duplicate membership records.
-  UPDATE public.user_jurisdictions
+  UPDATE public.user_jurisdictions AS existing
      SET is_active = false
-   WHERE user_id = p_target_user_id AND is_active;
+   WHERE existing.user_id = p_target_user_id
+     AND existing.is_active
+     AND NOT EXISTS (
+       SELECT 1
+         FROM pg_catalog.jsonb_array_elements(p_jurisdictions) AS desired(value)
+        WHERE desired.value ->> 'level' = existing.level::text
+          AND (
+            (existing.level::text = 'PROVINCE'
+              AND desired.value ->> 'province_code' = existing.province_code)
+            OR
+            (existing.level::text = 'CITY'
+              AND (desired.value ->> 'region_id')::uuid = existing.region_id)
+          )
+     );
   FOR v_jurisdiction IN SELECT value FROM pg_catalog.jsonb_array_elements(p_jurisdictions)
   LOOP
     v_level := v_jurisdiction ->> 'level';
@@ -451,18 +464,27 @@ BEGIN
       INSERT INTO public.user_jurisdictions (user_id, level, province_code, region_id, is_active)
       VALUES (p_target_user_id, 'PROVINCE', v_province_code, NULL, true)
       ON CONFLICT (user_id, province_code) WHERE level = 'PROVINCE'
-      DO UPDATE SET is_active = true;
+      DO UPDATE SET is_active = true
+      WHERE NOT public.user_jurisdictions.is_active;
     ELSE
       INSERT INTO public.user_jurisdictions (user_id, level, province_code, region_id, is_active)
       VALUES (p_target_user_id, 'CITY', v_province_code, v_region_id, true)
       ON CONFLICT (user_id, region_id) WHERE level = 'CITY'
-      DO UPDATE SET province_code = EXCLUDED.province_code, is_active = true;
+      DO UPDATE SET province_code = EXCLUDED.province_code, is_active = true
+      WHERE NOT public.user_jurisdictions.is_active
+         OR public.user_jurisdictions.province_code IS DISTINCT FROM EXCLUDED.province_code;
     END IF;
   END LOOP;
 
-  UPDATE public.engineer_facility_assignments
+  UPDATE public.engineer_facility_assignments AS existing
      SET is_active = false
-   WHERE user_id = p_target_user_id AND is_active;
+   WHERE existing.user_id = p_target_user_id
+     AND existing.is_active
+     AND NOT EXISTS (
+       SELECT 1
+         FROM pg_catalog.jsonb_array_elements_text(p_assignment_facility_ids) AS desired(value)
+        WHERE desired.value::uuid = existing.facility_id
+     );
   FOR v_facility_id IN
     SELECT (a.value #>> '{}')::uuid
       FROM pg_catalog.jsonb_array_elements(p_assignment_facility_ids) AS a(value)
@@ -473,7 +495,8 @@ BEGIN
     ON CONFLICT (user_id, facility_id)
     DO UPDATE SET is_active = true,
                   assigned_by = EXCLUDED.assigned_by,
-                  assigned_at = EXCLUDED.assigned_at;
+                  assigned_at = EXCLUDED.assigned_at
+    WHERE NOT public.engineer_facility_assignments.is_active;
   END LOOP;
 
   SELECT coalesce(
