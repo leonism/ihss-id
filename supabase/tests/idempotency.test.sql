@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(27);
+SELECT plan(25);
 
 CREATE TEMP TABLE idempotency_test_results (
   name text PRIMARY KEY,

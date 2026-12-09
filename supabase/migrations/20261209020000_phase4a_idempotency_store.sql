@@ -195,9 +195,9 @@ BEGIN
         'status', 'IN_PROGRESS',
         'record_id', v_row.id,
         'retry_after_seconds',
-          pg_catalog.greatest(
+          GREATEST(
             1,
-            pg_catalog.ceil(pg_catalog.extract(epoch FROM (v_row.lease_expires_at - v_now)))::integer
+            pg_catalog.ceil(EXTRACT(EPOCH FROM (v_row.lease_expires_at - v_now)))::integer
           )
       );
     END IF;
