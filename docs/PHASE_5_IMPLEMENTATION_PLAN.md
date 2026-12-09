@@ -11,7 +11,7 @@ It is an engineering and operational programme, not a claim that the product's P
 
 ## 1.1 Current repository implementation status (2026-12-09)
 
-<badge color="success">Repository foundations merged; main CI green</badge>
+**Repository foundations merged; main CI green.**
 
 - **5A-01 to 5B-01:** merged in PR #45. The manual production workflow is shell-safe, least-privilege and remains a deliberate no-op. Deployment and backup/restore runbooks are published. `GET /api/ready` checks configuration presence without probing dependency reachability.
 - **5C-01 to 5G-01:** merged in PR #46. The repository now includes allowlisted structured logging, incident-response procedures, security assurance, performance/resilience validation and UAT/pilot acceptance templates.
