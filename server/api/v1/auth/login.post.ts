@@ -1,3 +1,4 @@
+import type { H3Event } from 'h3'
 import { ok, fail } from '../../../utils/auth-contract'
 import { reserveAuthenticationAttempts } from '../../../utils/rate-limit'
 import { requireIdentity, toSessionSummary, type AppIdentity } from '../../../utils/identity'
@@ -12,10 +13,10 @@ function normalizeIdentifier(value: string) {
   return value.trim().toLowerCase()
 }
 
-async function safeRelease(lease: { release: () => Promise<void> } | null) {
+async function safeRelease(event: H3Event, lease: { release: () => Promise<void> } | null) {
   if (!lease) return
   try { await lease.release() } catch {
-    logStructuredEvent({} as any, 'error', 'auth.rate_limit_lease_release_failed', { module: 'auth', operation: 'rate_limit_release', error_code: 'RATE_LIMIT_RELEASE_FAILED', actor_type: 'SYSTEM' })
+    logStructuredEvent(event, 'error', 'auth.rate_limit_lease_release_failed', { module: 'auth', operation: 'rate_limit_release', error_code: 'RATE_LIMIT_RELEASE_FAILED', actor_type: 'SYSTEM' })
   }
 }
 
@@ -44,7 +45,7 @@ export default defineEventHandler(async (event) => {
       .maybeSingle()
 
     if (lookupError) {
-      await safeRelease(attemptLease)
+      await safeRelease(event, attemptLease)
       fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
     }
     if (!data?.email || !data.is_active) {
