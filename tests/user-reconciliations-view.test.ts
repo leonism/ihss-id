@@ -75,7 +75,7 @@ describe('provisioning reconciliation view', () => {
     expect(element.textContent).toContain('alice@example.com')
     expect(element.textContent).toContain('may be stale')
     expect(element.textContent).toContain('req-rec-1')
-    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Unable to load')
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded')
   })
 
   it('shows offline state and retries automatically after connectivity returns', async () => {
