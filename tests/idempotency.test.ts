@@ -39,6 +39,7 @@ describe('idempotency key and operation validation', () => {
   it('accepts UUID and safe opaque client keys within the API contract limit', () => {
     expect(validateIdempotencyKey('9b1d4c2e-7a3f-4d6b-9c1e-5a2f8b3d7c40')).toBe('9b1d4c2e-7a3f-4d6b-9c1e-5a2f8b3d7c40')
     expect(validateIdempotencyKey('client.key_0001')).toBe('client.key_0001')
+    expect(validateIdempotencyKey('a'.repeat(64))).toBe('a'.repeat(64))
   })
 
   it('rejects missing, too-short, too-long and unsafe key values', () => {
