@@ -147,11 +147,13 @@ describe('user directory page', () => {
     })
     const { root } = await mountDirectory(fetch)
 
-    await clickText(root, 'Berikutnya')
+    root.querySelector('#user-next-page')?.dispatchEvent(new Event('click', { bubbles: true }))
+    await flush()
     let latest = (fetch.mock.calls as FetchCall[]).filter(([url]) => url === '/api/v1/users').at(-1)!
     expect(latest[1].query.page).toBe(2)
 
-    await clickText(root, 'Sebelumnya')
+    root.querySelector('#user-previous-page')?.dispatchEvent(new Event('click', { bubbles: true }))
+    await flush()
     latest = (fetch.mock.calls as FetchCall[]).filter(([url]) => url === '/api/v1/users').at(-1)!
     expect(latest[1].query.page).toBe(1)
 
