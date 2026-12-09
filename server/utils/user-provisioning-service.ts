@@ -215,7 +215,16 @@ export async function provisionUserAccount(
   let invitedUser: InvitedIdentity | null = null
   let invitationFailed = false
   try {
+    const config = useRuntimeConfig(event)
+    const appUrl = new URL(String(config.public.appUrl || ''))
+    if (appUrl.username || appUrl.password || appUrl.pathname !== '/' || appUrl.search || appUrl.hash
+      || (appUrl.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(appUrl.hostname))) {
+      throw new Error('USER_INVITE_REDIRECT_NOT_CONFIGURED')
+    }
+    const redirectTo = new URL('/auth/callback', appUrl)
+    redirectTo.searchParams.set('next', '/change-password')
     const { data, error } = await service.auth.admin.inviteUserByEmail(payload.email, {
+      redirectTo: redirectTo.toString(),
       data: {
         username: payload.username,
         full_name: payload.full_name,
