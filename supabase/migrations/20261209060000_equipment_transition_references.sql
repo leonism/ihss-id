@@ -10,7 +10,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
   SELECT private.is_active_app_user()
     AND EXISTS (
       SELECT 1 FROM public.equipment e
@@ -20,7 +20,7 @@ AS $
           OR (e.facility_id IS NOT NULL AND private.can_access_facility(e.facility_id))
         )
     );
-$;
+$$;
 REVOKE ALL ON FUNCTION private.can_access_equipment(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION private.can_access_equipment(uuid) TO authenticated;
 
