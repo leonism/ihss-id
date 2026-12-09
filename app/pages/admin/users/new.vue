@@ -103,6 +103,14 @@ async function loadFacilities(page = 1) {
   facilityTotal.value = response.meta.pagination.total
 }
 
+async function searchFacilities(page = 1) {
+  try {
+    await loadFacilities(page)
+  } catch {
+    facilityError.value = true
+  }
+}
+
 async function loadAllRegions() {
   const rows: Region[] = []
   let page = 1
@@ -354,13 +362,13 @@ onMounted(() => {
           <div v-if="needsFacilities" class="space-y-2 rounded-lg border bg-muted/20 p-3">
             <label for="facility-reference-search" class="text-sm font-medium">Cari fasilitas / <span lang="en">Search facilities</span></label>
             <div class="flex flex-wrap gap-2">
-              <input id="facility-reference-search" v-model="facilitySearch" type="search" maxlength="100" class="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm" @keydown.enter.prevent="loadFacilities(1)" />
-              <button type="button" class="rounded-md border bg-background px-3 py-2 text-sm" :disabled="referenceLoading" @click="loadFacilities(1)">Cari / <span lang="en">Search</span></button>
+              <input id="facility-reference-search" v-model="facilitySearch" type="search" maxlength="100" class="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm" @keydown.enter.prevent="searchFacilities(1)" />
+              <button type="button" class="rounded-md border bg-background px-3 py-2 text-sm" :disabled="referenceLoading" @click="searchFacilities(1)">Cari / <span lang="en">Search</span></button>
             </div>
             <p class="text-xs text-muted-foreground">{{ facilityTotal }} fasilitas / <span lang="en">facilities</span> · {{ facilityTotalPages ? facilityPage : 0 }} / {{ facilityTotalPages }}</p>
             <div class="flex gap-2">
-              <button id="facility-previous" type="button" class="rounded-md border bg-background px-3 py-1.5 text-sm disabled:opacity-50" :disabled="referenceLoading || facilityPage <= 1" @click="loadFacilities(facilityPage - 1)">Sebelumnya / <span lang="en">Previous</span></button>
-              <button id="facility-next" type="button" class="rounded-md border bg-background px-3 py-1.5 text-sm disabled:opacity-50" :disabled="referenceLoading || facilityPage >= facilityTotalPages" @click="loadFacilities(facilityPage + 1)">Berikutnya / <span lang="en">Next</span></button>
+              <button id="facility-previous" type="button" class="rounded-md border bg-background px-3 py-1.5 text-sm disabled:opacity-50" :disabled="referenceLoading || facilityPage <= 1" @click="searchFacilities(facilityPage - 1)">Sebelumnya / <span lang="en">Previous</span></button>
+              <button id="facility-next" type="button" class="rounded-md border bg-background px-3 py-1.5 text-sm disabled:opacity-50" :disabled="referenceLoading || facilityPage >= facilityTotalPages" @click="searchFacilities(facilityPage + 1)">Berikutnya / <span lang="en">Next</span></button>
             </div>
           </div>
 
