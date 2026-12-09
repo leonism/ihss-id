@@ -172,7 +172,7 @@ describe('updateUserProfile', () => {
       { id: current.id } as any,
       current.id,
       { role_id: 'platform-admin' },
-    )).rejects.toBeInstanceOf(ProfileUpdateValidationError)
+    )).rejects.toMatchObject({ statusCode: 400, data: { error: { code: 'VALIDATION_ERROR' } } })
 
     expect(from).not.toHaveBeenCalled()
   })
