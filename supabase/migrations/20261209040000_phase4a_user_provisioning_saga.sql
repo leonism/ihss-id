@@ -9,12 +9,12 @@ CREATE TABLE private.user_provisioning_sagas (
     REFERENCES private.api_idempotency_records(id) ON DELETE RESTRICT,
   claim_token uuid NOT NULL,
   actor_user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
-  email text NOT NULL,
-  username text NOT NULL,
+  email text NOT NULL UNIQUE,
+  username text NOT NULL UNIQUE,
   requested_payload jsonb,
   state text NOT NULL DEFAULT 'AUTH_INVITE_PENDING'
     CHECK (state IN ('AUTH_INVITE_PENDING', 'AUTH_INVITED', 'PROFILE_CREATED', 'RECONCILIATION_REQUIRED')),
-  auth_user_id uuid,
+  auth_user_id uuid UNIQUE,
   response_user_id uuid REFERENCES public.users(id) ON DELETE RESTRICT,
   failure_code text
     CHECK (failure_code IS NULL OR failure_code ~ '^[A-Z0-9_]{1,64}$'),
@@ -129,13 +129,13 @@ DECLARE
   v_level text;
   v_province_code text;
   v_region uuid;
-  v_facility_region uuid;
   v_saga private.user_provisioning_sagas%ROWTYPE;
   v_expected_keys text[] := ARRAY[
     'username', 'full_name', 'email', 'phone', 'role_name',
     'facility_id', 'region_id', 'jurisdictions', 'assignment_facility_ids'
   ];
   v_extra_key text;
+  v_scope_key text;
 BEGIN
   IF (auth.jwt() ->> 'role') IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'USER_PROVISIONING_SERVICE_ROLE_REQUIRED' USING ERRCODE = '42501';
@@ -168,8 +168,8 @@ BEGIN
     RAISE EXCEPTION 'USER_PROVISIONING_ACTOR_FORBIDDEN' USING ERRCODE = '42501';
   END IF;
 
-  SELECT key INTO v_extra_key
-    FROM pg_catalog.jsonb_object_keys(p_payload) AS key
+  SELECT keys.key INTO v_extra_key
+    FROM pg_catalog.jsonb_object_keys(p_payload) AS keys(key)
    WHERE key <> ALL (v_expected_keys)
    LIMIT 1;
   IF v_extra_key IS NOT NULL THEN
@@ -241,7 +241,7 @@ BEGIN
       OR pg_catalog.jsonb_array_length(v_assignments) <> 0
     THEN RAISE EXCEPTION 'USER_PROVISIONING_FACILITY_ADMIN_SCOPE_INVALID' USING ERRCODE = '22023'; END IF;
   ELSIF v_role_name = 'FIELD_ENGINEER' THEN
-    IF v_facility_id IS NOT NULL OR pg_catalog.jsonb_array_length(v_jurisdictions) <> 0 THEN
+    IF v_facility_id IS NOT NULL OR v_region_id IS NOT NULL OR pg_catalog.jsonb_array_length(v_jurisdictions) <> 0 THEN
       RAISE EXCEPTION 'USER_PROVISIONING_ENGINEER_SCOPE_INVALID' USING ERRCODE = '22023';
     END IF;
     IF pg_catalog.jsonb_array_length(v_assignments) > 0 AND EXISTS (
@@ -252,8 +252,8 @@ BEGIN
           WHERE f.id = assignment_id::uuid AND f.is_active
        )
     ) THEN RAISE EXCEPTION 'USER_PROVISIONING_ASSIGNMENT_INVALID' USING ERRCODE = '22023'; END IF;
-    IF (SELECT count(*) FROM pg_catalog.jsonb_array_elements_text(v_assignments))
-       <> (SELECT count(DISTINCT value) FROM pg_catalog.jsonb_array_elements_text(v_assignments))
+    IF (SELECT count(*) FROM pg_catalog.jsonb_array_elements_text(v_assignments) AS assignments(value))
+       <> (SELECT count(DISTINCT assignments.value) FROM pg_catalog.jsonb_array_elements_text(v_assignments) AS assignments(value))
     THEN RAISE EXCEPTION 'USER_PROVISIONING_ASSIGNMENT_DUPLICATE' USING ERRCODE = '22023'; END IF;
   ELSIF v_role_name = 'DINAS_KESEHATAN' THEN
     IF v_facility_id IS NOT NULL OR v_region_id IS NOT NULL
@@ -269,6 +269,14 @@ BEGIN
 
   FOR v_item IN SELECT value FROM pg_catalog.jsonb_array_elements(v_jurisdictions)
   LOOP
+    SELECT keys.key INTO v_scope_key
+      FROM pg_catalog.jsonb_object_keys(v_item) AS keys(key)
+     WHERE keys.key <> ALL (ARRAY['level', 'province_code', 'region_id'])
+     LIMIT 1;
+    IF v_scope_key IS NOT NULL THEN
+      RAISE EXCEPTION 'USER_PROVISIONING_JURISDICTION_FIELD_NOT_ALLOWED: %', v_scope_key USING ERRCODE = '22023';
+    END IF;
+    v_scope_key := NULL;
     v_level := v_item ->> 'level';
     v_province_code := pg_catalog.btrim(v_item ->> 'province_code');
     v_region := nullif(v_item ->> 'region_id', '')::uuid;
@@ -284,8 +292,8 @@ BEGIN
       RAISE EXCEPTION 'USER_PROVISIONING_JURISDICTION_LEVEL_INVALID' USING ERRCODE = '22023';
     END IF;
   END LOOP;
-  IF (SELECT count(*) FROM pg_catalog.jsonb_array_elements(v_jurisdictions))
-     <> (SELECT count(DISTINCT value) FROM pg_catalog.jsonb_array_elements(v_jurisdictions))
+  IF (SELECT count(*) FROM pg_catalog.jsonb_array_elements(v_jurisdictions) AS jurisdictions(value))
+     <> (SELECT count(DISTINCT jurisdictions.value) FROM pg_catalog.jsonb_array_elements(v_jurisdictions) AS jurisdictions(value))
   THEN RAISE EXCEPTION 'USER_PROVISIONING_JURISDICTION_DUPLICATE' USING ERRCODE = '22023'; END IF;
 
   INSERT INTO private.user_provisioning_sagas (
@@ -406,6 +414,7 @@ DECLARE
   v_payload jsonb;
   v_role_name text;
   v_role_id uuid;
+  v_role_display_name text;
   v_facility_id uuid;
   v_region_id uuid;
   v_user_id uuid;
@@ -428,14 +437,15 @@ BEGIN
     SELECT id, username, full_name, email, phone, role_id, facility_id, region_id,
            is_active, is_first_login, is_super_admin, created_at, updated_at
       INTO v_user FROM public.users WHERE id = v_row.response_user_id;
-    SELECT r.role_name, r.display_name INTO v_role_name, v_role_id
+    SELECT r.role_name, r.display_name INTO v_role_name, v_role_display_name
       FROM public.roles r WHERE r.id = v_user.role_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'USER_PROVISIONING_PROFILE_ROLE_MISSING' USING ERRCODE = 'P0002'; END IF;
     v_result := pg_catalog.jsonb_build_object(
       'success', true,
       'data', pg_catalog.jsonb_build_object(
         'id', v_user.id, 'username', v_user.username, 'full_name', v_user.full_name,
         'email', v_user.email, 'phone', v_user.phone,
-        'role', pg_catalog.jsonb_build_object('id', v_user.role_id, 'name', v_role_name, 'display_name', v_role_id),
+        'role', pg_catalog.jsonb_build_object('id', v_user.role_id, 'name', v_role_name, 'display_name', v_role_display_name),
         'facility_id', v_user.facility_id, 'region_id', v_user.region_id,
         'is_active', v_user.is_active, 'is_first_login', v_user.is_first_login,
         'is_super_admin', v_user.is_super_admin, 'created_at', v_user.created_at,
