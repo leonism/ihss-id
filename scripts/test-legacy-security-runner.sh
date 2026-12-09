@@ -50,6 +50,9 @@ assert_invalidity() {
 
 assert_validity "dedicated fixture database name accepted" legacy_security_database_identity_is_valid "ihss_legacy_security_test"
 assert_invalidity "wrong database name rejected" legacy_security_database_identity_is_valid "production"
+assert_validity "database readiness requires a successful connection to the exact fixture DB" legacy_security_database_connection_is_ready "ihss_legacy_security_test"
+assert_invalidity "postgres accepting connections before fixture DB creation is not ready" legacy_security_database_connection_is_ready ""
+assert_invalidity "default postgres database is not the fixture database" legacy_security_database_connection_is_ready "postgres"
 assert_validity "PostgreSQL 17 server accepted" legacy_security_postgres17_is_valid "170011"
 assert_invalidity "PostgreSQL 16 rejected" legacy_security_postgres17_is_valid "160009"
 assert_invalidity "PostgreSQL 18 rejected" legacy_security_postgres17_is_valid "180000"
