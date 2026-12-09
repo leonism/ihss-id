@@ -720,7 +720,7 @@ onMounted(async () => {
                 <div class="max-h-64 space-y-1 overflow-auto rounded-md border p-3">
                   <p v-if="!facilitiesForPicker.length" class="text-sm text-muted-foreground">Tidak ada fasilitas aktif yang cocok. / <span lang="en">No active facilities match.</span></p>
                   <label v-for="facility in facilitiesForPicker" :key="facility.id" class="flex items-center gap-2 text-sm">
-                    <input type="checkbox" :checked="scopeForm.assignment_facility_ids.includes(facility.id)" :disabled="!facility.is_active" @change="toggleAssignment(facility.id, ($event.target as HTMLInputElement).checked)" />
+                    <input type="checkbox" :value="facility.id" :checked="scopeForm.assignment_facility_ids.includes(facility.id)" :disabled="!facility.is_active" @change="toggleAssignment(facility.id, ($event.target as HTMLInputElement).checked)" />
                     {{ facility.name }} ({{ facility.facility_code }})<span v-if="!facility.is_active"> · Nonaktif / Inactive</span>
                   </label>
                 </div>
