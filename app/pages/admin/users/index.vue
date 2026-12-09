@@ -58,7 +58,14 @@ const lastLoadedAt = ref<number | null>(null)
 const offline = ref(false)
 
 const facilities = ref<FacilityOption[]>([])
+const selectedFacility = ref<FacilityOption | null>(null)
+const facilitySearch = ref('')
+const facilityPage = ref(1)
+const facilityTotalPages = ref(0)
+const facilityTotal = ref(0)
+const facilityReferenceError = ref(false)
 const regions = ref<RegionOption[]>([])
+const regionReferenceError = ref(false)
 const referenceError = ref(false)
 const referenceLoaded = ref(false)
 
@@ -84,8 +91,12 @@ const regionNames = computed(() => new Map(regions.value.map(item => [
   item.id,
   [item.city_name, item.province_name].filter(Boolean).join(', '),
 ])))
+const facilitiesForFilter = computed(() => [...new Map([
+  ...(selectedFacility.value ? [selectedFacility.value] : []),
+  ...facilities.value,
+].map(item => [item.id, item])).values()])
 const referenceUnavailable = computed(() =>
-  referenceLoaded.value && facilities.value.length === 0 && regions.value.length === 0,
+  referenceLoaded.value && facilityTotal.value === 0 && regions.value.length === 0,
 )
 
 function scopeLabel(user: DirectoryUser): string {
@@ -151,12 +162,19 @@ function clearFilters() {
   filters.q = ''
   filters.role = ''
   filters.facilityId = ''
+  selectedFacility.value = null
+  facilitySearch.value = ''
   filters.regionId = ''
   filters.isActive = ''
   filters.sort = '-created_at'
   pageSize.value = 25
   page.value = 1
+  searchFacilities(1)
   loadUsers()
+}
+
+function rememberSelectedFacility() {
+  selectedFacility.value = facilitiesForFilter.value.find(item => item.id === filters.facilityId) || null
 }
 
 function changePage(next: number) {
@@ -182,29 +200,58 @@ function sortState(field: 'full_name' | 'created_at'): 'ascending' | 'descending
   return 'none'
 }
 
-async function loadReferencePage<T>(url: string): Promise<T[]> {
-  const result: T[] = []
+async function loadFacilityPage(pageNumber = 1) {
+  const response = await $fetch<Paginated<FacilityOption>>('/api/v1/facilities', {
+    query: {
+      page: pageNumber,
+      page_size: 50,
+      ...(facilitySearch.value.trim() ? { q: facilitySearch.value.trim() } : {}),
+    },
+    retry: 0,
+  })
+  facilities.value = response.data
+  facilityPage.value = response.meta.pagination.page
+  facilityTotalPages.value = response.meta.pagination.total_pages
+  facilityTotal.value = response.meta.pagination.total
+}
+
+async function searchFacilities(pageNumber = 1) {
+  try {
+    await loadFacilityPage(pageNumber)
+    facilityReferenceError.value = false
+    referenceError.value = regionReferenceError.value
+  } catch {
+    facilityReferenceError.value = true
+    referenceError.value = true
+  }
+}
+
+async function loadAllRegionPages() {
+  const result: RegionOption[] = []
   let current = 1
   let totalPages = 1
   do {
-    const response = await $fetch<Paginated<T>>(url, { query: { page: current, page_size: 100 }, retry: 0 })
+    const response = await $fetch<Paginated<RegionOption>>('/api/v1/regions', { query: { page: current, page_size: 100 }, retry: 0 })
     result.push(...response.data)
     totalPages = response.meta.pagination.total_pages
-    current++
-  } while (current <= totalPages && current <= 20)
+    current += 1
+  } while (current <= totalPages)
   return result
 }
 
 async function loadReferences() {
   if (!canRead.value) return
+  facilityReferenceError.value = false
+  regionReferenceError.value = false
   referenceError.value = false
   const [facilityResult, regionResult] = await Promise.allSettled([
-    loadReferencePage<FacilityOption>('/api/v1/facilities'),
-    loadReferencePage<RegionOption>('/api/v1/regions'),
+    loadFacilityPage(1),
+    loadAllRegionPages(),
   ])
-  if (facilityResult.status === 'fulfilled') facilities.value = facilityResult.value
   if (regionResult.status === 'fulfilled') regions.value = regionResult.value
-  referenceError.value = facilityResult.status === 'rejected' || regionResult.status === 'rejected'
+  else regionReferenceError.value = true
+  if (facilityResult.status === 'rejected') facilityReferenceError.value = true
+  referenceError.value = facilityReferenceError.value || regionReferenceError.value
   referenceLoaded.value = true
 }
 
@@ -263,15 +310,26 @@ onMounted(() => {
           </select>
         </div>
         <div class="space-y-1">
-          <label for="user-facility" class="text-sm font-medium">Fasilitas / <span lang="en">Facility</span></label>
-          <select id="user-facility" v-model="filters.facilityId" :disabled="referenceUnavailable" class="w-full rounded-md border bg-background px-3 py-2 text-sm disabled:opacity-60">
+          <label for="user-facility-search" class="text-sm font-medium">Cari fasilitas / <span lang="en">Search facilities</span></label>
+          <div class="flex gap-2">
+            <input id="user-facility-search" v-model="facilitySearch" type="search" maxlength="100" class="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm" @keydown.enter.prevent="searchFacilities(1)" />
+            <button type="button" class="rounded-md border px-3 py-2 text-sm" :disabled="loading || refreshing" @click="searchFacilities(1)">Cari / <span lang="en">Search</span></button>
+          </div>
+          <select id="user-facility" v-model="filters.facilityId" @change="rememberSelectedFacility" :disabled="facilityReferenceError" class="mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm disabled:opacity-60">
             <option value="">Semua fasilitas / <span lang="en">All facilities</span></option>
-            <option v-for="item in facilities" :key="item.id" :value="item.id">{{ item.name }} ({{ item.facility_code }})</option>
+            <option v-for="item in facilitiesForFilter" :key="item.id" :value="item.id">{{ item.name }} ({{ item.facility_code }})</option>
           </select>
+          <div class="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+            <span>{{ facilityTotal }} fasilitas / <span lang="en">facilities</span> · {{ facilityTotalPages ? facilityPage : 0 }} / {{ facilityTotalPages }}</span>
+            <span class="flex gap-2">
+              <button id="user-facility-previous" type="button" class="underline disabled:opacity-40" :disabled="facilityPage <= 1 || facilityReferenceError" @click="searchFacilities(facilityPage - 1)">Sebelumnya / <span lang="en">Previous</span></button>
+              <button id="user-facility-next" type="button" class="underline disabled:opacity-40" :disabled="facilityPage >= facilityTotalPages || facilityReferenceError" @click="searchFacilities(facilityPage + 1)">Berikutnya / <span lang="en">Next</span></button>
+            </span>
+          </div>
         </div>
         <div class="space-y-1">
           <label for="user-region" class="text-sm font-medium">Wilayah / <span lang="en">Region</span></label>
-          <select id="user-region" v-model="filters.regionId" :disabled="referenceUnavailable" class="w-full rounded-md border bg-background px-3 py-2 text-sm disabled:opacity-60">
+          <select id="user-region" v-model="filters.regionId" :disabled="regionReferenceError" class="w-full rounded-md border bg-background px-3 py-2 text-sm disabled:opacity-60">
             <option value="">Semua wilayah / <span lang="en">All regions</span></option>
             <option v-for="item in regions" :key="item.id" :value="item.id">{{ [item.city_name, item.province_name].filter(Boolean).join(', ') }}</option>
           </select>

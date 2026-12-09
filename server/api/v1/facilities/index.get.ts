@@ -11,8 +11,12 @@ export default defineEventHandler(async (event) => {
     { field, code: 'INVALID_VALUE', message: 'Invalid filter value' },
   ])
   for (const [key, value] of Object.entries(query)) {
-    if (!['region_id', 'facility_type', 'is_active', 'q', 'sort', 'page', 'page_size'].includes(key) || typeof value !== 'string') invalid(key)
+    if (!['ids', 'region_id', 'facility_type', 'is_active', 'q', 'sort', 'page', 'page_size'].includes(key) || typeof value !== 'string') invalid(key)
   }
+  const idsValue = query.ids as string | undefined
+  const ids = idsValue?.split(',') || []
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (idsValue !== undefined && (!idsValue || ids.length > 100 || ids.some(id => !uuidPattern.test(id)) || new Set(ids).size !== ids.length)) invalid('ids')
   const pageString = (query.page as string | undefined) ?? '1'
   const sizeString = (query.page_size as string | undefined) ?? '25'
   if (!/^[1-9]\d*$/.test(pageString) || !Number.isSafeInteger(Number(pageString)) || Number(pageString) > 1000000) invalid('page')
@@ -32,6 +36,7 @@ export default defineEventHandler(async (event) => {
     .order(sort.startsWith('-') ? sort.slice(1) : sort, { ascending: !sort.startsWith('-') })
     .order('id', { ascending: true })
     .range(from, from + pageSize - 1)
+  if (ids.length) request = request.in('id', ids)
   if (query.region_id) request = request.eq('region_id', query.region_id)
   if (query.facility_type) request = request.eq('facility_type', query.facility_type)
   if (query.is_active !== undefined) request = request.eq('is_active', query.is_active === 'true')

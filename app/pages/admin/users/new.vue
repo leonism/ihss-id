@@ -41,9 +41,14 @@ const offline = ref(false)
 const facilities = ref<Facility[]>([])
 const regions = ref<Region[]>([])
 const referenceLoading = ref(false)
-const referenceError = ref(false)
+const facilityError = ref(false)
+const regionError = ref(false)
 const referenceLoaded = ref(false)
 const selectedFacilities = ref<Facility[]>([])
+const facilitySearch = ref('')
+const facilityPage = ref(1)
+const facilityTotalPages = ref(0)
+const facilityTotal = ref(0)
 
 const recoveryKey = 'ihss-invitation-unresolved'
 const tracker = createIdempotencyTracker()
@@ -58,8 +63,11 @@ const roleShape = computed(() => {
 const needsFacilities = computed(() => roleShape.value === 'FACILITY' || roleShape.value === 'ASSIGNMENTS')
 const needsRegions = computed(() => roleShape.value === 'JURISDICTIONS')
 const provinces = computed(() => [...new Map(regions.value.map(region => [region.province_code, region.province_name])).entries()])
+const referenceError = computed(() =>
+  (needsFacilities.value && facilityError.value) || (needsRegions.value && regionError.value),
+)
 const referenceUnavailable = computed(() =>
-  referenceLoaded.value && ((needsFacilities.value && facilities.value.length === 0) || (needsRegions.value && regions.value.length === 0)),
+  referenceLoaded.value && ((needsFacilities.value && facilityTotal.value === 0) || (needsRegions.value && regions.value.length === 0)),
 )
 const facilitiesForSelect = computed(() => [...new Map([...selectedFacilities.value, ...facilities.value].map(item => [item.id, item])).values()])
 const submitDisabled = computed(() =>
@@ -78,29 +86,66 @@ async function loadReferencePage<T>(
   url: string,
   page: number,
   extra: Record<string, string | number> = {},
+  pageSize = 100,
 ): Promise<Paginated<T>> {
-  return await $fetch<Paginated<T>>(url, { query: { page, page_size: 100, ...extra }, retry: 0 })
+  return await $fetch<Paginated<T>>(url, { query: { page, page_size: pageSize, ...extra }, retry: 0 })
+}
+
+async function loadFacilities(page = 1) {
+  facilityError.value = false
+  const response = await loadReferencePage<Facility>('/api/v1/facilities', page, {
+    is_active: 'true',
+    ...(facilitySearch.value.trim() ? { q: facilitySearch.value.trim() } : {}),
+  }, 50)
+  facilities.value = response.data
+  facilityPage.value = response.meta.pagination.page
+  facilityTotalPages.value = response.meta.pagination.total_pages
+  facilityTotal.value = response.meta.pagination.total
+}
+
+async function loadAllRegions() {
+  const rows: Region[] = []
+  let page = 1
+  let totalPages = 1
+  do {
+    const response = await loadReferencePage<Region>('/api/v1/regions', page, {}, 100)
+    rows.push(...response.data)
+    totalPages = response.meta.pagination.total_pages
+    page += 1
+  } while (page <= totalPages)
+  return rows
 }
 
 async function loadReferences() {
   if (!canCreate.value) return
   referenceLoading.value = true
-  referenceError.value = false
+  facilityError.value = false
+  regionError.value = false
   const [facilityResult, regionResult] = await Promise.allSettled([
-    loadReferencePage<Facility>('/api/v1/facilities', 1, { is_active: 'true' }),
-    loadReferencePage<Region>('/api/v1/regions', 1),
+    loadFacilities(1),
+    loadAllRegions(),
   ])
-  if (facilityResult.status === 'fulfilled') {
-    facilities.value = facilityResult.value.data
-    selectedFacilities.value = [...new Map([
-      ...selectedFacilities.value,
-      ...facilities.value.filter(item => item.id === form.facility_id || form.assignment_facility_ids.includes(item.id)),
-    ].map(item => [item.id, item])).values()]
-  }
-  if (regionResult.status === 'fulfilled') regions.value = regionResult.value.data
-  referenceError.value = facilityResult.status === 'rejected' || regionResult.status === 'rejected'
+  if (facilityResult.status === 'rejected') facilityError.value = true
+  if (regionResult.status === 'fulfilled') regions.value = regionResult.value
+  else regionError.value = true
   referenceLoaded.value = true
   referenceLoading.value = false
+}
+
+function rememberFacility(id: string) {
+  const selected = facilitiesForSelect.value.find(item => item.id === id)
+  if (selected) selectedFacilities.value = [...new Map([...selectedFacilities.value, selected].map(item => [item.id, item])).values()]
+}
+
+function toggleFacilityAssignment(id: string, checked: boolean) {
+  const selected = facilitiesForSelect.value.find(item => item.id === id)
+  if (checked) {
+    if (!form.assignment_facility_ids.includes(id)) form.assignment_facility_ids.push(id)
+    if (selected) selectedFacilities.value = [...new Map([...selectedFacilities.value, selected].map(item => [item.id, item])).values()]
+  } else {
+    form.assignment_facility_ids = form.assignment_facility_ids.filter(item => item !== id)
+    selectedFacilities.value = selectedFacilities.value.filter(item => item.id !== id || item.id === form.facility_id)
+  }
 }
 
 function resetScope() {
@@ -125,19 +170,6 @@ function toggleJurisdiction(item: Jurisdiction, checked: boolean) {
 function isJurisdictionSelected(item: Jurisdiction): boolean {
   return form.jurisdictions.some(existing => existing.level === item.level
     && (item.level === 'PROVINCE' ? existing.province_code === item.province_code : existing.region_id === item.region_id))
-}
-
-function resetAttempt() {
-  uncertain.value = false
-  inProgress.value = false
-  formMessage.value = ''
-  errorState.value = null
-  try {
-    localStorage.removeItem(recoveryKey)
-  } catch {
-    // Storage is optional; the in-memory form state is still authoritative.
-  }
-  tracker.reset()
 }
 
 async function submit() {
@@ -319,20 +351,34 @@ onMounted(() => {
             <button v-if="referenceError" type="button" class="ml-1 underline" @click="loadReferences">Coba lagi / <span lang="en">Retry</span></button>
           </div>
 
+          <div v-if="needsFacilities" class="space-y-2 rounded-lg border bg-muted/20 p-3">
+            <label for="facility-reference-search" class="text-sm font-medium">Cari fasilitas / <span lang="en">Search facilities</span></label>
+            <div class="flex flex-wrap gap-2">
+              <input id="facility-reference-search" v-model="facilitySearch" type="search" maxlength="100" class="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm" @keydown.enter.prevent="loadFacilities(1)" />
+              <button type="button" class="rounded-md border bg-background px-3 py-2 text-sm" :disabled="referenceLoading" @click="loadFacilities(1)">Cari / <span lang="en">Search</span></button>
+            </div>
+            <p class="text-xs text-muted-foreground">{{ facilityTotal }} fasilitas / <span lang="en">facilities</span> · {{ facilityTotalPages ? facilityPage : 0 }} / {{ facilityTotalPages }}</p>
+            <div class="flex gap-2">
+              <button id="facility-previous" type="button" class="rounded-md border bg-background px-3 py-1.5 text-sm disabled:opacity-50" :disabled="referenceLoading || facilityPage <= 1" @click="loadFacilities(facilityPage - 1)">Sebelumnya / <span lang="en">Previous</span></button>
+              <button id="facility-next" type="button" class="rounded-md border bg-background px-3 py-1.5 text-sm disabled:opacity-50" :disabled="referenceLoading || facilityPage >= facilityTotalPages" @click="loadFacilities(facilityPage + 1)">Berikutnya / <span lang="en">Next</span></button>
+            </div>
+          </div>
+
           <div v-if="roleShape === 'FACILITY'" class="space-y-1">
             <label for="facility" class="text-sm font-medium">Fasilitas / <span lang="en">Facility</span></label>
-            <select id="facility" v-model="form.facility_id" :aria-invalid="!!fieldErrors.facility_id" :aria-describedby="fieldErrors.facility_id ? 'facility-error' : undefined" required class="w-full rounded-md border bg-background px-3 py-2 text-sm">
+            <select id="facility" v-model="form.facility_id" @change="rememberFacility(form.facility_id)" :aria-invalid="!!fieldErrors.facility_id" :aria-describedby="fieldErrors.facility_id ? 'facility-error' : undefined" required class="w-full rounded-md border bg-background px-3 py-2 text-sm" :disabled="facilityError || referenceLoading">
               <option value="">Pilih fasilitas / <span lang="en">Select facility</span></option>
               <option v-for="facility in facilitiesForSelect" :key="facility.id" :value="facility.id">{{ facility.name }} ({{ facility.facility_code }})</option>
             </select>
             <p v-if="fieldErrors.facility_id" id="facility-error" class="text-sm text-red-700">{{ fieldErrors.facility_id }}</p>
+            <p v-if="!facilityTotal && referenceLoaded" class="text-xs text-muted-foreground">Tidak ada fasilitas aktif yang tersedia. / <span lang="en">No active facilities are available.</span></p>
           </div>
 
           <fieldset v-if="roleShape === 'ASSIGNMENTS'" class="space-y-2">
             <legend class="text-sm font-medium">Penugasan fasilitas opsional / <span lang="en">Optional facility assignments</span></legend>
             <p v-if="!facilitiesForSelect.length" class="text-sm text-muted-foreground">Tidak ada fasilitas aktif. / <span lang="en">No active facilities.</span></p>
             <label v-for="facility in facilitiesForSelect" :key="facility.id" class="flex items-center gap-2 text-sm">
-              <input v-model="form.assignment_facility_ids" type="checkbox" :value="facility.id" />
+              <input type="checkbox" :checked="form.assignment_facility_ids.includes(facility.id)" @change="toggleFacilityAssignment(facility.id, ($event.target as HTMLInputElement).checked)" />
               {{ facility.name }} ({{ facility.facility_code }})
             </label>
             <p class="text-xs text-muted-foreground">
@@ -383,9 +429,6 @@ onMounted(() => {
           <p>Jangan kirim undangan baru. Selesaikan rekonsiliasi terlebih dahulu, lalu mulai permintaan baru. /
             <span lang="en">Do not send a second invitation. Resolve reconciliation first, then start a new request.</span>
           </p>
-          <button type="button" class="mt-2 rounded-md border px-3 py-2" @click="resetAttempt">
-            Mulai permintaan baru / <span lang="en">Start a new request</span>
-          </button>
         </div>
       </form>
     </template>

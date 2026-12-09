@@ -11,7 +11,7 @@ vi.mock('../server/utils/auth-contract', () => ({
 
 function builder(result: unknown) {
   const request: any = {}
-  for (const name of ['select', 'order', 'range', 'eq', 'or']) request[name] = vi.fn(() => request)
+  for (const name of ['select', 'order', 'range', 'eq', 'or', 'in']) request[name] = vi.fn(() => request)
   request.then = (resolve: any, reject: any) => Promise.resolve(result).then(resolve, reject)
   return request
 }
