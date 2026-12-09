@@ -105,12 +105,21 @@ def eval_findings(data, mode):
     # prove the complete catalog set or administrator CRUD path. Never mark
     # the remediated state as a full pass on this evidence alone.
     products_security = table_security_for(data.get('table_security', []), 'public', 'products')
-    auth_write = any(has_grant(grants,'public','products','authenticated',priv) for priv in ('INSERT','UPDATE','DELETE'))
+    auth_write = bool(products_security) and any(
+        products_security.get(f'authenticated_{priv.lower()}', False)
+        for priv in ('INSERT','UPDATE','DELETE')
+    )
     out.append({
         'id':'F-03','title':'Authenticated catalog write access',
         'expected_baseline':'authenticated may have broad catalog write grants',
         'expected_remediated':'all catalog writes are gated to approved administrators',
-        'observed':{'authenticated_insert':has_grant(grants,'public','products','authenticated','INSERT'),'authenticated_update':has_grant(grants,'public','products','authenticated','UPDATE'),'authenticated_delete':has_grant(grants,'public','products','authenticated','DELETE'),'policies':pols_for(policies,'public','products')},
+        'observed':{
+            'table_security':products_security,
+            'authenticated_insert_direct_grant':has_grant(grants,'public','products','authenticated','INSERT'),
+            'authenticated_update_direct_grant':has_grant(grants,'public','products','authenticated','UPDATE'),
+            'authenticated_delete_direct_grant':has_grant(grants,'public','products','authenticated','DELETE'),
+            'policies':pols_for(policies,'public','products')
+        },
         'status':status_for(mode, baseline_exposed=auth_write, remediated_ok=False, not_verified=(products_security is None or mode=='remediated')),
         'limitations':'Only products is currently included in the synthetic catalogue. This read-only inspection does not prove the full catalog table set or administrator CRUD behavior.',
         'manual_required':True
@@ -119,7 +128,8 @@ def eval_findings(data, mode):
     # F-04
     audit_policies = pols_for(policies,'public','audit_logs')
     audit_table_security = table_security_for(data.get('table_security', []), 'public', 'audit_logs')
-    auth_read_audit = has_grant(grants,'public','audit_logs','authenticated','SELECT')
+    auth_read_audit = bool(audit_table_security and audit_table_security.get('authenticated_select', False))
+    audit_rls_disabled = bool(audit_table_security and not audit_table_security.get('rls_enabled', False))
     broad = any(
         p.get('cmd') in ('SELECT','ALL')
         and str(p.get('permissive','')).upper() == 'PERMISSIVE'
@@ -139,8 +149,8 @@ def eval_findings(data, mode):
         'id':'F-04','title':'public.audit_logs access boundary',
         'expected_baseline':'broad authenticated read may exist',
         'expected_remediated':'authenticated SELECT remains gated by a scoped administrator policy',
-        'observed':{'table_security':audit_table_security,'authenticated_select_grant':auth_read_audit,'broad_permissive_read':broad,'scoped_admin_policy_detected':scoped_admin,'policies':audit_policies},
-        'status':status_for(mode, baseline_exposed=(auth_read_audit and broad) or broad, remediated_ok=False, not_verified=(audit_table_security is None or mode=='remediated')),
+        'observed':{'table_security':audit_table_security,'authenticated_effective_select':auth_read_audit,'rls_disabled':audit_rls_disabled,'broad_permissive_read':broad,'scoped_admin_policy_detected':scoped_admin,'policies':audit_policies},
+        'status':status_for(mode, baseline_exposed=(auth_read_audit and (audit_rls_disabled or broad)), remediated_ok=False, not_verified=(audit_table_security is None or mode=='remediated')),
         'limitations':'A scoped administrator policy shape is inventoried, but JWT claim evaluation and administrator positive/negative reads are not behaviorally exercised; remediated state therefore remains unverified.',
         'manual_required':True
     })
@@ -151,7 +161,7 @@ def eval_findings(data, mode):
     database_privileges = data.get('database_privileges')
     role_memberships = data.get('role_memberships')
     dangerous = []
-    risk_privileges = {'INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','CREATE'}
+    risk_privileges = {'INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','CREATE','EXECUTE'}
     if isinstance(object_privileges, list):
         for item in object_privileges:
             grantee = str(item.get('grantee','')).lower()

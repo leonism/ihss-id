@@ -67,7 +67,10 @@ table_security AS (
     'rls_enabled', c.relrowsecurity,
     'force_rls', c.relforcerowsecurity,
     'anon_select', has_table_privilege('anon', c.oid, 'SELECT'),
-    'authenticated_select', has_table_privilege('authenticated', c.oid, 'SELECT')
+    'authenticated_select', has_table_privilege('authenticated', c.oid, 'SELECT'),
+    'authenticated_insert', has_table_privilege('authenticated', c.oid, 'INSERT'),
+    'authenticated_update', has_table_privilege('authenticated', c.oid, 'UPDATE'),
+    'authenticated_delete', has_table_privilege('authenticated', c.oid, 'DELETE')
   ) ORDER BY n.nspname,c.relname), '[]'::jsonb) AS j
   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
   WHERE (n.nspname='public' AND c.relname IN ('system_settings','products','audit_logs'))
