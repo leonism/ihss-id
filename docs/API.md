@@ -68,17 +68,17 @@ Rules that follow from that split:
 
 # 3. Authentication and Session
 
-Supabase Auth is the only identity and password provider (ADR 0004). The browser never receives an access token, refresh token, or service key.
+Supabase Auth is the only identity and password provider (ADR 0004). Application API responses never return access tokens, refresh tokens, or service keys. Invitation acceptance is the only flow that temporarily handles one-time Supabase proof in the browser; the callback strips it from the visible URL and posts it to a same-origin server route that writes the session to HttpOnly cookies.
 
 ## 3.1 Token placement
 
 | Item | Where it lives | Never |
 |---|---|---|
-| Session access and refresh tokens | Supabase SSR cookie storage, normally `sb-<project-ref>-auth-token` plus numbered chunks when required. The cookie is server-managed, HttpOnly, Secure in production, SameSite=Lax, Path=/; Supabase manages token rotation and storage lifetime. | Response bodies, URLs, localStorage, application logs |
+| Session access and refresh tokens | Supabase SSR cookie storage, normally `sb-<project-ref>-auth-token` plus numbered chunks when required. The cookie is server-managed, HttpOnly, Secure in production, SameSite=Lax, Path=/; Supabase manages token rotation and storage lifetime. | API response bodies, logs, localStorage, persistent browser storage. Invitation tokens are removed from the callback URL immediately and exchanged server-side. |
 | CSRF token | `ihss_csrf` cookie, readable by the page, plus `X-CSRF-Token` on protected unsafe methods | In a URL |
 | Service role key | Private runtime configuration or Cloudflare Worker secret binding only | Any browser bundle or response |
 
-The application uses `@supabase/ssr` with request-scoped `getAll`/`setAll` cookie handling. Do not assume separate `ihss_access` and `ihss_refresh` cookies. The exact Supabase cookie name is derived from the project and may be chunked. The application does not expose tokens in API response bodies. The browser uses same-origin API routes and does not instantiate a Supabase Auth client.
+The application uses `@supabase/ssr` with request-scoped `getAll`/`setAll` cookie handling. Do not assume separate `ihss_access` and `ihss_refresh` cookies. The exact Supabase cookie name is derived from the project and may be chunked. The browser uses same-origin API routes and does not instantiate a Supabase Auth client. Invitation verification runs through a server route; its response contains only an acceptance flag and the application first-login state.
 
 `Authorization: Bearer <jwt>` is **not accepted for user sessions in v1**. A personal-access-token scheme for scripts is deferred (§16).
 
@@ -89,7 +89,7 @@ The application uses `@supabase/ssr` with request-scoped `getAll`/`setAll` cooki
 - A missing, inactive, or unprovisioned profile denies access with the same generic message as a wrong password.
 - Successful primary authentication writes a `LOGIN` service audit event. Unknown identifiers, inactive accounts, invalid credentials, and unresolved identities write a constrained anonymous `LOGIN_FAILURE` event using an HMAC-SHA256 identifier fingerprint; raw identifiers are never stored. Mandatory audit persistence failure returns generic `503 DEPENDENCY_UNAVAILABLE` without creating an authenticated session.
 - Login failures are limited to 5 per normalized identifier and 20 per trusted Cloudflare client IP per 15 minutes. Recovery requests are limited to 10 per identifier and 20 per IP per 15 minutes. A Durable Object-backed service is required; production fails closed if the app service binding is unavailable.
-- Every unsafe browser request (`POST`, `PATCH`, `PUT`, `DELETE`) requires an actual `Origin` header matching the configured app origin. CSRF token equality is also required except for login, forgot-password and recovery-reset routes. Those exemptions do not bypass Origin validation. Missing, malformed, `null`, or mismatched origins are rejected.
+- Every unsafe browser request (`POST`, `PATCH`, `PUT`, `DELETE`) requires an actual `Origin` header matching the configured app origin. CSRF token equality is also required except for login, forgot-password, recovery-reset, and invite-acceptance routes. Invite acceptance requires a one-time Auth proof in its POST body; same-origin Origin validation still applies. These exemptions never bypass Origin validation. Missing, malformed, `null`, or mismatched origins are rejected.
 - Refresh rotates the Supabase SSR cookie family. An expired or revoked session returns `401 SESSION_EXPIRED`; the client redirects to login. It never retries indefinitely.
 - Logout revokes only the current session (`scope: local`) and clears the CSRF cookie. Supabase SSR clears its session cookie family.
 - Password change requires the current password except for a server-verified first-login user. It revokes other sessions (`scope: others`) and retains the current session. Recovery reset revokes all sessions (`scope: global`).
@@ -97,7 +97,17 @@ The application uses `@supabase/ssr` with request-scoped `getAll`/`setAll` cooki
 - Deactivation must revoke sessions through the user-administration flow; that flow is not yet implemented.
 - One-time recovery codes are removed from the visible URL before the recovery UI proceeds. Tokens, passwords, and OTPs are never written to logs, audit rows, or API response bodies.
 
-## 3.3 Login identifiers in requests
+## 3.3 Invite acceptance
+
+`POST /api/v1/auth/invite/accept` is an unauthenticated, same-origin, one-time proof exchange. It accepts exactly one of:
+- `{ "token_hash": "..."}` for the preferred server-side invitation email template; the server calls `verifyOtp({ token_hash, type: 'invite' })`.
+- `{ "access_token": "...", "refresh_token": "..."}` for the default Supabase confirmation redirect fallback; the callback removes the URL fragment and forwards the pair in the same-origin POST body, and the server calls `setSession`.
+
+The route validates the resulting Auth user against an active IHSS application profile before accepting the session. The server-side Supabase SSR cookie adapter writes the session to HttpOnly cookies. Invalid, expired, unlinked or inactive identities are rejected and any temporary local session is signed out. The endpoint never returns access/refresh tokens. The route is exempt from the CSRF double-submit equality check because the request carries a single-use Auth proof; strict Origin validation remains mandatory.
+
+For production configuration, prefer the custom Invite email template using `{{ .TokenHash }}` with the invite redirect URL. The default confirmation template may deliver session tokens in a URL fragment; the callback fallback strips those values from browser history before the server exchange. The project's Site URL and redirect allowlist must include the exact application callback URL; an unapproved `redirectTo` is ignored by Supabase. See the [Supabase Auth email template guidance](https://supabase.com/docs/guides/auth/auth-email-templates) and [Auth user invitation guidance](https://supabase.com/docs/guides/auth/users).
+
+## 3.4 Login identifiers in requests
 
 `identifier` is the username or the email. Both are `VARCHAR` unique columns. The API never accepts `users.id` or `auth_user_id` as a login credential.
 
