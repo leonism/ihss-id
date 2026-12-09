@@ -57,8 +57,8 @@ docker exec -i "$SRC" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$ART/
 docker exec -i "$SRC" psql -X -U postgres -d "$DB" -v ON_ERROR_STOP=1 <"$ART/migrations-seeds/schema.sql"
 docker exec -i "$SRC" psql -X -U postgres -d "$DB" -v ON_ERROR_STOP=1 <"$ART/roles-grants-extensions-config/grants.sql"
 EXPECTED="$(docker exec "$SRC" psql -X -U postgres -d "$DB" -Atqc "select count(*)||':'||md5(string_agg(asset_code||'|'||lifecycle_status,',' order by asset_code)) from ihss_recovery_fixture.asset_records")"
-docker exec "$SRC" pg_dump --format=custom --no-owner --no-acl --dbname="$DB" >"$ART/database/application.dump"
-docker exec "$SRC" pg_dump --schema-only --no-owner --no-acl --dbname="$DB" >"$ART/database/schema-only.sql"
+docker exec "$SRC" pg_dump -U postgres --format=custom --no-owner --no-acl --dbname="$DB" >"$ART/database/application.dump"
+docker exec "$SRC" pg_dump -U postgres --schema-only --no-owner --no-acl --dbname="$DB" >"$ART/database/schema-only.sql"
 [[ -s "$ART/database/application.dump" && -s "$ART/database/schema-only.sql" ]]||fail "Backup artifact empty."
 node "$TOOL" create-backup-manifest --directory "$ART" --output "$MAN" --target-id synthetic-local-postgres17 --postgres-major 17 --signing-key "$PRIV" --signature-output "$SIG" >/dev/null
 node "$TOOL" verify-backup-manifest --directory "$ART" --manifest "$MAN" --expected-target synthetic-local-postgres17 --expected-postgres-major 17 --signature "$SIG" --trusted-public-key "$PUB" --trusted-fingerprint "$FP" >/dev/null
@@ -71,11 +71,11 @@ wait_db "$DST"||fail "Restore target not ready."
 TV="$(docker exec "$DST" psql -X -U postgres -d "$DB" -Atqc 'show server_version_num')";[[ "${TV:0:2}" == 17 ]]||fail "Restore target major mismatch."
 docker exec -i "$DST" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <"$ART/roles-grants-extensions-config/roles.sql"
 docker cp "$ART/database/application.dump" "$DST:/tmp/application.dump" >/dev/null
-docker exec "$DST" pg_restore --exit-on-error --no-owner --no-acl -d "$DB" /tmp/application.dump
+docker exec "$DST" pg_restore -U postgres --exit-on-error --no-owner --no-acl -d "$DB" /tmp/application.dump
 docker exec -i "$DST" psql -X -U postgres -d "$DB" -v ON_ERROR_STOP=1 <"$ART/roles-grants-extensions-config/grants.sql"
 ACTUAL="$(docker exec "$DST" psql -X -U postgres -d "$DB" -Atqc "select count(*)||':'||md5(string_agg(asset_code||'|'||lifecycle_status,',' order by asset_code)) from ihss_recovery_fixture.asset_records")"
 [[ "$ACTUAL" == "$EXPECTED" ]]||fail "Restored data fingerprint mismatch."
-docker exec "$DST" pg_dump --schema-only --no-owner --no-acl --dbname="$DB" >"$TMP/restored-schema.sql"
+docker exec "$DST" pg_dump -U postgres --schema-only --no-owner --no-acl --dbname="$DB" >"$TMP/restored-schema.sql"
 sed '/^\\restrict /d; /^\\unrestrict /d' "$ART/database/schema-only.sql" >"$TMP/source-schema.normalized.sql"
 sed '/^\\restrict /d; /^\\unrestrict /d' "$TMP/restored-schema.sql" >"$TMP/restored-schema.normalized.sql"
 cmp -s "$TMP/source-schema.normalized.sql" "$TMP/restored-schema.normalized.sql"||fail "Restored schema snapshot mismatch."
@@ -84,7 +84,7 @@ assert_count(){ [[ "$1" == "$2" ]]; }
 assert_count "$ROWS" 3||fail "Expected row count assertion failed."
 if assert_count "$ROWS" 4;then fail "Wrong row-count guard unexpectedly passed.";else pass "Wrong expected row count rejected.";fi
 docker exec "$DST" psql -X -U postgres -d "$DB" -c 'CREATE TABLE ihss_recovery_fixture.schema_drift(id integer)' >/dev/null
-docker exec "$DST" pg_dump --schema-only --no-owner --no-acl --dbname="$DB" >"$TMP/drift-schema.sql"
+docker exec "$DST" pg_dump -U postgres --schema-only --no-owner --no-acl --dbname="$DB" >"$TMP/drift-schema.sql"
 sed '/^\\restrict /d; /^\\unrestrict /d' "$TMP/drift-schema.sql" >"$TMP/drift-schema.normalized.sql"
 cmp -s "$TMP/source-schema.normalized.sql" "$TMP/drift-schema.normalized.sql"&&fail "Schema drift was not detected."||pass "Schema drift detected."
 docker exec "$DST" psql -X -U postgres -d "$DB" -c 'DROP TABLE ihss_recovery_fixture.schema_drift' >/dev/null
@@ -101,7 +101,7 @@ node "$TOOL" verify-backup-manifest --directory "$TMP/corrupt" --manifest "$MAN"
 docker run --network none -d --name "$BAD" -e POSTGRES_DB="$DB" -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=synthetic-local-only "$IMAGE" >/dev/null
 wait_db "$BAD"||fail "Failure target not ready."
 docker cp "$TMP/corrupt/database/application.dump" "$BAD:/tmp/bad.dump" >/dev/null
-docker exec "$BAD" pg_restore --exit-on-error --no-owner --no-acl -d "$DB" /tmp/bad.dump >/dev/null 2>&1&&fail "Corrupt restore unexpectedly succeeded."||true
+docker exec "$BAD" pg_restore -U postgres --exit-on-error --no-owner --no-acl -d "$DB" /tmp/bad.dump >/dev/null 2>&1&&fail "Corrupt restore unexpectedly succeeded."||true
 printf '{"phase":"3.3-D","status":"PASS","mode":"synthetic-local-only","postgresql_major":17,"source_destroyed_before_restore":true,"separate_target_used":true,"restored_row_count":3,"signed_backup_manifest":true,"negative_tests":["wrong-target","wrong-postgresql-major","corrupt-artifact","restore-failure","schema-drift","row-count-mismatch"],"hosted_operations_performed":false}\n' >"$TMP/report.json"
 cat "$TMP/report.json"
 pass "Synthetic recovery fixture complete; EXIT cleanup removes containers and temporary artifacts."
