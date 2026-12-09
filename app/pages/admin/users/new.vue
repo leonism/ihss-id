@@ -49,6 +49,7 @@ const facilitySearch = ref('')
 const facilityPage = ref(1)
 const facilityTotalPages = ref(0)
 const facilityTotal = ref(0)
+const facilityCatalogueTotal = ref(0)
 
 const recoveryKey = 'ihss-invitation-unresolved'
 const tracker = createIdempotencyTracker()
@@ -67,7 +68,7 @@ const referenceError = computed(() =>
   (needsFacilities.value && facilityError.value) || (needsRegions.value && regionError.value),
 )
 const referenceUnavailable = computed(() =>
-  referenceLoaded.value && ((needsFacilities.value && facilityTotal.value === 0) || (needsRegions.value && regions.value.length === 0)),
+  referenceLoaded.value && ((needsFacilities.value && facilityCatalogueTotal.value === 0) || (needsRegions.value && regions.value.length === 0)),
 )
 const facilitiesForSelect = computed(() => [...new Map([...selectedFacilities.value, ...facilities.value].map(item => [item.id, item])).values()])
 const submitDisabled = computed(() =>
@@ -101,6 +102,7 @@ async function loadFacilities(page = 1) {
   facilityPage.value = response.meta.pagination.page
   facilityTotalPages.value = response.meta.pagination.total_pages
   facilityTotal.value = response.meta.pagination.total
+  if (page === 1 && !facilitySearch.value.trim()) facilityCatalogueTotal.value = response.meta.pagination.total
 }
 
 async function searchFacilities(page = 1) {
