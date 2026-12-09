@@ -12,7 +12,7 @@ _Schema Deployment, Facility Onboarding & Zero-Downtime Migration Procedures_
 
 ## 0. Reset / baseline status
 
-- Repository baseline: **23 migrations** `20261207090000`–`20261208015000`.
+- Repository baseline: **24 migrations** `20261207090000`–`20261209010000`.
 - Remote project state is divergent (OD-01). Project-owner confirmed: existing remote project retained, app data disposable, no project deletion/replacement. No remote reset executed.
 - Clean reset planning: [`SUPABASE_RESET_RUNBOOK.md`](SUPABASE_RESET_RUNBOOK.md).
 - Do not treat UAT seeds as authoritative national BPS geography (OD-03).
@@ -200,6 +200,7 @@ The SQL source of truth is the migration directory, not this document. This sect
 | 021 | `20261208013000_audit_read_scope_tighten.sql` | Remove tenant facility rows from shared-reference audit read |
 | 022 | `20261208014000_audit_read_scope_auth_only_personal.sql` | Own auth rows only for scoped audit read |
 | 023 | `20261208015000_audit_login_failure_payload_shape.sql` | Enforce full anonymous login-failure payload shape |
+| 024 | `20261209010000_super_admin_lifecycle_guard.sql` | Phase 3.3-E: protect the last active super-admin and enforce super-admin-only role assignment/PLATFORM_ADMIN creation |
 
 Rules:
 
