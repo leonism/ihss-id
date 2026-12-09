@@ -45,6 +45,29 @@ describe.each([
     expect(response.data).toEqual([{ id: 'visible' }])
   })
 
+  it('supports a bounded selected-facility ID lookup', async () => {
+    const request = builder({ data: [{ id: '11111111-1111-4111-8111-111111111111' }], count: 1, error: null })
+    mocks.client.mockReturnValue({ from: () => request })
+    const handler = (await import('../server/api/v1/facilities/index.get')).default as any
+    const ids = [
+      '11111111-1111-4111-8111-111111111111',
+      '22222222-2222-4222-8222-222222222222',
+    ]
+    const response = await handler({ query: { ids: ids.join(','), page: '1', page_size: '100' } })
+    expect(request.in).toHaveBeenCalledWith('id', ids)
+    expect(response.data).toHaveLength(1)
+  })
+
+  it('rejects invalid, repeated and over-limit facility ID lookups before querying', async () => {
+    const handler = (await import('../server/api/v1/facilities/index.get')).default as any
+    const validId = '11111111-1111-4111-8111-111111111111'
+    const tooMany = Array.from({ length: 101 }, (_, index) => `${String(index + 1).padStart(8, '0')}-1111-4111-8111-111111111111`).join(',')
+    for (const ids of ['not-a-uuid', `${validId},${validId}`, tooMany]) {
+      await expect(handler({ query: { ids } })).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' })
+    }
+    expect(mocks.client).not.toHaveBeenCalled()
+  })
+
   it('rejects repeated, unknown, unsafe and unbounded filters before querying', async () => {
     const handler = (await load()).default as any
     for (const invalid of [{ q: ['a', 'b'] }, { extra: 'x' }, { q: 'x),id.eq.1' }, { page_size: '101' }, { page: '0' }]) {
