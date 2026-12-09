@@ -181,17 +181,33 @@ def eval_findings(data, mode):
         'manual_required':not complete
     })
 
-    # F-06
+    # F-06: assess the parent and all dynamically discovered children.
+    parent_security = table_security_for(data.get('table_security', []), 'audit', 'logs')
+    parent_missing = parent_security is None
+    parent_bad = (
+        parent_missing
+        or not parent_security.get('rls_enabled', False)
+        or parent_security.get('anon_select', False)
+        or parent_security.get('authenticated_select', False)
+    )
     parts_bad = [p for p in parts if (not p.get('rls_enabled')) or p.get('anon_select') or p.get('authenticated_select')]
-    no_parts = len(parts)==0
+    no_parts = len(parts) == 0
+    insufficient = parent_missing or no_parts
+    baseline_exposed = (not parent_missing and parent_bad) or len(parts_bad) > 0
+    remediated_ok = (not insufficient and not parent_bad and len(parts_bad) == 0)
     out.append({
-        'id':'F-06','title':'audit.logs partition RLS/grants',
-        'expected_baseline':'partitions may lack RLS/default-deny hardening',
-        'expected_remediated':'all partitions RLS enabled, no unintended anon/authenticated direct select',
-        'observed':{'partition_count':len(parts),'noncompliant_count':len(parts_bad),'noncompliant_sample':[p['child'] for p in parts_bad[:25]]},
-        'status': status_for(mode, baseline_exposed=(no_parts or len(parts_bad)>0), remediated_ok=(not no_parts and len(parts_bad)==0)),
-        'limitations':'Dynamic partition discovery used. Row contents/counts not exposed.',
-        'manual_required':False
+        'id':'F-06','title':'audit.logs parent and partition RLS/grants',
+        'expected_baseline':'parent/children may lack RLS/default-deny hardening',
+        'expected_remediated':'parent and every discovered child have RLS enabled and no unintended anon/authenticated effective SELECT',
+        'observed':{
+            'parent':parent_security,
+            'partition_count':len(parts),
+            'noncompliant_count':len(parts_bad),
+            'noncompliant_sample':[p['child'] for p in parts_bad[:25]]
+        },
+        'status':status_for(mode, baseline_exposed=baseline_exposed, remediated_ok=remediated_ok, not_verified=insufficient),
+        'limitations':'Parent and child metadata are inspected dynamically. No rows or child contents are read. Effective privilege checks include inherited/PUBLIC ACLs.',
+        'manual_required':insufficient
     })
 
     # F-07
@@ -223,7 +239,7 @@ def eval_findings(data, mode):
         ('public','set_updated_at',''),
         ('public','update_products_updated_at',''),
         ('public','update_updated_at_column',''),
-        ('audit','create_monthly_partition','target_month date'),
+        ('audit','create_monthly_partition','date'),
     }
     seen = set()
     bad=[]

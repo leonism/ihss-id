@@ -40,3 +40,6 @@ F-03, F-04, F-07, F-08, F-10, F-11, F-12 and F-13 must not be reported as fully 
 
 
 The fixture's TLS integration uses a generated synthetic CA and certificate, a container-internal hostname mapping, and no published database port. Its results validate libpq behavior only for the disposable local fixture.
+
+
+F-06 now checks both `audit.logs` and every discovered child partition. Missing parent or partition evidence is `NOT_VERIFIED`, not a passing result. F-08 function signatures are matched by canonical argument types rather than names embedded in PostgreSQL's display string.
