@@ -49,6 +49,6 @@ export default defineEventHandler(async (event) => {
     facility_assignments: assignments || [],
   }
 
-  setHeader(event, 'ETag', `W/"\${new Date(row.updated_at).getTime()}"`)
+  setHeader(event, 'ETag', `W/"${new Date(row.updated_at).getTime()}"`)
   return ok(event, user)
 })
