@@ -13,9 +13,9 @@ SELECT is(
   (SELECT count(*)::int FROM public.facilities WHERE id = '20000000-0000-0000-0000-000000000009'),
   0,
   'facility admin cannot read other facility'
+);
 SELECT ok((SELECT count(*)::int FROM public.regions) > 0, 'active facility admin can read reference regions');
 SELECT ok((SELECT count(*)::int FROM public.equipment_categories) > 0, 'active facility admin can read equipment categories');
-);
 
 -- Inactive user has no role-derived access.
 RESET ROLE;
