@@ -30,10 +30,10 @@ $sql$, 'Platform Admin creates a dispatch batch from eligible stock');
 RESET ROLE;
 SELECT is((SELECT status::text FROM public.distributions WHERE batch_code = 'BATCH-P4C01-TEST-001'),
   'ON_DELIVERY', 'created batch enters ON_DELIVERY');
-SELECT is((SELECT status::text FROM public.equipment WHERE serial_number = 'OXIM-UAT-005'),
+SELECT is((SELECT status::text FROM public.equipment WHERE serial_number = 'OXIM-UAT-004'),
   'ON_DELIVERY', 'equipment advances to ON_DELIVERY on dispatch');
 SELECT is((SELECT count(*)::int FROM public.equipment_status_history
-  WHERE equipment_id = (SELECT id FROM public.equipment WHERE serial_number = 'OXIM-UAT-005')
+  WHERE equipment_id = (SELECT id FROM public.equipment WHERE serial_number = 'OXIM-UAT-004')
     AND to_status = 'ON_DELIVERY' AND reference_type = 'DISTRIBUTION'
     AND reference_id = (SELECT id FROM public.distributions WHERE batch_code = 'BATCH-P4C01-TEST-001')),
   1, 'dispatch records one validated distribution lifecycle reference');
