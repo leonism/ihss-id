@@ -1,6 +1,6 @@
 # Remote Backup and Restore Plan: Phase 3.3-B
 
-**Status: Designed only.** No production backup, Auth export, Storage export, clone, restore, or remote database operation was performed in this phase.
+**Production status: Designed only.** Phase 3.3-D adds a synthetic PostgreSQL 17 backup/restore fixture and integrity-manifest verifier. No production backup, Auth export, Storage export, clone, restore, or remote database operation has been performed.
 
 **Target inventory reference:** project ihss (uitozuuuvypkqdnslsij), region ap-northeast-1, PostgreSQL 17.11.0.003. These identifiers are a baseline, not authorization to connect.
 
@@ -313,3 +313,14 @@ The current Phase 3.3-B state is **Designed** only. No backup set has been creat
 No production backup/export, linked database operation, clone creation, remote DDL/DML, Auth/Storage modification, project configuration change, Cloudflare deployment, DNS, secrets, or production deployment is authorized by this document.
 
 No one may infer permission to execute from the presence of example commands. A separate explicit authorization is required.
+
+
+## Phase 3.3-D synthetic rehearsal and integrity controls
+
+The repository adds a local-only PostgreSQL 17 fixture and a versioned backup manifest verifier. The fixture uses synthetic rows, a no-login role, a custom-format database dump, and a schema-only snapshot. It signs the manifest with an ephemeral Ed25519 key, removes the source container before restore, restores to a separate target, and checks schema, role/grants, row count, and a deterministic data fingerprint. Negative tests cover target/major mismatches, changed or missing artifacts, path traversal, symlinks, checksum corruption, failed restore, schema drift, and a wrong row-count expectation.
+
+This is evidence for the fixture and verifier only. It does not export or restore the connected Supabase project, Auth identities, Storage object bytes, project settings, Edge Functions, Cloudflare resources, or secrets. Artifact checksums do not encrypt artifacts. Real backups still require an approved encrypted destination, owner-authorized scope, data-protection approval, retention policy, recovery key custody, and separately tested service-level recovery.
+
+The read-only clone runner requires a valid signed pre-operation approval and signed post-operation provenance, plus an independently trusted owner public key/fingerprint. The repository has no configured owner trust anchor; therefore real approval remains MANUAL_REQUIRED. The runner is pinned to clone:read-only-verify and does not grant clone creation, backup export, restore, Auth/Storage mutation, project configuration, or deployment authority.
+
+RPO, RTO, backup frequency, retention durations, and restore-test cadence remain owner decisions. All prohibitions in Section 13 remain in force.

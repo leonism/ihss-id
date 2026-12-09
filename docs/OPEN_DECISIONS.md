@@ -20,6 +20,8 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 | OD-12 | Guidance hub scope/persistence | **Recommended defer from v1; product approval required** | Product + engineering lead | Incomplete module blocks contract/implementation | Product decision: defer v1 or approve schema/media/versioning model |
 | OD-13 | Storage coverage for `DISTRIBUTION` and `UJI_FUNGSI` evidence | **Engineering design resolved; migration required** | Engineering lead | Mandatory receipt/test evidence cannot be uploaded | Apply reviewed migration, RLS/Storage tests, API/ERD/RLS/AUDIT sync |
 | OD-14 | Remote reconciliation and security-remediation strategy | **Recommended (Strategy A); approval required** | Engineering lead + security owner | Remote project cannot be safely migrated or hardened | Approve Strategy A, backup set, clone rehearsal evidence, and exact SQL; name rollback authority |
+| OD-15 | Owner signing key, trusted public-key fingerprint, custody, rotation, and revocation process | **Open; live operations MANUAL_REQUIRED** | Project owner + security owner | A synthetic or substituted key could be mistaken for owner approval | Out-of-band verification of the real Ed25519 public key/fingerprint, custody and rotation procedure, compromise/revocation response, and protected distribution to operators |
+| OD-16 | Recovery objectives and backup lifecycle (RPO, RTO, cadence, retention, rehearsal frequency) | **Open; no values assumed** | Product/data owner + engineering + security | Recovery capability and cost cannot be accepted or measured | Written RPO/RTO targets, backup frequency, retention/deletion/legal-hold rules, restore-test cadence, and named service owners |
 
 ---
 
@@ -261,9 +263,11 @@ Also tighten `file_attachments_update` (see § "Additional reconciliation findin
 
 ## Closed decisions
 
-See [`adr/`](adr/README.md). Do not move OD-01..OD-14 to closed without required approval/evidence.
+See [`adr/`](adr/README.md). Do not move OD-01..OD-16 to closed without required approval/evidence.
 
 
-## OD-3.3C — Disposable clone verification evidence
-- Status: harness implemented and synthetic-tested in CI; no real clone created/verified.
-- Required before Phase 3.3-D: owner-approved disposable clone ref + provenance manifest, verified backup/restore evidence, F-10 Auth config evidence, approved read-only clone verification report, separately approved behavioral probe plan.
+## Phase 3.3-C and 3.3-D recovery evidence
+
+- Phase 3.3-C remains synthetic-only; no real clone was created or verified.
+- Phase 3.3-D adds signed evidence verification and a synthetic PostgreSQL 17 backup/restore rehearsal. It does not establish a real owner trust anchor or authorize hosted operations.
+- The owner signing key and fingerprint remain OD-15. RPO/RTO, backup cadence, retention, and rehearsal frequency remain OD-16. Synthetic CI evidence is not production backup or recovery proof.

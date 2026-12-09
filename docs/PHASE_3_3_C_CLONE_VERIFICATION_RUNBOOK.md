@@ -13,27 +13,43 @@ Read-only verification of an explicitly approved disposable Supabase clone again
 - No credentials in logs/artifacts.
 
 ## Required inputs (future approved session only)
-- `IHSS_RUN_CLONE_VERIFICATION=1`
-- `IHSS_EXPECTED_CLONE_PROJECT_REF=<approved 20-char lowercase alnum ref>`
-- `IHSS_CLONE_DATABASE_URL=postgresql://<user>@db.<ref>.supabase.co:5432/postgres?sslmode=verify-full&sslrootcert=<path>` (no password)
-- `IHSS_CLONE_DB_PASSWORD_FILE=<chmod 0600 file containing password only>`
-- `IHSS_CLONE_SSLROOTCERT=<trusted CA file path>`
-- `IHSS_CLONE_PROVENANCE_FILE=<owner-attested provenance manifest path>`
-- `IHSS_CLONE_VERIFICATION_MODE=baseline|remediated`
+
+- IHSS_RUN_CLONE_VERIFICATION=1
+- IHSS_EXPECTED_CLONE_PROJECT_REF=<approved 20-character lowercase alphanumeric ref>
+- IHSS_CLONE_DATABASE_URL=postgresql://<user>@db.<ref>.supabase.co:5432/postgres?sslmode=verify-full&sslrootcert=<path> (no password)
+- IHSS_CLONE_DB_PASSWORD_FILE=<chmod 0600 file containing password only>
+- IHSS_CLONE_SSLROOTCERT=<trusted CA file path>
+- IHSS_CLONE_APPROVAL_MANIFEST_FILE=<signed pre-operation approval JSON>
+- IHSS_CLONE_APPROVAL_SIGNATURE_FILE=<detached approval signature JSON>
+- IHSS_CLONE_PROVENANCE_FILE=<signed post-operation provenance JSON>
+- IHSS_CLONE_PROVENANCE_SIGNATURE_FILE=<detached provenance signature JSON>
+- IHSS_CLONE_TRUSTED_PUBLIC_KEY_FILE=<owner public key obtained out of band>
+- IHSS_CLONE_TRUSTED_KEY_FINGERPRINT=<independently verified SHA-256 SPKI fingerprint>
+- IHSS_CLONE_EXPECTED_REGION=<region independently checked from project metadata>
+- IHSS_CLONE_VERIFICATION_MODE=baseline|remediated
+
+The expected approval scope is fixed in the runner to clone:read-only-verify. It cannot be overridden with an environment variable. A fingerprint copied from the signature envelope is not an external trust anchor. Approval/provenance structure is documented in PHASE_3_3_D_APPROVAL_AND_PROVENANCE_SPEC.md.
 
 ## Runner
-```bash
+
+~~~bash
 IHSS_RUN_CLONE_VERIFICATION=1 \
 IHSS_EXPECTED_CLONE_PROJECT_REF=<approved-ref> \
 IHSS_CLONE_DATABASE_URL='postgresql://postgres@db.<ref>.supabase.co:5432/postgres?sslmode=verify-full&sslrootcert=/path/ca.crt' \
-IHSS_CLONE_DB_PASSWORD_FILE=/path/pgpass-secret \
-IHSS_CLONE_SSLROOTCERT=/path/ca.crt \
-IHSS_CLONE_PROVENANCE_FILE=/path/provenance.json \
+IHSS_CLONE_DB_PASSWORD_FILE=/secure/path/pgpass-secret \
+IHSS_CLONE_SSLROOTCERT=/secure/path/ca.crt \
+IHSS_CLONE_APPROVAL_MANIFEST_FILE=/secure/approval.json \
+IHSS_CLONE_APPROVAL_SIGNATURE_FILE=/secure/approval.sig.json \
+IHSS_CLONE_PROVENANCE_FILE=/secure/provenance.json \
+IHSS_CLONE_PROVENANCE_SIGNATURE_FILE=/secure/provenance.sig.json \
+IHSS_CLONE_TRUSTED_PUBLIC_KEY_FILE=/secure/owner-public.pem \
+IHSS_CLONE_TRUSTED_KEY_FINGERPRINT=<out-of-band-fingerprint> \
+IHSS_CLONE_EXPECTED_REGION=<independently-verified-region> \
 IHSS_CLONE_VERIFICATION_MODE=baseline \
 bash scripts/run-phase-3-3-b-clone-verification.sh
-```
+~~~
 
-Preflight refuses: missing opt-in/ref/provenance/password/CA, production ref, invalid ref, host/ref mismatch, pooler/ambiguous host, URL password, non-verify-full TLS, missing sslrootcert, bad mode, generic PG env vars, bad password-file perms, non-PG17, unexpected DB identity, connect failure.
+Preflight verifies both Ed25519 signatures, the out-of-band trusted fingerprint, approval timestamps and scope, source and target refs, target region, and legacy provenance contract before the internal read-only runner is invoked. The internal runner retains host/ref, TLS verify-full, PostgreSQL 17, database identity, password-file permission, read-only transaction, and sanitized report checks.
 
 ## Evidence outputs
 - `artifacts/phase-3-3-c/phase-3-3-c-verification-<timestamp>.json`
@@ -51,7 +67,7 @@ IHSS_RUN_CLONE_VERIFICATION_FIXTURE=1 bash scripts/test-clone-verification-fixtu
 - Project ref/host identity is technical; clone lineage requires owner-attested provenance.
 - F-10 manual (hosted Auth setting). F-11 requires DBA/perf review. F-12 row-level correlation unresolved.
 - Catalog inspection only; no behavioral mutation probes.
-- No real clone created/accessed in this phase. Backup/recovery remains Designed only.
+- No real clone created/accessed in this phase. Production backup/recovery remains Designed only. The separate Phase 3.3-D PostgreSQL 17 fixture is synthetic-only and does not validate a hosted project.
 
 
 ## Read-only evidence limitations
@@ -67,3 +83,10 @@ The disposable PostgreSQL 17 fixture starts with SSL enabled and a generated cer
 ## Temporary credential cleanup
 
 The runner removes its private temporary directory through an EXIT handler. SIGINT and SIGTERM cause explicit non-zero exits, which invoke the same cleanup path. The source password and provenance manifest remain owner-managed and are never deleted.
+
+
+## Phase 3.3-D signed evidence controls
+
+The public runner requires an externally trusted owner public key and independently verified SHA-256 fingerprint. Its pre-operation approval must authorize exactly clone:read-only-verify. An approval for clone creation, backup export, restore, Auth/Storage change, project configuration, or deployment cannot be substituted. Post-operation provenance is signed separately and includes fields for both the cryptographic validator and the Phase 3.3-C structural validator.
+
+Without the real owner key/fingerprint, the public runner stops before invoking psql. No ephemeral CI key is trusted for real use. Invoke the public runner path above so signature checks run first.

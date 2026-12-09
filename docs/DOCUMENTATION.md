@@ -106,3 +106,14 @@ Architecture decisions that are not yet closed are tracked in [`OPEN_DECISIONS.m
 - **KPI**: metric definitions, denominators, exclusions.
 - **MIGRATION**: executable migration/seed/runbook procedures (validate against Supabase CLI).
 - **UAT**: test cases, execution, defects, sign-off.
+
+
+## Phase 3.3-D: Signed Authorization and Recovery Readiness
+
+| Document | Scope |
+|---|---|
+| [Approval and provenance specification](PHASE_3_3_D_APPROVAL_AND_PROVENANCE_SPEC.md) | Ed25519 trust anchor, pre-operation approval, signed post-operation provenance, status semantics, and limitations |
+| [Backup inventory](PHASE_3_3_D_BACKUP_INVENTORY.md) | Nine-component inventory, versioned manifest, integrity and confidentiality controls |
+| [Backup/restore rehearsal](PHASE_3_3_D_BACKUP_RESTORE_REHEARSAL.md) | Synthetic PostgreSQL 17 rehearsal, negative cases, and production exit gates |
+| [Acceptance matrix](PHASE_3_3_D_ACCEPTANCE_MATRIX.md) | Implementation evidence, CI gates, non-claims, and owner decisions |
+| [Operational authorization](PHASE_3_3_D_OPERATIONAL_AUTHORIZATION.md) | Exact operation scopes, preflight controls, approvals, and prohibitions |

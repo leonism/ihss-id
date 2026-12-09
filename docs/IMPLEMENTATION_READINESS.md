@@ -1,5 +1,7 @@
 # Implementation Readiness
 
+> **Phase 3.3-D implementation update (2026-12-09):** Ed25519 approval/provenance verification, backup inventory integrity checks, fail-closed clone authorization, and a synthetic PostgreSQL 17 backup/restore fixture have been added. Exact-head CI is the acceptance gate. No owner trust anchor is configured, so real hosted operations remain **MANUAL_REQUIRED / NOT_VERIFIED**. No production backup, clone, restore, hosted DB operation, Auth/Storage change, or deployment has been performed. See the Phase 3.3-D documents in [DOCUMENTATION.md](DOCUMENTATION.md).
+
 > **Phase 3.3-B update (2026-12-09):** Live-project investigation is complete at object level. Verified remote state: **52** migration records, 28 public tables, 2 views, 12 enums, 15 functions, 35 triggers, 50 foreign keys (42 unindexed), 22 Auth users, 1 private Storage bucket with 0 objects, 24 `audit.logs` partitions, 1427 `audit.logs` rows, 3696 `public.audit_logs` rows. Canonical baseline is **23** migrations, 21 tables, 16 enums. Evidence and strategy: [Phase 3.3-B design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md), [object reconciliation](REMOTE_OBJECT_RECONCILIATION.md), [security plan](REMOTE_SECURITY_REMEDIATION_PLAN.md), [backup plan](REMOTE_BACKUP_RESTORE_PLAN.md). Verified live exposures: `anon` reads `system_settings` and `products`; any authenticated user can write catalog tables and read all `public.audit_logs`; 9 `SECURITY DEFINER` functions are RPC-callable by `anon`/`authenticated`. **No remote change was made.** Production deployment remains blocked pending backup rehearsal and Strategy A approval (OD-14).
 
 > **Status:** READY WITH CONDITIONS — spec complete; Phase 3.3-B reconciliation and security design complete; production blocked by remote reconciliation (OD-14).
@@ -241,3 +243,14 @@ When all hold, verdict can move to READY for scoped release. Until then: **NOT R
 ## Phase 3.3-C corrective implementation status (2026-12-09)
 
 The clone-verification harness remains under synthetic-only validation. The evaluator deliberately leaves findings unverified where read-only catalog metadata cannot prove runtime authorization or event-level equivalence. The live Supabase project has not been remediated; no clone, production backup/export/restore, hosted SQL, Auth/Storage change, or deployment was performed. Phase 3.3-C must not be marked accepted until exact-head CI passes and outstanding TLS integration and evidence-integrity tests are complete.
+
+
+## Phase 3.3-D signed authorization and recovery readiness
+
+- Ed25519 detached approval/provenance verification and SHA-256 public-key fingerprint binding use Node.js built-in crypto.
+- The public clone-verification entry point requires signed pre-operation approval and signed post-operation provenance before invoking the internal read-only runner. Its operation scope is fixed to clone:read-only-verify.
+- The versioned backup manifest inventories database, roles/grants/config, Auth identities, Storage metadata, Storage object bytes, migrations/seeds, project settings, Edge Functions, and external integrations separately.
+- Synthetic CI creates ephemeral keys and disposable PostgreSQL 17 containers, destroys the source before restoring to a separate target, validates schema/data, exercises negative cases, and verifies cleanup.
+- The owner trust anchor is not present. Synthetic signatures do not authorize live actions. Real operations remain MANUAL_REQUIRED.
+- No centralized single-use approval registry, online revocation check, or cross-operator lock is implemented. These remain blockers for privileged hosted automation.
+- RPO, RTO, backup cadence, and retention periods remain owner decisions. No live operation or production readiness is claimed.
