@@ -469,7 +469,7 @@ All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, wh
 - **Sorting:** `full_name`, `-full_name`, `created_at`, or `-created_at`; default `-created_at`. A stable `id` tie-breaker is applied.
 - **Pagination:** page mode only in this endpoint; `page` defaults to 1 and `page_size` to 25 (maximum 100). The response includes exact count and `total_pages`.
 - **Authorization:** `user.read`; only a Platform Admin role may list profiles. The caller JWT and `users_read` RLS policy are used. No service-role read.
-- **Response:** safe profile DTO with role, facility/region, activity and lifecycle timestamps. Auth user IDs, tokens and credential metadata are never returned.
+- **Response:** safe profile DTO with role, facility/region, activity and lifecycle timestamps. Each row also carries `facility` (`id`, `name`, `facility_code`) and `region` (`id`, `province_name`, `city_name`) labels for display, plus the active `jurisdictions` list. Auth user IDs, tokens and credential metadata are never returned.
 
 ### B3 `GET /users/{id}`
 
@@ -557,6 +557,18 @@ All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, wh
 - **Success:** `200` with `is_active = true`.
 - **Audit:** trigger records the status transition, actor and reason.
 - **Acceptance:** a reactivated user can establish application access again on their next authenticated request, subject to role, scope and MFA restrictions.
+
+### B11 Administration console (Nuxt)
+
+- **Routes:** `/admin/users` (directory), `/admin/users/new` (invitation), `/admin/users/[id]` (profile, role/scope, lifecycle) and `/admin/users/reconciliations` (read-only provisioning reconciliation).
+- **Authorization:** the global route middleware redirects callers without `user.read` away from `/admin/*`. The API remains the authoritative check: every request uses the caller JWT and returns `403 FORBIDDEN` when a permission is missing. Hiding a control never grants access.
+- **Directory:** server-side search, role/facility/region/status filters, sorting and pagination; `page_size` is capped at 100 and the browser never downloads the full directory. Filters and clearing are explicit.
+- **Invitation:** collects username, full name, email, optional phone, one of the five canonical roles and the role-specific scope. No password field exists. Every submission sends a stable `Idempotency-Key` for that logical payload and never removes it after an uncertain outcome. `DUPLICATE_RECORD`, `IN_PROGRESS` and `RECONCILIATION_REQUIRED` produce distinct, actionable states; a second invitation is blocked until reconciliation.
+- **Profile:** the admin edit form submits only `full_name` and `phone` with the strong ETag and CSRF token. Email and Auth identity are never posted. A `409 CONFLICT` displays the server copy beside local edits and requires an explicit server reload before resubmission.
+- **Role and scope:** changes require a reason of 8–500 characters and `If-Match`. A role transition that changes the scope shape is sent as one atomic B6 request; a same-shape role-only change uses B5. Self role/scope changes are not offered.
+- **Lifecycle:** deactivation and reactivation use the confirmation dialog with a mandatory reason. The copy states that the IHSS application profile becomes inactive on subsequent requests, and that the Supabase Auth JWT/session itself is not revoked. Self-deactivation is not offered; backend last-super-admin protection surfaces as a conflict.
+- **Reconciliation:** the UI only lists `GET /users/provisioning-reconciliations`; it does not invent retry, delete or resolve endpoints.
+- **States:** loading, refreshing, empty-no-data, empty-no-results, error, forbidden, offline, stale, submitting/queued and conflict are rendered in Indonesian and English, with live regions, labelled controls, keyboard access and responsive tables. Reference-data failure disables scope selectors and states that geography/facility data is unavailable rather than fabricating options.
 
 
 ## 10.C Guidance Hub (Panduan)
@@ -912,6 +924,11 @@ Module: PRD N.14. Permissions: `reference.read`, `facility.manage`, `category.ma
 | O8 | `PATCH /equipment-categories/{id}` | S | `category.manage` | same, partial |
 | O9 | `GET /roles` | S | `reference.read` | — |
 | O10 | `PUT /settings` | D | `config.manage` | No settings table exists |
+
+- **O1 and O2 implemented:** Both require `reference.read` and query with the caller's session JWT, never the service role. Region RLS exposes seeded regions to active users; facility RLS limits results to the caller's permitted facilities. No geography completeness is implied (OD-03).
+- **O1 response:** paginated rows with `id`, `province_name`, `province_code`, `city_name`, `city_code`, `district_name`, `district_code`. Filters `province_code` and `city_code` require 2 and 4 digits respectively; `q` searches province and city names. Order is `province_name`, then `id`, ascending.
+- **O2 response:** paginated rows with `id`, `facility_code`, `name`, `facility_type`, `region_id`, `is_active`. `region_id` must be a UUID; `facility_type` uses the O4 enum; `is_active` is `true` or `false`. `q` searches name and facility code. Sort defaults to `name`; `name`, `facility_code`, and their `-` descending forms are supported, with `id` ascending as tie-breaker.
+- **O1/O2 query rules:** `page` defaults to 1 (maximum 1,000,000); `page_size` defaults to 25 (maximum 100). `q` is trimmed and must contain 1–100 Unicode letters, numbers, spaces, `.`, `+`, or `-`. Unknown parameters, repeated values, and invalid filters return `400 VALIDATION_ERROR`. Database failures return `503 DEPENDENCY_UNAVAILABLE`.
 
 - **O4 validation:** `facility_code` unique; `region_id` required and must exist; `facility_type` in `PUSKESMAS`, `RSUD`, `RSIA`, `RS_RUJUKAN`, `KLINIK`; `aspak_code` unique when present.
 - **O5 validation:** deactivating a facility with active dependencies is rejected (`422 BUSINESS_RULE_VIOLATION`) until equipment and users are reassigned; no delete endpoint exists (`ON DELETE RESTRICT`).

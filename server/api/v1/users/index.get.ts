@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
 
   let request = supabase
     .from('users')
-    .select('id, username, full_name, email, phone, role_id, facility_id, region_id, is_active, is_first_login, is_super_admin, last_login_at, created_at, updated_at, roles!inner(role_name, display_name)', { count: 'exact' })
+    .select('id, username, full_name, email, phone, role_id, facility_id, region_id, is_active, is_first_login, is_super_admin, last_login_at, created_at, updated_at, roles!inner(role_name, display_name), facilities!users_facility_id_fkey(name, facility_code), regions!users_region_id_fkey(province_name, city_name)', { count: 'exact' })
     .order(sortField, { ascending: sortDirection })
     .order('id', { ascending: true })
     .range(from, to)
@@ -46,13 +46,38 @@ export default defineEventHandler(async (event) => {
   const { data, error, count } = await request
   if (error) fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Data pengguna tidak dapat dimuat saat ini.')
 
-  const users = (data || []).map((row: any) => ({
+  const rows = (data || []) as any[]
+  const userIds = rows.map(row => row.id)
+  const jurisdictionsByUser = new Map<string, Array<{ level: string; province_code: string; region_id: string | null }>>()
+  if (userIds.length > 0) {
+    const { data: jurisdictionRows, error: jurisdictionError } = await supabase
+      .from('user_jurisdictions')
+      .select('user_id, level, province_code, region_id, is_active')
+      .in('user_id', userIds)
+      .eq('is_active', true)
+      .order('created_at', { ascending: true })
+    if (jurisdictionError) fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Cakupan pengguna tidak dapat dimuat saat ini.')
+    for (const row of (jurisdictionRows || []) as any[]) {
+      const list = jurisdictionsByUser.get(row.user_id) || []
+      list.push({ level: row.level, province_code: row.province_code, region_id: row.region_id })
+      jurisdictionsByUser.set(row.user_id, list)
+    }
+  }
+
+  const users = rows.map((row: any) => ({
     id: row.id,
     username: row.username,
     full_name: row.full_name,
     email: row.email,
     phone: row.phone,
     role: { id: row.role_id, name: row.roles?.role_name, display_name: row.roles?.display_name },
+    facility: row.facilities
+      ? { id: row.facility_id, name: row.facilities.name, facility_code: row.facilities.facility_code }
+      : null,
+    region: row.regions
+      ? { id: row.region_id, province_name: row.regions.province_name, city_name: row.regions.city_name }
+      : null,
+    jurisdictions: jurisdictionsByUser.get(row.id) || [],
     facility_id: row.facility_id,
     region_id: row.region_id,
     is_active: row.is_active,

@@ -21,5 +21,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (session.value.is_first_login) return navigateTo('/change-password')
     return navigateTo('/dashboard')
   }
+  // The API enforces user.read on every call; this guard stops an unauthorized
+  // user from rendering the administration shell during server-side navigation.
+  if ((to.path === '/admin' || to.path.startsWith('/admin/'))
+    && !session.value.permissions.includes('user.read')) {
+    return navigateTo('/dashboard')
+  }
   if (isPublic && to.path === '/login') return navigateTo('/dashboard')
 })
