@@ -56,16 +56,16 @@ SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999992'; -- normal platform admin
 
 SELECT throws_ok(
-  $UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$,
+  $sql$UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$sql$,
   '42501',
   'SUPER_ADMIN_REQUIRED',
   'normal platform admin cannot self-escalate to super-admin'
 );
 
 SELECT throws_ok(
-  $UPDATE public.users
+  $sql$UPDATE public.users
       SET role_id = (SELECT id FROM public.roles WHERE role_name = 'PLATFORM_ADMIN')
-    WHERE id = 'a8888888-8888-8888-8888-888888888883'$,
+    WHERE id = 'a8888888-8888-8888-8888-888888888883'$sql$,
   '42501',
   'SUPER_ADMIN_REQUIRED',
   'ordinary platform admin cannot assign a role to another user through direct table access'
@@ -112,31 +112,31 @@ SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999991'; -- super-admin
 
 SELECT lives_ok(
-  $UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$,
+  $sql$UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$sql$,
   'super-admin can grant super-admin to another platform admin'
 );
 
 SELECT lives_ok(
-  $UPDATE public.users
+  $sql$UPDATE public.users
       SET role_id = (SELECT id FROM public.roles WHERE role_name = 'FIELD_ENGINEER')
-    WHERE id = 'a8888888-8888-8888-8888-888888888884'$,
+    WHERE id = 'a8888888-8888-8888-8888-888888888884'$sql$,
   'super-admin can change another users role'
 );
 
 SELECT lives_ok(
-  $UPDATE public.users SET is_active = false WHERE id = 'a8888888-8888-8888-8888-888888888882'$,
+  $sql$UPDATE public.users SET is_active = false WHERE id = 'a8888888-8888-8888-8888-888888888882'$sql$,
   'super-admin can deactivate another super-admin when one active super-admin remains'
 );
 
 SELECT throws_ok(
-  $UPDATE public.users SET is_super_admin = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
+  $sql$UPDATE public.users SET is_super_admin = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$sql$,
   '42501',
   'SUPER_ADMIN_SELF_REVOKE_FORBIDDEN',
   'super-admin cannot revoke own super-admin flag'
 );
 
 SELECT throws_ok(
-  $UPDATE public.users SET is_active = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
+  $sql$UPDATE public.users SET is_active = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$sql$,
   '42501',
   'SUPER_ADMIN_SELF_REVOKE_FORBIDDEN',
   'super-admin cannot deactivate their own account'
@@ -151,24 +151,24 @@ SELECT lives_ok(
 SET LOCAL request.jwt.claim.sub = '';
 RESET ROLE;
 SELECT throws_ok(
-  $UPDATE public.users SET is_super_admin = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
+  $sql$UPDATE public.users SET is_super_admin = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$sql$,
   '42501',
   'LAST_SUPER_ADMIN_REQUIRED',
   'bootstrap context cannot demote the final remaining super-admin'
 );
 
 SELECT throws_ok(
-  $UPDATE public.users SET is_active = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
+  $sql$UPDATE public.users SET is_active = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$sql$,
   '42501',
   'LAST_SUPER_ADMIN_REQUIRED',
   'trusted maintenance context cannot deactivate the final active super-admin'
 );
 
 SELECT throws_ok(
-  $UPDATE public.users
+  $sql$UPDATE public.users
       SET is_super_admin = false,
           role_id = (SELECT id FROM public.roles WHERE role_name = 'FACILITY_ADMIN')
-    WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
+    WHERE id = 'a8888888-8888-8888-8888-888888888881'$sql$,
   '42501',
   'LAST_SUPER_ADMIN_REQUIRED',
   'trusted maintenance context cannot remove the final super-admin by changing its role'
