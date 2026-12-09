@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(22);
+SELECT plan(26);
 
 -- Privilege and function-ownership contract.
 SELECT ok(
