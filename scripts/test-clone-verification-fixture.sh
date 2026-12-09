@@ -31,7 +31,10 @@ ver="$(docker exec "$CONTAINER" psql -U postgres -d "$DB_NAME" -Atqc 'show serve
 [[ "${ver:0:2}" == "17" ]] || fail "PG17 required."
 
 run_psql() {
-  docker exec "$CONTAINER" psql -X -U postgres -d "$DB_NAME" -v ON_ERROR_STOP=1 "$@"
+  # -i is required: the baseline and remediation overlays are supplied via
+  # heredoc stdin. Without it, docker exec closes stdin and silently skips
+  # the fixture SQL, producing misleading NOT_VERIFIED results.
+  docker exec -i "$CONTAINER" psql -X -U postgres -d "$DB_NAME" -v ON_ERROR_STOP=1 "$@"
 }
 
 # Minimal supabase_migrations schema expected by probe SQL.
