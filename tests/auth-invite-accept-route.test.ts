@@ -43,8 +43,8 @@ function mockSupabase(options: { verifyError?: boolean; exchangeError?: boolean 
         },
         error: null,
       })
-  const exchangeCodeForSession = vi.fn().mockResolvedValue(options.exchangeError
-    ? { data: { user: null, session: null }, error: new Error('invalid code') }
+  const setSession = vi.fn().mockResolvedValue(options.exchangeError
+    ? { data: { user: null, session: null }, error: new Error('invalid token pair') }
     : {
         data: {
           user: { id: 'auth-user-002' },
@@ -52,7 +52,7 @@ function mockSupabase(options: { verifyError?: boolean; exchangeError?: boolean 
         },
         error: null,
       })
-  const client = { auth: { verifyOtp, exchangeCodeForSession, signOut } }
+  const client = { auth: { verifyOtp, setSession, signOut } }
   mocks.createSupabaseServerClient.mockReturnValue(client)
   return { client, verifyOtp, exchangeCodeForSession, signOut }
 }
@@ -73,7 +73,7 @@ describe('POST /api/v1/auth/invite/accept', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('verifies an invitation token on the server and accepts only an active application identity', async () => {
-    const { verifyOtp, exchangeCodeForSession } = mockSupabase()
+    const { verifyOtp, setSession } = mockSupabase()
     const handler = (await import('../server/api/v1/auth/invite/accept.post')).default as any
     const event = { body: { token_hash: 'synthetic-invite-proof' }, context: {} }
     const result = await handler(event)
@@ -82,7 +82,7 @@ describe('POST /api/v1/auth/invite/accept', () => {
       token_hash: 'synthetic-invite-proof',
       type: 'invite',
     })
-    expect(exchangeCodeForSession).not.toHaveBeenCalled()
+    expect(setSession).not.toHaveBeenCalled()
     expect(mocks.requireIdentity).toHaveBeenCalledWith(event, {
       allowFirstLogin: true,
       allowMfaPending: true,
@@ -96,14 +96,20 @@ describe('POST /api/v1/auth/invite/accept', () => {
     })
   })
 
-  it('supports a PKCE authorization code through the same server cookie adapter', async () => {
-    const { verifyOtp, exchangeCodeForSession } = mockSupabase()
+  it('accepts the default invite redirect token pair and stores it with the server cookie adapter', async () => {
+    const { verifyOtp, setSession } = mockSupabase()
     const handler = (await import('../server/api/v1/auth/invite/accept.post')).default as any
-    const event = { body: { code: 'synthetic-pkce-code' }, context: {} }
+    const event = {
+      body: { access_token: 'synthetic-access-token', refresh_token: 'synthetic-refresh-token' },
+      context: {},
+    }
 
     await handler(event)
 
-    expect(exchangeCodeForSession).toHaveBeenCalledWith('synthetic-pkce-code')
+    expect(setSession).toHaveBeenCalledWith({
+      access_token: 'synthetic-access-token',
+      refresh_token: 'synthetic-refresh-token',
+    })
     expect(verifyOtp).not.toHaveBeenCalled()
     expect(mocks.requireIdentity).toHaveBeenCalledWith(event, expect.objectContaining({
       authUserId: 'auth-user-002',
@@ -116,6 +122,8 @@ describe('POST /api/v1/auth/invite/accept', () => {
       {},
       { token_hash: 'token', code: 'code' },
       { token_hash: 'x'.repeat(513) },
+      { token_hash: 'token', access_token: 'access', refresh_token: 'refresh' },
+      { access_token: 'access' },
       { token_hash: 'token', type: 'recovery' },
     ]) {
       await expect(handler({ body, context: {} }))
