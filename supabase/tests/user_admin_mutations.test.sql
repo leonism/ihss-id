@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(28);
+SELECT plan(29);
 
 -- Privilege and function-ownership contract.
 SELECT ok(
@@ -16,6 +16,14 @@ SELECT ok(
   (SELECT p.prosecdef FROM pg_catalog.pg_proc p
     WHERE p.oid = 'public.set_user_active_state(uuid,boolean,text,timestamptz)'::regprocedure),
   'account lifecycle RPC is SECURITY DEFINER'
+);
+SELECT ok(
+  coalesce((
+    SELECT 'search_path=""' = ANY(p.proconfig)
+      FROM pg_catalog.pg_proc p
+     WHERE p.oid = 'public.write_audit_log()'::regprocedure
+  ), false),
+  'audit trigger SECURITY DEFINER function pins an empty search_path'
 );
 SELECT ok(
   has_function_privilege('authenticated', 'public.assign_user_role(uuid,text,text,timestamptz)', 'EXECUTE'),
