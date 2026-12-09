@@ -2,7 +2,7 @@
 -- Run with: supabase test db
 
 BEGIN;
-SELECT plan(38);
+SELECT plan(39);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -69,6 +69,15 @@ SELECT throws_ok(
   '42501',
   'SUPER_ADMIN_REQUIRED',
   'ordinary platform admin cannot assign a role to another user through direct table access'
+);
+
+SELECT throws_ok(
+  $sql$UPDATE public.users
+      SET role_id = (SELECT id FROM public.roles WHERE role_name = 'FACILITY_ADMIN')
+    WHERE id = 'a8888888-8888-8888-8888-888888888882'$sql$,
+  '42501',
+  'USER_ROLE_SELF_CHANGE_FORBIDDEN',
+  'ordinary platform admin cannot change their own application role'
 );
 
 SELECT throws_ok(
