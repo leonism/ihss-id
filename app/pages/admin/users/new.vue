@@ -388,7 +388,7 @@ onMounted(() => {
             <legend class="text-sm font-medium">Penugasan fasilitas opsional / <span lang="en">Optional facility assignments</span></legend>
             <p v-if="!facilitiesForSelect.length" class="text-sm text-muted-foreground">Tidak ada fasilitas aktif. / <span lang="en">No active facilities.</span></p>
             <label v-for="facility in facilitiesForSelect" :key="facility.id" class="flex items-center gap-2 text-sm">
-              <input type="checkbox" :checked="form.assignment_facility_ids.includes(facility.id)" @change="toggleFacilityAssignment(facility.id, ($event.target as HTMLInputElement).checked)" />
+              <input type="checkbox" :value="facility.id" :checked="form.assignment_facility_ids.includes(facility.id)" @change="toggleFacilityAssignment(facility.id, ($event.target as HTMLInputElement).checked)" />
               {{ facility.name }} ({{ facility.facility_code }})
             </label>
             <p class="text-xs text-muted-foreground">
