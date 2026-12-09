@@ -10,7 +10,7 @@ The first delivery stream resumes the dependency order in docs/Implementation.md
 
 ## 1.1 Current implementation status (2026-12-09)
 
-- **4A-01 durable idempotency foundation:** merged to `main` in PR #43 after all six exact-head CI jobs passed. The private Postgres store, service-only claim/complete/reconciliation RPCs, server helper and unit/pgTAP coverage are accepted. The foundation is not yet integrated into business mutation endpoints; cleanup runtime and export/job state remain separate work.
+- **4A-01 durable idempotency foundation:** merged to `main` in PR #43 after all six exact-head CI jobs passed. The private Postgres store, service-only claim/complete/reconciliation RPCs, server helper and unit/pgTAP coverage are accepted. User provisioning integrates the foundation; cleanup runtime and export/job state remain separate work.
 - **4A-02 user read APIs:** merged to `main` in PR #44 after all six exact-head CI jobs passed. `GET /users`, `GET /users/{id}`, and `GET /users/me` use caller-JWT/RLS reads, safe DTOs, strict filters and pagination.
 - **4A-03 profile updates:** merged to `main` in PR #48. Self/admin PATCH routes, column-level grants, RLS, strong ETag compare-and-swap, audit-trigger behavior and a self-service profile page passed exact-head CI and post-merge verification.
 - **4A-04 user provisioning:** merged to `main` in PR #49. The durable Auth/Postgres invitation saga, reconciliation quarantine, server-side invite proof exchange into HttpOnly cookies, first-login activation and 22 pgTAP security assertions passed all six exact-head CI jobs. No Auth invitations have been sent by this implementation work.

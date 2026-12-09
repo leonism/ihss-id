@@ -373,7 +373,7 @@ BEGIN
         RAISE EXCEPTION 'USER_SCOPE_PROVINCE_INVALID' USING ERRCODE = '23503';
       END IF;
     ELSIF v_level = 'CITY' THEN
-      IF coalesce(v_jurisdiction ->> 'region_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' THEN
+      IF coalesce(v_jurisdiction ->> 'region_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
         RAISE EXCEPTION 'USER_SCOPE_CITY_REGION_REQUIRED' USING ERRCODE = '22023';
       END IF;
       v_region_id := (v_jurisdiction ->> 'region_id')::uuid;
@@ -402,7 +402,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_catalog.jsonb_array_elements(p_assignment_facility_ids) AS a(value)
     WHERE pg_catalog.jsonb_typeof(a.value) <> 'string'
-       OR coalesce(a.value #>> '{}', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+       OR coalesce(a.value #>> '{}', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   ) THEN
     RAISE EXCEPTION 'USER_SCOPE_ASSIGNMENT_UUID_INVALID' USING ERRCODE = '22023';
   END IF;

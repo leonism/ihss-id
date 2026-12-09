@@ -80,7 +80,7 @@ describe('user administration routes', () => {
       statusCode: 403,
       data: { error: { code: 'FORBIDDEN' } },
     })
-    expect(mocks.requirePermission).toHaveBeenCalledWith(identity, 'user.scope.assign')
+    expect(mocks.requirePermission).toHaveBeenCalledWith({ ...identity, id: ID }, 'user.scope.assign')
     expect(mocks.updateUserScope).not.toHaveBeenCalled()
   })
 
