@@ -104,19 +104,21 @@ def eval_findings(data, mode):
     # F-03: this collector only inventories the products table. It does not
     # prove the complete catalog set or administrator CRUD path. Never mark
     # the remediated state as a full pass on this evidence alone.
+    products_security = table_security_for(data.get('table_security', []), 'public', 'products')
     auth_write = any(has_grant(grants,'public','products','authenticated',priv) for priv in ('INSERT','UPDATE','DELETE'))
     out.append({
         'id':'F-03','title':'Authenticated catalog write access',
         'expected_baseline':'authenticated may have broad catalog write grants',
         'expected_remediated':'all catalog writes are gated to approved administrators',
         'observed':{'authenticated_insert':has_grant(grants,'public','products','authenticated','INSERT'),'authenticated_update':has_grant(grants,'public','products','authenticated','UPDATE'),'authenticated_delete':has_grant(grants,'public','products','authenticated','DELETE'),'policies':pols_for(policies,'public','products')},
-        'status':status_for(mode, baseline_exposed=auth_write, remediated_ok=False, not_verified=(mode=='remediated')),
+        'status':status_for(mode, baseline_exposed=auth_write, remediated_ok=False, not_verified=(products_security is None or mode=='remediated')),
         'limitations':'Only products is currently included in the synthetic catalogue. This read-only inspection does not prove the full catalog table set or administrator CRUD behavior.',
         'manual_required':True
     })
 
     # F-04
     audit_policies = pols_for(policies,'public','audit_logs')
+    audit_table_security = table_security_for(data.get('table_security', []), 'public', 'audit_logs')
     auth_read_audit = has_grant(grants,'public','audit_logs','authenticated','SELECT')
     broad = any(
         p.get('cmd') in ('SELECT','ALL')
@@ -137,8 +139,8 @@ def eval_findings(data, mode):
         'id':'F-04','title':'public.audit_logs access boundary',
         'expected_baseline':'broad authenticated read may exist',
         'expected_remediated':'authenticated SELECT remains gated by a scoped administrator policy',
-        'observed':{'authenticated_select_grant':auth_read_audit,'broad_permissive_read':broad,'scoped_admin_policy_detected':scoped_admin,'policies':audit_policies},
-        'status':status_for(mode, baseline_exposed=(auth_read_audit and broad) or broad, remediated_ok=False, not_verified=(mode=='remediated')),
+        'observed':{'table_security':audit_table_security,'authenticated_select_grant':auth_read_audit,'broad_permissive_read':broad,'scoped_admin_policy_detected':scoped_admin,'policies':audit_policies},
+        'status':status_for(mode, baseline_exposed=(auth_read_audit and broad) or broad, remediated_ok=False, not_verified=(audit_table_security is None or mode=='remediated')),
         'limitations':'A scoped administrator policy shape is inventoried, but JWT claim evaluation and administrator positive/negative reads are not behaviorally exercised; remediated state therefore remains unverified.',
         'manual_required':True
     })
@@ -146,6 +148,8 @@ def eval_findings(data, mode):
     # F-05: require relation/sequence/schema/function and default ACL snapshots.
     object_privileges = data.get('object_privileges')
     default_privileges = data.get('default_privileges')
+    database_privileges = data.get('database_privileges')
+    role_memberships = data.get('role_memberships')
     dangerous = []
     risk_privileges = {'INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','CREATE'}
     if isinstance(object_privileges, list):
@@ -165,7 +169,17 @@ def eval_findings(data, mode):
         for item in default_privileges:
             if str(item.get('grantee','')).lower() in ('anon','authenticated','public') and str(item.get('privilege','')).upper() in risk_privileges:
                 dangerous.append(item)
-    complete = isinstance(object_privileges, list) and isinstance(default_privileges, list)
+    complete = (
+        isinstance(object_privileges, list)
+        and isinstance(default_privileges, list)
+        and isinstance(database_privileges, list)
+        and isinstance(role_memberships, list)
+    )
+    privileged_memberships = [
+        membership for membership in (role_memberships or [])
+        if str(membership.get('member','')).lower() in ('anon','authenticated')
+        and str(membership.get('granted_role','')).lower() in ('service_role','supabase_admin','postgres')
+    ]
     out.append({
         'id':'F-05','title':'Excessive grants and privileges',
         'expected_baseline':'excessive grants to anon/authenticated/PUBLIC may exist across object types',
@@ -173,10 +187,13 @@ def eval_findings(data, mode):
         'observed':{
             'object_privilege_count':len(object_privileges or []),
             'default_privilege_count':len(default_privileges or []),
+            'database_privileges':database_privileges or [],
+            'role_memberships':role_memberships or [],
+            'privileged_untrusted_memberships':privileged_memberships,
             'dangerous_grant_count':len(dangerous),
             'dangerous_grants_sample':dangerous[:40]
         },
-        'status':status_for(mode, baseline_exposed=len(dangerous)>0, remediated_ok=complete and len(dangerous)==0, not_verified=not complete),
+        'status':status_for(mode, baseline_exposed=len(dangerous)>0 or len(privileged_memberships)>0, remediated_ok=complete and len(dangerous)==0 and len(privileged_memberships)==0, not_verified=not complete),
         'limitations':'Explicit ACL and default-privilege evidence is inventoried. Role membership inheritance and behavioral authorization are not executed; function trust is also assessed under F-07/F-08.',
         'manual_required':not complete
     })
@@ -217,14 +234,14 @@ def eval_findings(data, mode):
         and fn.get('name') == 'set_audit_context'
         and ''.join(str(fn.get('arg_types','')).split()) == 'text,text'
     ), None)
-    exposed = bool(f and (f.get('anon_execute') or f.get('authenticated_execute')))
-    rem_ok = bool(f and (not f.get('anon_execute')) and (not f.get('authenticated_execute')) and f.get('service_role_execute'))
+    exposed = bool(f and f.get('security_definer') and (f.get('anon_execute') or f.get('authenticated_execute')))
+    rem_ok = bool(f and f.get('security_definer') and (not f.get('anon_execute')) and (not f.get('authenticated_execute')) and f.get('service_role_execute'))
     out.append({
         'id':'F-07','title':'set_audit_context trust boundary',
         'expected_baseline':'function may be executable by untrusted roles',
         'expected_remediated':'anon/authenticated cannot execute; service_role can execute; definer/search_path reviewed',
         'observed':{'function':f},
-        'status':status_for(mode, baseline_exposed=exposed, remediated_ok=False, not_verified=(mode=='remediated' or f is None)),
+        'status':status_for(mode, baseline_exposed=exposed, remediated_ok=False, not_verified=(mode=='remediated' or f is None or not f.get('security_definer'))),
         'limitations':'Catalog inspection only. Metadata spoofing resistance, actor attribution, and trigger-path integrity require separate behavioral evidence.',
         'manual_required':True
     })
@@ -259,8 +276,8 @@ def eval_findings(data, mode):
         'expected_baseline':'one or more target functions missing pinned search_path',
         'expected_remediated':'all 9 present with pinned search_path and reviewed definitions',
         'observed':{'missing':missing,'mutable_or_missing':bad,'functions':f08},
-        'status':status_for(mode, baseline_exposed=baseline_exposed, remediated_ok=False, not_verified=(mode=='remediated')),
-        'limitations':'Pinned search_path metadata is inventoried. Function-body schema qualification, trusted schema ownership, and dependency impact still require manual review.',
+        'status':status_for(mode, baseline_exposed=baseline_exposed, remediated_ok=False, not_verified=(mode=='remediated' or len(missing)>0)),
+        'limitations':'Pinned search_path metadata is inventoried. Function-body schema qualification, trusted schema ownership, and dependency impact still require manual review. Missing expected function identities are NOT_VERIFIED.',
         'manual_required':True
     })
 
@@ -269,7 +286,8 @@ def eval_findings(data, mode):
     anon_u = sp.get('anon_usage')
     auth_u = sp.get('authenticated_usage')
     svc_u = sp.get('service_role_usage')
-    if anon_u is None or auth_u is None:
+    audit_schema_exists = sp.get('schema_exists')
+    if anon_u is None or auth_u is None or audit_schema_exists is not True:
         out.append({
             'id':'F-09','title':'audit schema access',
             'expected_baseline':'anon/authenticated may have audit schema USAGE',
@@ -287,7 +305,7 @@ def eval_findings(data, mode):
             'expected_baseline':'anon/authenticated may have audit schema USAGE',
             'expected_remediated':'only approved roles retain audit USAGE; service_role only if approved',
             'observed':{'anon_usage':anon_u,'authenticated_usage':auth_u,'service_role_usage':svc_u},
-            'status': status_for(mode, baseline_exposed=exposed, remediated_ok=rem_ok),
+            'status':status_for(mode, baseline_exposed=exposed, remediated_ok=rem_ok, not_verified=(audit_schema_exists is not True)),
             'limitations':'USAGE inspected. Broader schema ACL/default-privilege review may still be needed.',
             'manual_required':False
         })
@@ -364,13 +382,14 @@ def eval_findings(data, mode):
 
     # F-14
     parent = pols_for(policies,'audit','logs')
+    audit_parent_exists = table_security_for(data.get('table_security', []), 'audit', 'logs') is not None
     broad = [p for p in parent if p.get('cmd') in ('SELECT','ALL') and str(p.get('permissive','')).upper() == 'PERMISSIVE' and str(p.get('qual') or '').strip().lower() in ('true','(true)')]
     out.append({
         'id':'F-14','title':'Permissive audit.logs parent policy',
         'expected_baseline':'broad permissive parent SELECT policy may exist',
         'expected_remediated':'no broad permissive true policy; scoped policy only',
-        'observed':{'parent_policies':parent,'broad_true_policies':broad},
-        'status': status_for(mode, baseline_exposed=len(broad)>0, remediated_ok=len(broad)==0),
+        'observed':{'parent_exists':audit_parent_exists,'parent_policies':parent,'broad_true_policies':broad},
+        'status':status_for(mode, baseline_exposed=len(broad)>0, remediated_ok=len(broad)==0, not_verified=not audit_parent_exists),
         'limitations':'Policy semantics inspected; no data rows returned.',
         'manual_required':False
     })
@@ -385,13 +404,50 @@ def summarize(findings):
     overall = 'NOT_SECURE_OR_INCOMPLETE' if unresolved else ('BASELINE_CAPTURED' if any(f['status']=='BASELINE_EXPOSURE' for f in findings) else 'PASS')
     return {'counts':counts,'unresolved_findings':unresolved,'overall':overall}
 
+def validate_report(report):
+    expected_ids = [f'F-{number:02d}' for number in range(1, 15)]
+    valid_statuses = {'PASS','FAIL','BASELINE_EXPOSURE','MANUAL_REQUIRED','NOT_APPLICABLE','NOT_VERIFIED'}
+    if report.get('mode') not in ('baseline','remediated'):
+        raise ValueError('invalid verification mode')
+    findings = report.get('findings')
+    if not isinstance(findings, list) or len(findings) != 14:
+        raise ValueError('report must contain exactly 14 finding objects')
+    ids = [finding.get('id') for finding in findings]
+    if ids != expected_ids or len(set(ids)) != len(ids):
+        raise ValueError('finding IDs must be exactly F-01 through F-14 in order')
+    required = ('title','expected_baseline','expected_remediated','observed','status','limitations','manual_required')
+    for finding in findings:
+        if any(key not in finding for key in required):
+            raise ValueError(f"incomplete finding object: {finding.get('id')}")
+        if finding['status'] not in valid_statuses:
+            raise ValueError(f"invalid status for {finding['id']}")
+        if not isinstance(finding['observed'], dict) or not isinstance(finding['limitations'], str):
+            raise ValueError(f"invalid evidence shape for {finding['id']}")
+    calculated = summarize(findings)
+    if report.get('summary') != calculated or report.get('overall') != calculated['overall']:
+        raise ValueError('report summary does not match finding statuses')
+    if calculated['unresolved_findings'] and calculated['overall'] == 'PASS':
+        raise ValueError('unresolved findings cannot yield an overall PASS')
+    if report['mode'] == 'baseline' and any(f['status'] == 'BASELINE_EXPOSURE' for f in findings) and report['overall'] == 'PASS':
+        raise ValueError('baseline exposures cannot yield an overall PASS')
+    serialized = json.dumps(report, sort_keys=True)
+    secret_patterns = (
+        r'postgres(?:ql)?://[^\\s]+',
+        r'(?i)bearer\\s+[a-z0-9._~-]{12,}',
+        r'eyJ[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}',
+    )
+    import re
+    if any(re.search(pattern, serialized) for pattern in secret_patterns):
+        raise ValueError('sensitive connection/token material found in report')
+    return True
+
 def to_markdown(report):
     lines=[]
     lines.append('# Phase 3.3-C Clone Verification Report')
     lines.append('')
     lines.append('> Synthetic/approved-clone verification evidence only. No production access. No remediation performed by this report.')
     lines.append('')
-    for k in ['schema_version','commit_sha','timestamp_utc','mode','project_ref','verified_host','verified_db','postgresql_server_version','provenance_sha256','overall']:
+    for k in ['schema_version','harness_version','commit_sha','timestamp_utc','mode','execution_mode','project_ref','verified_host','verified_db','postgresql_server_version_num','provenance_sha256','overall']:
         lines.append(f'- **{k}**: `{report.get(k,"")}`')
     lines.append('')
     lines.append('## Summary')
@@ -407,6 +463,23 @@ def to_markdown(report):
     for f in report['findings']:
         lines.append(f"| {f['id']} | {f['status']} | {f['title']} | {'yes' if f.get('manual_required') else 'no'} |")
     lines.append('')
+    lines.append('## Finding evidence')
+    lines.append('')
+    for f in report['findings']:
+        lines.append(f"### {f['id']}: {f['title']}")
+        lines.append('')
+        lines.append(f"- **Status:** `{f['status']}`")
+        lines.append(f"- **Baseline expectation:** {f['expected_baseline']}")
+        lines.append(f"- **Remediated expectation:** {f['expected_remediated']}")
+        lines.append(f"- **Manual required:** {'yes' if f.get('manual_required') else 'no'}")
+        lines.append(f"- **Limitations:** {f['limitations']}")
+        lines.append('')
+        lines.append('Observed evidence:')
+        lines.append('')
+        lines.append('```json')
+        lines.append(json.dumps(f['observed'], indent=2, sort_keys=True, default=str))
+        lines.append('```')
+        lines.append('')
     lines.append('## Limitations')
     lines.append('')
     for f in report['findings']:
@@ -454,8 +527,17 @@ def main():
         ]
     }
     report['overall'] = report['summary']['overall']
-    open(args.json_out,'w',encoding='utf-8').write(json.dumps(report, indent=2, sort_keys=False) + '\n')
-    open(args.md_out,'w',encoding='utf-8').write(to_markdown(report))
+    validate_report(report)
+    serialized = json.dumps(report, indent=2, sort_keys=False) + '\n'
+    parsed = json.loads(serialized)
+    validate_report(parsed)
+    markdown = to_markdown(parsed)
+    if not all(f"### {finding_id}:" in markdown for finding_id in [f"F-{n:02d}" for n in range(1,15)]):
+        raise ValueError('Markdown report does not contain all 14 findings')
+    with open(args.json_out,'w',encoding='utf-8') as stream:
+        stream.write(serialized)
+    with open(args.md_out,'w',encoding='utf-8') as stream:
+        stream.write(markdown)
 
 if __name__=='__main__':
     main()

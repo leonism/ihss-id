@@ -175,6 +175,33 @@ default_privileges AS (
   WHERE (n.nspname IN ('public','audit') OR d.defaclnamespace=0)
     AND (acl.grantee=0 OR gr.rolname IN ('anon','authenticated','service_role'))
 ),
+-- Database-level CONNECT/CREATE/TEMPORARY ACL evidence for F-05.
+database_privileges AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'database', d.datname,
+    'grantee', coalesce(r.rolname,'PUBLIC'),
+    'privilege', a.privilege_type,
+    'is_grantable', a.is_grantable
+  ) ORDER BY coalesce(r.rolname,'PUBLIC'),a.privilege_type), '[]'::jsonb) AS j
+  FROM pg_database d
+  CROSS JOIN LATERAL aclexplode(coalesce(d.datacl, acldefault('d'::"char", d.datdba))) a
+  LEFT JOIN pg_roles r ON r.oid=a.grantee
+  WHERE d.datname=current_database()
+    AND (a.grantee=0 OR r.rolname IN ('anon','authenticated','service_role'))
+),
+role_memberships AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'member', m.rolname,
+    'granted_role', g.rolname,
+    'inherit_option', am.inherit_option,
+    'set_option', am.set_option,
+    'admin_option', am.admin_option
+  ) ORDER BY m.rolname,g.rolname), '[]'::jsonb) AS j
+  FROM pg_auth_members am
+  JOIN pg_roles m ON m.oid=am.member
+  JOIN pg_roles g ON g.oid=am.roleid
+  WHERE m.rolname IN ('anon','authenticated','service_role')
+),
 -- triggers
 trigs AS (
   SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -205,6 +232,7 @@ views AS (
 schema_privs AS (
   SELECT jsonb_build_object(
     'audit', jsonb_build_object(
+      'schema_exists', EXISTS (SELECT 1 FROM pg_namespace WHERE nspname='audit'),
       'anon_usage', has_schema_privilege('anon','audit','USAGE'),
       'authenticated_usage', has_schema_privilege('authenticated','audit','USAGE'),
       'service_role_usage', has_schema_privilege('service_role','audit','USAGE')
@@ -235,6 +263,8 @@ SELECT jsonb_build_object(
   'grants', (SELECT j FROM grants),
   'object_privileges', (SELECT j FROM object_privileges),
   'default_privileges', (SELECT j FROM default_privileges),
+  'database_privileges', (SELECT j FROM database_privileges),
+  'role_memberships', (SELECT j FROM role_memberships),
   'triggers', (SELECT j FROM trigs),
   'views', (SELECT j FROM views),
   'schema_privs', (SELECT j FROM schema_privs),
