@@ -9,6 +9,12 @@ Phase 5 converts the application and its operational workflows into a system tha
 
 It is an engineering and operational programme, not a claim that the product's Phase 1–4 roadmap is complete. Phase 4 business modules remain prerequisites for production acceptance. Phase 5 can build and verify independent release controls, runbooks, test harnesses, environment contracts, and synthetic recovery evidence while those modules continue.
 
+## 1.1 Current repository implementation status (2026-12-09)
+
+- **5A-01 release guard hardening:** the manual production workflow now passes dispatch inputs through environment variables, uses a read-only repository token permission and a bounded job timeout, and has a Vitest regression test. Exact-head CI is pending.
+- **5A-02 operational runbooks:** controlled deployment and backup/restore runbooks are added. They deliberately contain preconditions and evidence requirements, not authorization to execute production changes.
+- **5B-01 runtime configuration readiness:** a non-leaking `GET /api/ready` probe and pure configuration validator are added. It checks HTTPS origins, Supabase configuration presence, server-key presence, HMAC key length and Cloudflare rate-limiter binding presence. It performs no network calls and does not claim that dependencies are reachable. Exact-head CI is pending.
+
 ## 2. Current baseline and carry-over
 
 - Phase 4A-01 durable idempotency foundation is merged to `main` in PR #43 after six of six exact-head CI jobs passed.
