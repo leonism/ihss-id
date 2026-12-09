@@ -94,6 +94,7 @@ run_psql -qAtX \
   -v verified_host='db.abc123def456ghi789jk.supabase.co' \
   -v verified_db="$DB_NAME" \
   -v verified_port='5432' \
+  -v verified_user='postgres' \
   -f /workspace/supabase/scripts/verify_phase_3_3_b_clone.sql > /tmp/clone-baseline.json
 
 python3 "$ROOT/scripts/render-clone-verification-report.py" \
@@ -113,7 +114,7 @@ import json
 r=json.load(open('/tmp/clone-baseline-report.json'))
 ids={f['id']:f['status'] for f in r['findings']}
 # baseline should show exposures for the known bad states
-expect={'F-01':'BASELINE_EXPOSURE','F-02':'BASELINE_EXPOSURE','F-03':'BASELINE_EXPOSURE','F-06':'BASELINE_EXPOSURE','F-07':'BASELINE_EXPOSURE','F-08':'BASELINE_EXPOSURE','F-09':'BASELINE_EXPOSURE','F-10':'MANUAL_REQUIRED','F-11':'NOT_VERIFIED','F-12':'BASELINE_EXPOSURE','F-13':'BASELINE_EXPOSURE','F-14':'BASELINE_EXPOSURE'}
+expect={'F-01':'BASELINE_EXPOSURE','F-02':'BASELINE_EXPOSURE','F-03':'BASELINE_EXPOSURE','F-06':'BASELINE_EXPOSURE','F-07':'BASELINE_EXPOSURE','F-08':'BASELINE_EXPOSURE','F-09':'BASELINE_EXPOSURE','F-10':'MANUAL_REQUIRED','F-11':'NOT_VERIFIED','F-12':'NOT_VERIFIED','F-13':'BASELINE_EXPOSURE','F-14':'BASELINE_EXPOSURE'}
 # F-04/F-05 depend on fixture specifics; assert present
 for k,v in expect.items():
     assert ids.get(k)==v, (k, ids.get(k), v)
@@ -135,8 +136,9 @@ REVOKE ALL ON public.products FROM anon;
 DROP POLICY IF EXISTS products_public_read ON public.products;
 -- F-03
 REVOKE INSERT, UPDATE, DELETE ON public.products FROM authenticated;
--- F-04
-REVOKE ALL ON public.audit_logs FROM anon, authenticated;
+-- F-04: remove anonymous/broad reads, preserve scoped authenticated admin read.
+REVOKE ALL ON public.audit_logs FROM anon;
+REVOKE INSERT, UPDATE, DELETE ON public.audit_logs FROM authenticated;
 DROP POLICY IF EXISTS audit_logs_read_all ON public.audit_logs;
 -- F-05 dangerous grants cleanup (synthetic scope)
 DO $$ DECLARE r record; BEGIN
@@ -158,16 +160,17 @@ REVOKE USAGE ON SCHEMA audit FROM anon, authenticated;
 -- F-07
 REVOKE ALL ON FUNCTION public.set_audit_context(text,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.set_audit_context(text,text) TO service_role;
+REVOKE ALL ON FUNCTION public.handle_audit_log() FROM PUBLIC, anon, authenticated;
 -- F-08
-ALTER FUNCTION public.get_auth_role() SET search_path = pg_catalog, public;
-ALTER FUNCTION public.get_auth_vendor_id() SET search_path = pg_catalog, public;
-ALTER FUNCTION public.get_user_facility_id() SET search_path = pg_catalog, public;
-ALTER FUNCTION public.set_audit_context(text,text) SET search_path = pg_catalog, public;
-ALTER FUNCTION public.generate_facility_code() SET search_path = pg_catalog, public;
-ALTER FUNCTION public.set_updated_at() SET search_path = pg_catalog, public;
-ALTER FUNCTION public.update_products_updated_at() SET search_path = pg_catalog, public;
-ALTER FUNCTION public.update_updated_at_column() SET search_path = pg_catalog, public;
-ALTER FUNCTION audit.create_monthly_partition(date) SET search_path = pg_catalog, public, audit;
+ALTER FUNCTION public.get_auth_role() SET search_path = pg_catalog;
+ALTER FUNCTION public.get_auth_vendor_id() SET search_path = pg_catalog;
+ALTER FUNCTION public.get_user_facility_id() SET search_path = pg_catalog;
+ALTER FUNCTION public.set_audit_context(text,text) SET search_path = pg_catalog;
+ALTER FUNCTION public.generate_facility_code() SET search_path = pg_catalog;
+ALTER FUNCTION public.set_updated_at() SET search_path = pg_catalog;
+ALTER FUNCTION public.update_products_updated_at() SET search_path = pg_catalog;
+ALTER FUNCTION public.update_updated_at_column() SET search_path = pg_catalog;
+ALTER FUNCTION audit.create_monthly_partition(date) SET search_path = pg_catalog;
 -- F-09 done by schema revoke above
 -- F-13
 CREATE VIEW public.v_audit_logs WITH (security_invoker = true) AS SELECT * FROM public.audit_logs;
@@ -207,8 +210,8 @@ for k in expect_pass:
     assert ids.get(k)=='PASS', (k, ids.get(k))
 assert ids['F-10']=='MANUAL_REQUIRED'
 assert ids['F-11']=='NOT_VERIFIED'
-# F-12 remains PASS in remediated mode by design (both preserved)
-assert ids['F-12']=='PASS'
+# F-12 remains unresolved pending real event-level correlation.
+assert ids['F-12']=='NOT_VERIFIED'
 assert len(r['findings'])==14
 # overall still not secure because manual/unverified remain
 assert r['summary']['overall']=='NOT_SECURE_OR_INCOMPLETE'
@@ -216,7 +219,7 @@ print('remediated-ok', r['summary']['counts'])
 PY
 
 # Read-only enforcement test: verification SQL must not create persistent objects.
-run_psql -Atq -v mode='baseline' -v expected_ref='abc123def456ghi789jk' -v provenance_sha256='synthetic' -v verified_host='db.abc123def456ghi789jk.supabase.co' -v verified_db="$DB_NAME" -v verified_port='5432' -f /workspace/supabase/scripts/verify_phase_3_3_b_clone.sql >/tmp/clone-ro.json
+run_psql -Atq -v mode='baseline' -v expected_ref='abc123def456ghi789jk' -v provenance_sha256='synthetic' -v verified_host='db.abc123def456ghi789jk.supabase.co' -v verified_db="$DB_NAME" -v verified_port='5432' -v verified_user='postgres' -f /workspace/supabase/scripts/verify_phase_3_3_b_clone.sql >/tmp/clone-ro.json
 run_psql -q -c "create table if not exists public.__ro_probe__(id int); drop table public.__ro_probe__;" >/dev/null
 # ensure no artifact tables from script
 run_psql -qAtX -c "select count(*) from information_schema.tables where table_schema='public' and table_name like 'phase_3_3_c_%'" | grep -qx '0' || fail "verification SQL created persistent artifacts"

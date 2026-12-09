@@ -11,20 +11,13 @@ SET LOCAL lock_timeout = '5s';
 SET LOCAL idle_in_transaction_session_timeout = '30s';
 SET LOCAL client_min_messages = warning;
 
--- Connection identity inside same read-only tx
-DO $$
-DECLARE
-  db text := current_database();
-  ver int := current_setting('server_version_num')::int;
-BEGIN
-  IF db IS DISTINCT FROM current_setting('app.settings.verified_db', true) THEN
-    -- app.settings not used; verify via passed psql context by returning in payload
-    NULL;
-  END IF;
-  IF ver / 10000 <> 17 THEN
-    RAISE EXCEPTION 'PostgreSQL 17 required, got %', ver;
-  END IF;
-END $$;
+-- Enforce identity inside this exact read-only probe connection.
+SELECT CASE
+  WHEN current_database() = :'verified_db'
+   AND current_user = :'verified_user'
+   AND current_setting('server_version_num')::int / 10000 = 17
+  THEN 1 ELSE 1 / 0
+END AS identity_verified;
 
 -- Build structured report as one JSON object.
 WITH
@@ -113,10 +106,21 @@ grants AS (
 -- triggers
 trigs AS (
   SELECT coalesce(jsonb_agg(jsonb_build_object(
-    'schema', n.nspname,'table', c.relname,'trigger', t.tgname,'enabled', t.tgenabled
-  ) ORDER BY n.nspname,c.relname,t.tgname), '[]'::jsonb) AS j
-  FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
-  WHERE not t.tgisinternal AND n.nspname in ('public','audit')
+    'relation_schema', rn.nspname,
+    'relation', c.relname,
+    'trigger', t.tgname,
+    'enabled', t.tgenabled,
+    'function_schema', fn.nspname,
+    'function_name', p.proname,
+    'function_args', pg_get_function_identity_arguments(p.oid),
+    'definition', pg_get_triggerdef(t.oid, true)
+  ) ORDER BY rn.nspname,c.relname,t.tgname), '[]'::jsonb) AS j
+  FROM pg_trigger t
+  JOIN pg_class c ON c.oid=t.tgrelid
+  JOIN pg_namespace rn ON rn.oid=c.relnamespace
+  JOIN pg_proc p ON p.oid=t.tgfoid
+  JOIN pg_namespace fn ON fn.oid=p.pronamespace
+  WHERE not t.tgisinternal AND rn.nspname in ('public','audit')
 ),
 -- view options
 views AS (

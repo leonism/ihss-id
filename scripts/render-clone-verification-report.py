@@ -133,14 +133,12 @@ def eval_findings(data, mode):
     })
 
     # F-07
-    f = None
-    for fn in f08:
-        if fn['schema']=='public' and fn['name']=='set_audit_context' and fn.get('args','').startswith(''):
-            f = fn
-    if f is None:
-        for fn in f08:
-            if fn['schema']=='public' and fn['name']=='set_audit_context':
-                f=fn; break
+    f = next((
+        fn for fn in f08
+        if fn.get('schema') == 'public'
+        and fn.get('name') == 'set_audit_context'
+        and ''.join(str(fn.get('args','')).split()) == 'text,text'
+    ), None)
     exposed = bool(f and (f.get('anon_execute') or f.get('authenticated_execute')))
     rem_ok = bool(f and (not f.get('anon_execute')) and (not f.get('authenticated_execute')) and f.get('service_role_execute'))
     out.append({
@@ -239,21 +237,30 @@ def eval_findings(data, mode):
     })
 
     # F-12
-    has_capture = any(t['schema']=='public' and t['trigger']=='audit_capture' for t in trigs)
-    has_public = any(t['schema']=='public' and t['trigger']=='audit_trigger' for t in trigs)
-    present = has_capture and has_public
-    if mode == 'baseline':
-        status = 'BASELINE_EXPOSURE' if present else 'NOT_VERIFIED'
-    else:
-        status = 'PASS' if present else 'FAIL'
+    capture_triggers = [
+        t for t in trigs
+        if t.get('function_schema') == 'audit' and t.get('function_name') == 'capture_change'
+    ]
+    public_triggers = [
+        t for t in trigs
+        if t.get('function_schema') == 'public' and t.get('function_name') == 'handle_audit_log'
+    ]
+    capture_tables = sorted({f"{t.get('relation_schema')}.{t.get('relation')}" for t in capture_triggers})
+    public_tables = sorted({f"{t.get('relation_schema')}.{t.get('relation')}" for t in public_triggers})
     out.append({
         'id':'F-12','title':'Duplicate audit trigger families',
-        'expected_baseline':'both trigger families present (legacy dual-write)',
-        'expected_remediated':'both preserved until row-level correlation/reconciliation approved',
-        'observed':{'audit_capture_present':has_capture,'audit_trigger_present':has_public,'triggers':trigs},
-        'status': status,
-        'limitations':'Inventory only; no row-level equivalence/correlation proven.',
-        'manual_required':False
+        'expected_baseline':'both historical trigger families and source-table attachment sets inventoried',
+        'expected_remediated':'both families retained pending approved row-level correlation and reconciliation',
+        'observed':{
+            'capture_change_trigger_count':len(capture_triggers),
+            'handle_audit_log_trigger_count':len(public_triggers),
+            'capture_change_source_tables':capture_tables,
+            'handle_audit_log_source_tables':public_tables,
+            'same_source_table_set':bool(capture_tables) and capture_tables == public_tables
+        },
+        'status':'NOT_VERIFIED',
+        'limitations':'Catalog inventory only. Trigger presence and matching source-table sets do not prove event-level equivalence, ordering, completeness, or data parity.',
+        'manual_required':True
     })
 
     # F-13
@@ -278,7 +285,7 @@ def eval_findings(data, mode):
 
     # F-14
     parent = pols_for(policies,'audit','logs')
-    broad = [p for p in parent if p.get('cmd') in ('SELECT','ALL') and p.get('qual') in ('true','(true)')]
+    broad = [p for p in parent if p.get('cmd') in ('SELECT','ALL') and str(p.get('permissive','')).upper() == 'PERMISSIVE' and str(p.get('qual') or '').strip().lower() in ('true','(true)')]
     out.append({
         'id':'F-14','title':'Permissive audit.logs parent policy',
         'expected_baseline':'broad permissive parent SELECT policy may exist',
