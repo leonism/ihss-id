@@ -40,6 +40,16 @@ describe('parseUserListQuery', () => {
     }
   })
 
+  it('accepts canonical PostgreSQL UUID values used by seed records', () => {
+    expect(parseUserListQuery({
+      facility_id: '20000000-0000-0000-0000-000000000001',
+      region_id: '10000000-0000-0000-0000-000000000001',
+    })).toMatchObject({
+      facility_id: '20000000-0000-0000-0000-000000000001',
+      region_id: '10000000-0000-0000-0000-000000000001',
+    })
+  })
+
   it('rejects malformed UUIDs and unsafe search syntax', () => {
     expect(() => parseUserListQuery({ facility_id: 'not-a-uuid' })).toThrow(UserQueryValidationError)
     expect(() => parseUserListQuery({ q: 'x%,is_active.eq.true' })).toThrow(UserQueryValidationError)

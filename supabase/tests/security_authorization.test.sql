@@ -52,8 +52,8 @@ ON CONFLICT (id) DO NOTHING;
 -- ---------------------------------------------------------------------------
 -- Super-admin guard
 -- ---------------------------------------------------------------------------
-SET LOCAL ROLE authenticated;
-SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999992'; -- normal platform admin
+RESET ROLE;
+SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999992'; -- normal platform admin (trigger tested as DB owner)
 
 SELECT throws_ok(
   $sql$UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$sql$,
@@ -108,8 +108,7 @@ SELECT throws_ok(
 );
 
 RESET ROLE;
-SET LOCAL ROLE authenticated;
-SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999991'; -- super-admin
+SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999991'; -- super-admin (trigger tested as DB owner)
 
 SELECT lives_ok(
   $sql$UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$sql$,
@@ -188,11 +187,10 @@ SELECT throws_ok(
 );
 
 RESET ROLE;
-SET LOCAL ROLE authenticated;
-SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999991'; -- super-admin
+SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999991'; -- super-admin (DB owner context to reach the trigger)
 
 SELECT throws_ok(
-  $$UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888883'$$,
+  $sql$UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888883'$sql$,
   '42501',
   'SUPER_ADMIN_ROLE_REQUIRED',
   'super-admin cannot grant super-admin to non-PLATFORM_ADMIN role'

@@ -1,6 +1,7 @@
 import { fail, ok } from '../../../utils/auth-contract'
 import { requireIdentity } from '../../../utils/identity'
 import { createSupabaseServerClient } from '../../../utils/supabase'
+import { profileEtag } from '../../../utils/profile-update'
 
 export default defineEventHandler(async (event) => {
   const identity = await requireIdentity(event)
@@ -20,6 +21,9 @@ export default defineEventHandler(async (event) => {
     fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Profil pengguna tidak dapat dimuat saat ini.')
   }
   if (!row) fail(event, 404, 'NOT_FOUND', 'Profil pengguna tidak ditemukan.')
+
+  setHeader(event, 'ETag', profileEtag(String(row.updated_at)))
+  setHeader(event, 'Cache-Control', 'private, no-store, max-age=0')
 
   return ok(event, {
     id: row.id,
