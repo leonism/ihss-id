@@ -72,13 +72,20 @@ docker run --detach --name "$CONTAINER" \
   "$IMAGE" postgres -c ssl=on -c ssl_cert_file=/tls/server.crt \
   -c ssl_key_file=/tls/server.key -c listen_addresses='*' >/dev/null
 
-for _ in $(seq 1 45); do
-  docker exec "$CONTAINER" pg_isready -U postgres -d "$DB_NAME" >/dev/null 2>&1 && break
+# pg_isready alone can report success against the temporary PostgreSQL
+# server used by the official image entrypoint while it initializes the
+# database. Wait for the final TLS-enabled server configuration instead.
+EXPECTED_READY="$DB_NAME|*|on"
+READY=""
+for _ in $(seq 1 60); do
+  READY="$(docker exec "$CONTAINER" psql -X -w -U postgres -d "$DB_NAME" -Atqc \
+    "select current_database() || '|' || current_setting('listen_addresses') || '|' || current_setting('ssl')" 2>/dev/null || true)"
+  [[ "$READY" == "$EXPECTED_READY" ]] && break
   sleep 1
 done
-docker exec "$CONTAINER" pg_isready -U postgres -d "$DB_NAME" >/dev/null 2>&1 || fail "PG not ready."
+[[ "$READY" == "$EXPECTED_READY" ]] || fail "Final PostgreSQL TLS server did not become ready."
 
-ver="$(docker exec "$CONTAINER" psql -U postgres -d "$DB_NAME" -Atqc 'show server_version_num')"
+ver="$(docker exec "$CONTAINER" psql -X -w -U postgres -d "$DB_NAME" -Atqc 'show server_version_num')"
 [[ "${ver:0:2}" == "17" ]] || fail "PG17 required."
 
 # Exercise actual libpq TLS verification inside the isolated container.
