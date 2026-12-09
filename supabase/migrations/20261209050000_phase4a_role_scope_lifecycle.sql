@@ -16,23 +16,23 @@ CREATE OR REPLACE FUNCTION public.write_audit_log()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $function$
 DECLARE
   v_user uuid := private.current_audit_actor_id();
   v_record_id uuid;
-  v_action audit_action;
+  v_action public.audit_action;
   v_reason text := nullif(pg_catalog.btrim(pg_catalog.current_setting('ihss.audit_reason', true)), '');
 BEGIN
   v_record_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.id ELSE NEW.id END;
 
   v_action := CASE
-    WHEN TG_OP = 'INSERT' THEN 'CREATE'::audit_action
-    WHEN TG_OP = 'DELETE' THEN 'DELETE'::audit_action
-    WHEN (to_jsonb(OLD) ? 'status')
-      AND (to_jsonb(OLD) ->> 'status') IS DISTINCT FROM (to_jsonb(NEW) ->> 'status')
-      THEN 'STATUS_CHANGE'::audit_action
-    ELSE 'UPDATE'::audit_action
+    WHEN TG_OP = 'INSERT' THEN 'CREATE'::public.audit_action
+    WHEN TG_OP = 'DELETE' THEN 'DELETE'::public.audit_action
+    WHEN (pg_catalog.to_jsonb(OLD) ? 'status')
+      AND (pg_catalog.to_jsonb(OLD) ->> 'status') IS DISTINCT FROM (pg_catalog.to_jsonb(NEW) ->> 'status')
+      THEN 'STATUS_CHANGE'::public.audit_action
+    ELSE 'UPDATE'::public.audit_action
   END;
 
   INSERT INTO public.audit_log (
@@ -40,12 +40,12 @@ BEGIN
     before_data, after_data, reason
   ) VALUES (
     v_user,
-    CASE WHEN v_user IS NULL THEN 'SYSTEM'::actor_type ELSE 'USER'::actor_type END,
+    CASE WHEN v_user IS NULL THEN 'SYSTEM'::public.actor_type ELSE 'USER'::public.actor_type END,
     v_action,
     TG_TABLE_NAME,
     v_record_id,
-    CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END,
-    CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END,
+    CASE WHEN TG_OP <> 'INSERT' THEN pg_catalog.to_jsonb(OLD) END,
+    CASE WHEN TG_OP <> 'DELETE' THEN pg_catalog.to_jsonb(NEW) END,
     v_reason
   );
 
