@@ -162,7 +162,7 @@ export async function provisionUserAccount(
     service = createSupabaseServiceClient(event)
   } catch {
     await releaseBeforeAuth(event, decision, 'PROVISIONING_SERVICE_UNAVAILABLE')
-    throw dependencyUnavailable('Layanan provisioning belum tersedia.')
+    fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan provisioning belum tersedia.')
   }
 
   let beginData: unknown = null
@@ -196,7 +196,7 @@ export async function provisionUserAccount(
     if (beginError && ['22023', '23503', '23514'].includes(errorCode(beginError))) {
       fail(event, 422, 'BUSINESS_RULE_VIOLATION', 'Data pengguna atau cakupan akses tidak memenuhi aturan.')
     }
-    throw dependencyUnavailable('Pemeriksaan provisioning belum dapat diselesaikan. Permintaan aman untuk dicoba kembali dengan Idempotency-Key yang sama.')
+    fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Pemeriksaan provisioning belum dapat diselesaikan. Permintaan aman untuk dicoba kembali dengan Idempotency-Key yang sama.')
   }
 
   let invitedUser: InvitedIdentity | null = null
