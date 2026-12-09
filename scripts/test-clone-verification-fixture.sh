@@ -33,6 +33,8 @@ trap cleanup EXIT INT TERM
 # direct-host SAN. No real Supabase hostname or certificate is used.
 chmod 755 "$TLS_DIR"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+  -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -subj "/CN=IHSS Synthetic Test CA" \
   -keyout "$TLS_DIR/ca.key" -out "$TLS_CA" >/dev/null 2>&1
 openssl req -newkey rsa:2048 -nodes \
@@ -47,6 +49,8 @@ openssl x509 -req -in "$TLS_DIR/server.csr" \
   -CA "$TLS_CA" -CAkey "$TLS_DIR/ca.key" -CAcreateserial -days 1 \
   -extfile "$TLS_DIR/server.ext" -out "$TLS_DIR/server.crt" >/dev/null 2>&1
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+  -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -subj "/CN=IHSS Untrusted Synthetic CA" \
   -keyout "$TLS_DIR/untrusted-ca.key" -out "$TLS_UNTRUSTED_CA" >/dev/null 2>&1
 rm -f "$TLS_DIR/ca.key" "$TLS_DIR/untrusted-ca.key" "$TLS_DIR/server.csr" "$TLS_DIR/server.ext"
@@ -54,7 +58,9 @@ chmod 644 "$TLS_CA" "$TLS_UNTRUSTED_CA" "$TLS_DIR/server.crt"
 chmod 600 "$TLS_DIR/server.key"
 # Official postgres:17 images run the server as UID 999.
 sudo chown 999:999 "$TLS_DIR/server.key"
-printf '%s\n' "$TLS_HOST:5432:$DB_NAME:postgres:postgres" >"$TLS_DIR/pgpass"
+printf '%s\n%s\n' \
+  "$TLS_HOST:5432:$DB_NAME:postgres:postgres" \
+  "$WRONG_TLS_HOST:5432:$DB_NAME:postgres:postgres" >"$TLS_DIR/pgpass"
 chmod 600 "$TLS_DIR/pgpass"
 
 docker run --detach --name "$CONTAINER" \

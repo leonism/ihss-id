@@ -37,3 +37,6 @@
 ## Findings intentionally unresolved by read-only evidence
 
 F-03, F-04, F-07, F-08, F-10, F-11, F-12 and F-13 must not be reported as fully remediated based only on catalog inspection. The synthetic remediated scenario expects these items to remain `NOT_VERIFIED` or `MANUAL_REQUIRED`, while confirming that the available ACL/RLS and view metadata is collected.
+
+
+The fixture's TLS integration uses a generated synthetic CA and certificate, a container-internal hostname mapping, and no published database port. Its results validate libpq behavior only for the disposable local fixture.

@@ -57,3 +57,8 @@ IHSS_RUN_CLONE_VERIFICATION_FIXTURE=1 bash scripts/test-clone-verification-fixtu
 ## Read-only evidence limitations
 
 The remediated synthetic fixture intentionally keeps F-03, F-04, F-07, F-08, F-10, F-11, F-12 and F-13 unresolved where row-level behavior, complete catalog scope, function-body review, hosted Auth settings, DBA review, audit event correlation or view dependency checks are not established. Do not treat a synthetic report's partial metadata checks as production remediation evidence.
+
+
+## Local TLS integration evidence
+
+The disposable PostgreSQL 17 fixture starts with SSL enabled and a generated certificate whose SAN is the synthetic direct database hostname. It verifies all three outcomes through the actual `psql/libpq` client: trusted CA + matching hostname succeeds, untrusted CA fails, and a mismatched hostname fails. The test container does not publish a database port. These tests are local fixture evidence only; they do not validate an actual hosted Supabase certificate or clone.
