@@ -20,7 +20,13 @@ CREATE TABLE private.user_provisioning_sagas (
     CHECK (failure_code IS NULL OR failure_code ~ '^[A-Z0-9_]{1,64}$'),
   created_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
   updated_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
-  resolved_at timestamptz
+  resolved_at timestamptz,
+  CONSTRAINT user_provisioning_saga_state_consistent CHECK (
+    (state = 'AUTH_INVITE_PENDING' AND auth_user_id IS NULL AND response_user_id IS NULL AND requested_payload IS NOT NULL)
+    OR (state = 'AUTH_INVITED' AND auth_user_id IS NOT NULL AND response_user_id IS NULL AND requested_payload IS NOT NULL)
+    OR (state = 'PROFILE_CREATED' AND auth_user_id IS NOT NULL AND response_user_id IS NOT NULL AND requested_payload IS NULL)
+    OR (state = 'RECONCILIATION_REQUIRED' AND response_user_id IS NULL)
+  )
 );
 
 COMMENT ON TABLE private.user_provisioning_sagas IS
@@ -392,12 +398,21 @@ BEGIN
     FROM private.api_idempotency_records
    WHERE id = v_row.idempotency_record_id
    FOR UPDATE;
-  UPDATE private.user_provisioning_sagas
+  UPDATE private.user_provisioning_sagas s
      SET state = 'RECONCILIATION_REQUIRED',
-         auth_user_id = COALESCE(p_auth_user_id, auth_user_id),
+         auth_user_id = CASE
+           WHEN p_auth_user_id IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM private.user_provisioning_sagas other
+               WHERE other.auth_user_id = p_auth_user_id
+                 AND other.id <> p_saga_id
+            )
+           THEN p_auth_user_id
+           ELSE s.auth_user_id
+         END,
          failure_code = p_failure_code,
          updated_at = pg_catalog.clock_timestamp()
-   WHERE id = p_saga_id;
+   WHERE s.id = p_saga_id;
   IF v_idempotency_state = 'IN_PROGRESS' THEN
     PERFORM public.release_api_idempotency_key(
       v_row.idempotency_record_id,
@@ -571,7 +586,7 @@ AS $function$
 DECLARE
   v_result jsonb;
 BEGIN
-  IF NOT private.is_platform_admin() THEN
+  IF NOT private.is_active_app_user() OR NOT private.is_platform_admin() THEN
     RAISE EXCEPTION 'USER_PROVISIONING_RECONCILIATION_FORBIDDEN' USING ERRCODE = '42501';
   END IF;
   SELECT COALESCE(
