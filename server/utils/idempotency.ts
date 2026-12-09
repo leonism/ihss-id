@@ -69,7 +69,8 @@ export function canonicalizeJson(value: unknown): string {
       if (prototype !== Object.prototype && prototype !== null) {
         return invalidInput('Idempotency payload must contain plain JSON objects only.')
       }
-      const result: Record<string, JsonValue> = {}
+      // A null-prototype object preserves an own `__proto__` JSON key as data.
+      const result = Object.create(null) as Record<string, JsonValue>
       for (const key of Object.keys(current).sort()) {
         const item = (current as Record<string, unknown>)[key]
         if (item === undefined) return invalidInput('Idempotency payload must not contain undefined values.')
