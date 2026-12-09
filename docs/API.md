@@ -457,9 +457,9 @@ All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, wh
 | B3 | `GET /users/{id}` | S | `user.read` | — |
 | B4 | `PATCH /users/{id}` | S | `user.update` | `full_name`, `phone` only; email change requires a separate verified Auth email-change workflow |
 | B5 | `PUT /users/{id}/role` | S | `user.role.assign` | `{ "role_name": "...", "reason": "..." }` |
-| B6 | `PUT /users/{id}/scope` | S | `user.scope.assign` | `{ "facility_id": null, "region_id": null, "jurisdiction_ids": [], "assignment_facility_ids": [], "reason": "..." }` |
+| B6 | `PUT /users/{id}/scope` | S | `user.scope.assign` | `{ "facility_id": null, "region_id": null, "jurisdictions": [], "assignment_facility_ids": [], "reason": "..." }`; optional `role_name` requires `user.role.assign` |
 | B7 | `POST /users/{id}/deactivate` | S | `user.deactivate` | `{ "reason": "..." }` |
-| B8 | `POST /users/{id}/reactivate` | S | `user.update` | none |
+| B8 | `POST /users/{id}/reactivate` | S | `user.update` | `{ "reason": "..." }` |
 | B9 | `PATCH /users/me` | S | `profile.update` | `full_name`, `phone` only |
 | B10 | `GET /users/me` | I | `auth.session` (`own`) | — |
 
@@ -518,28 +518,46 @@ All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, wh
 
 ### B5 `PUT /users/{id}/role`
 
-- **Validation:** reason required; not self; target `PLATFORM_ADMIN` requires super-admin actor; the last active super-admin cannot be demoted.
-- **Success:** `200` + user.
-- **Errors:** `403 FORBIDDEN`, `422 BUSINESS_RULE_VIOLATION` (last super-admin), `409 CONFLICT` (concurrent change).
-- **Audit:** one `UPDATE` on `users` by trigger, with `before_data.role_id` and `after_data.role_id`; `ROLE_REVOKED` / `ROLE_ASSIGNED` are labels for that row.
-- **Acceptance:** the new role is reflected in `/auth/session` on the next request; every change is audited once.
+- **Authorization:** `user.role.assign`; super-admin only. The acting super-admin cannot change their own role.
+- **Headers:** CSRF and `If-Match` required. The ETag must match B3's latest `updated_at`.
+- **Body:** `{ "role_name": "FACILITY_ADMIN | FIELD_ENGINEER | PLATFORM_ADMIN | DINAS_KESEHATAN | KEMENKES", "reason": "..." }`. Reason is mandatory (8-500 characters).
+- **Validation:** only the five canonical roles are accepted. A role-only change is allowed only when the target's existing scope is compatible with the new role. Use B6 to atomically change both role and scope where a transition requires a different scope shape. A super-admin flag is never granted by assigning the `PLATFORM_ADMIN` role.
+- **Concurrency:** database compare-and-swap on `updated_at`; stale versions return `409 CONFLICT`.
+- **Errors:** `403 FORBIDDEN`, `422 BUSINESS_RULE_VIOLATION` (scope incompatibility or lifecycle invariant), `404 NOT_FOUND`, `409 CONFLICT`.
+- **Audit:** the database trigger records before/after role values, actor and reason. The mutation and audit row are one transaction.
 
 ### B6 `PUT /users/{id}/scope`
 
-- **Validation:** facility and region must exist; jurisdiction rows must be unique; assignment facilities must exist; a Dinas user must keep at least one jurisdiction; reason required.
-- **Success:** `200` + user with scope.
-- **Errors:** `400 VALIDATION_ERROR`, `422 BUSINESS_RULE_VIOLATION`.
-- **Audit:** one trigger row per changed row in `users`, `user_jurisdictions`, and `engineer_facility_assignments`; `SCOPE_CHANGED` is the logical label.
-- **Side effects:** replaces the supplied scope lists in one transaction. Omitted lists are unchanged.
-- **Acceptance:** removed scope stops access on the next request.
+- **Authorization:** `user.scope.assign`; active Platform Admin. Self-scope changes are prohibited. Supplying optional `role_name` also requires `user.role.assign` and a super-admin actor.
+- **Headers:** CSRF and `If-Match` required. The ETag must match B3's latest `updated_at`.
+- **Body:** complete replacement:
+  `{ "facility_id": null, "region_id": null, "jurisdictions": [{ "level": "PROVINCE", "province_code": "32", "region_id": null }], "assignment_facility_ids": [], "reason": "..." }`.
+  `role_name` is optional and, when included, changes role and scope atomically. Every submission includes facility/region nulls and both arrays, including empty arrays when a scope type is cleared.
+- **Scope shapes:** `FACILITY_ADMIN` requires one active facility; `FIELD_ENGINEER` uses facility assignments (zero assignments are permitted but produce no facility access); `DINAS_KESEHATAN` requires at least one province or city jurisdiction; `PLATFORM_ADMIN` and `KEMENKES` have no facility or jurisdiction scope.
+- **Validation:** facility and region references must exist, facilities must be active, province/city jurisdiction relationships must match the current `regions` rows, arrays must be unique, and unsupported fields are rejected. The official geography source/version remains OD-03 and is not inferred from synthetic fixtures.
+- **Concurrency:** all profile and scope table changes execute in one Postgres transaction under the `If-Match` version.
+- **Audit:** each changed `users`, `user_jurisdictions`, and `engineer_facility_assignments` row is trigger-audited with the same mandatory reason. Removed assignments are retained as inactive history. New/returned assignments are reactivated instead of duplicated.
+- **Acceptance:** removed scopes stop authorizing access on the next request. No second audit event is manually emitted by the API.
 
 ### B7 `POST /users/{id}/deactivate`
 
-- **Validation:** reason required; not self; last super-admin protected.
-- **Success:** `200` + user with `is_active = false`.
-- **Audit:** `UPDATE` on `users` (`is_active`); `USER_DEACTIVATED` is the logical label.
-- **Side effects:** sessions revoked; assignments remain but are inactive for authorization because the profile is inactive.
-- **Acceptance:** the next request from that user returns `401`; reactivation restores access.
+- **Authorization:** `user.deactivate`; active Platform Admin. Self-deactivation is prohibited.
+- **Headers:** CSRF and `If-Match` required. The ETag must match B3's latest `updated_at`.
+- **Body:** `{ "reason": "..." }`; reason is mandatory (8-500 characters).
+- **Success:** `200` with `is_active = false`.
+- **Protection:** the last active super-admin cannot be deactivated. A super-admin cannot deactivate their own account.
+- **Audit:** trigger records the status transition, actor and reason.
+- **Access behavior:** the profile becomes inactive in the same transaction. The central identity/RLS helpers no longer resolve an active application identity, so subsequent application API/database requests are denied. This endpoint does not revoke or delete the Supabase Auth JWT itself; do not describe it as immediate Auth-session revocation. Existing tokens stop granting IHSS application access because the profile is inactive.
+
+### B8 `POST /users/{id}/reactivate`
+
+- **Authorization:** `user.update`; active Platform Admin. Reactivation of a super-admin profile is subject to the database super-admin guard.
+- **Headers:** CSRF and `If-Match` required.
+- **Body:** `{ "reason": "..." }`; reason is mandatory (8-500 characters).
+- **Success:** `200` with `is_active = true`.
+- **Audit:** trigger records the status transition, actor and reason.
+- **Acceptance:** a reactivated user can establish application access again on their next authenticated request, subject to role, scope and MFA restrictions.
+
 
 ## 10.C Guidance Hub (Panduan)
 
