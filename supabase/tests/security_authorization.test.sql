@@ -2,7 +2,7 @@
 -- Run with: supabase test db
 
 BEGIN;
-SELECT plan(36);
+SELECT plan(38);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -69,6 +69,33 @@ SELECT throws_ok(
   '42501',
   'SUPER_ADMIN_REQUIRED',
   'ordinary platform admin cannot assign a role to another user through direct table access'
+);
+
+SELECT throws_ok(
+  $sql$INSERT INTO public.users
+    (id, auth_user_id, role_id, username, full_name, email, is_super_admin)
+    VALUES
+    ('a8888888-8888-8888-8888-888888888885',
+     'a9999999-9999-9999-9999-999999999995',
+     (SELECT id FROM public.roles WHERE role_name = 'PLATFORM_ADMIN'),
+     'sec-created-admin', 'SEC Created Admin', 'sec-created-admin@example.test', false)$sql$,
+  '42501',
+  'SUPER_ADMIN_REQUIRED',
+  'ordinary platform admin cannot create a PLATFORM_ADMIN profile through direct table access'
+);
+
+SELECT throws_ok(
+  $sql$INSERT INTO public.users
+    (id, auth_user_id, facility_id, role_id, username, full_name, email, is_super_admin)
+    VALUES
+    ('a8888888-8888-8888-8888-888888888886',
+     'a9999999-9999-9999-9999-999999999996',
+     'a2222222-2222-2222-2222-222222222221',
+     (SELECT id FROM public.roles WHERE role_name = 'FACILITY_ADMIN'),
+     'sec-created-super', 'SEC Invalid Super', 'sec-created-super@example.test', true)$sql$,
+  '42501',
+  'SUPER_ADMIN_ROLE_REQUIRED',
+  'a super-admin flag cannot be assigned to a non-PLATFORM_ADMIN profile on insert'
 );
 
 RESET ROLE;

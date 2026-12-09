@@ -124,6 +124,11 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
 
+  IF NEW.is_super_admin IS TRUE AND target_role_name <> 'PLATFORM_ADMIN' THEN
+    RAISE EXCEPTION 'SUPER_ADMIN_ROLE_REQUIRED'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF auth.uid() IS NOT NULL THEN
     actor_user_id := private.current_app_user_id();
 
