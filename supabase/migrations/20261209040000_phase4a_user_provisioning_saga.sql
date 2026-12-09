@@ -383,7 +383,8 @@ BEGIN
   IF (auth.jwt() ->> 'role') IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'USER_PROVISIONING_SERVICE_ROLE_REQUIRED' USING ERRCODE = '42501';
   END IF;
-  IF p_saga_id IS NULL OR p_failure_code IS NULL OR p_failure_code !~ '^[A-Z0-9_]{1,64}
+  IF p_saga_id IS NULL OR p_failure_code IS NULL OR p_failure_code !~ '^[A-Z0-9_]{1,64}$' THEN
+    RAISE EXCEPTION 'USER_PROVISIONING_RECONCILIATION_INVALID' USING ERRCODE = '22023';
   END IF;
   SELECT * INTO v_row FROM private.user_provisioning_sagas WHERE id = p_saga_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'USER_PROVISIONING_SAGA_NOT_FOUND' USING ERRCODE = 'P0002'; END IF;
