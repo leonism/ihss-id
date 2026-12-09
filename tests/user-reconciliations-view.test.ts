@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { compileScript, parse } from '@vue/compiler-sfc'
-import { compile, computed, createApp, defineComponent, nextTick, onMounted, ref } from 'vue'
+import { compile, computed, createApp, defineComponent, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { formatDateTime } from '../app/utils/admin-users'
+import { formatDateTime, mapAdminError } from '../app/utils/admin-users'
 
 const source = readFileSync(`${process.cwd()}/app/pages/admin/users/reconciliations.vue`, 'utf8')
 const { descriptor } = parse(source)
@@ -14,8 +14,8 @@ const apps: ReturnType<typeof createApp>[] = []
 
 function mount(fetch: ReturnType<typeof vi.fn>, role = 'PLATFORM_ADMIN') {
   const session = ref({ user: { role_name: role }, permissions: role === 'PLATFORM_ADMIN' ? ['user.create'] : [] })
-  const component = new Function('_defineComponent', 'ref', 'computed', 'onMounted', 'useAuthSession', '$fetch', 'formatDateTime', javascript)(
-    defineComponent, ref, computed, onMounted, () => session, fetch, formatDateTime,
+  const component = new Function('_defineComponent', 'ref', 'computed', 'onMounted', 'onBeforeUnmount', 'useAuthSession', '$fetch', 'formatDateTime', 'mapAdminError', javascript)(
+    defineComponent, ref, computed, onMounted, onBeforeUnmount, () => session, fetch, formatDateTime, mapAdminError,
   )
   const setup = component.setup
   component.setup = (props: unknown, context: unknown) => {
@@ -52,12 +52,13 @@ describe('provisioning reconciliation view', () => {
     resolve({ data: [] })
     await settle()
     expect(element.textContent).toContain('No reconciliations need attention')
-    expect(fetch).toHaveBeenCalledWith('/api/v1/users/provisioning-reconciliations')
+    expect(fetch).toHaveBeenCalledWith('/api/v1/users/provisioning-reconciliations', { retry: 0 })
   })
 
-  it('keeps rows during refresh and errors without exposing internal IDs', async () => {
+  it('retains records after a failed refresh and identifies stale data and request ID', async () => {
     let reject!: (reason: unknown) => void
-    const fetch = vi.fn().mockResolvedValueOnce({ data: [{ id: 'internal-operation-id', auth_user_id: 'internal-auth-id', username: 'alice', email: 'alice@example.com', state: 'AUTH_INVITED', failure_code: null, created_at: 'yesterday', updated_at: 'today' }] })
+    const record = { id: 'internal-operation-id', auth_user_id: 'internal-auth-id', username: 'alice', email: 'alice@example.com', state: 'AUTH_INVITED', failure_code: null, created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-02T00:00:00.000Z' }
+    const fetch = vi.fn().mockResolvedValueOnce({ data: [record] })
       .mockImplementationOnce(() => new Promise((_resolve, r) => { reject = r }))
     const element = mount(fetch)
     await settle()
@@ -68,11 +69,29 @@ describe('provisioning reconciliation view', () => {
     element.querySelector('button')!.click()
     await nextTick()
     expect(element.textContent).toContain('alice@example.com')
-    expect(element.textContent).toContain('Loading reconciliations')
-    reject(new Error('offline'))
+    expect(element.textContent).toContain('Refreshing list')
+    reject(Object.assign(new Error('unavailable'), { statusCode: 503, data: { meta: { request_id: 'req-rec-1' } } }))
     await settle()
     expect(element.textContent).toContain('alice@example.com')
+    expect(element.textContent).toContain('may be stale')
+    expect(element.textContent).toContain('req-rec-1')
     expect(element.querySelector('[role="alert"]')?.textContent).toContain('Unable to load')
+  })
+
+  it('shows offline state and retries automatically after connectivity returns', async () => {
+    const originalOnline = Object.getOwnPropertyDescriptor(navigator, 'onLine')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    const fetch = vi.fn().mockResolvedValue({ data: [] })
+    const element = mount(fetch)
+    await settle()
+    expect(element.textContent).toContain('You are offline')
+    expect(fetch).not.toHaveBeenCalled()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    window.dispatchEvent(new Event('online'))
+    await settle()
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(element.textContent).toContain('No reconciliations need attention')
+    if (originalOnline) Object.defineProperty(navigator, 'onLine', originalOnline)
   })
 
   it('blocks non-admins and clears rows on forbidden refresh', async () => {
