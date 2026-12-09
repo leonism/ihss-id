@@ -7,7 +7,7 @@ const links = computed(() => {
     { to: '/dashboard', label: 'Dashboard' },
     { to: '/profile', label: 'Profil Saya / My Profile' },
   ]
-  if (role === 'PLATFORM_ADMIN') base.push({ to: '/admin/users', label: 'User Management' })
+  if (role === 'PLATFORM_ADMIN') base.push({ to: '/admin/users', label: 'Users (planned)' })
   return base
 })
 </script>
