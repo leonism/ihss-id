@@ -187,6 +187,7 @@ run_psql -qAtX \
   -v verified_host='db.abc123def456ghi789jk.supabase.co' \
   -v verified_db="$DB_NAME" \
   -v verified_port='5432' \
+  -v verified_user='postgres' \
   -f /workspace/supabase/scripts/verify_phase_3_3_b_clone.sql > /tmp/clone-remediated.json
 
 python3 "$ROOT/scripts/render-clone-verification-report.py" \
