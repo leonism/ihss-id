@@ -24,6 +24,12 @@ vi.mock('../server/utils/structured-log', () => ({
 }))
 vi.mock('../server/utils/auth-contract', () => ({
   meta: mocks.meta,
+  fail: (_event: any, statusCode: number, code: string, message: string) => {
+    const error: any = new Error(message)
+    error.statusCode = statusCode
+    error.data = { code, message }
+    throw error
+  },
 }))
 
 const actor = { id: 'a1000000-0000-0000-0000-000000000005' }
