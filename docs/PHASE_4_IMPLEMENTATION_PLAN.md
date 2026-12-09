@@ -8,6 +8,13 @@ Phase 4 turns the verified engineering foundation into operational product workf
 
 The first delivery stream resumes the dependency order in docs/Implementation.md: super-admin bootstrap and user administration, then reference data, equipment and dependent workflows.
 
+## 1.1 Current implementation status (2026-12-09)
+
+- **4A-01 durable idempotency foundation:** implementation is present on `codex/phase-4a-01-idempotency-foundation` in PR #43. The branch includes the private database store, service-only RPCs, server helper, unit/pgTAP coverage, and reconciled API/ERD/RLS/architecture/OD-11 documentation.
+- **Acceptance state:** not yet accepted. Exact-head CI must pass after the final branch commit, followed by review of the database migration and state-machine tests. Do not merge or begin endpoint integration on the assumption that the foundation has passed.
+- **Scope boundary:** no user-management endpoints consume the helper yet; export/job state and scheduled cleanup remain separate work. No hosted Supabase migration, Auth operation, production data access, or deployment is authorized by this repository work.
+- **Next slice:** start 4A-02 user read APIs only after 4A-01 is accepted. Keep GET /users, GET /users/{id}, and GET /users/me behind explicit permission checks, RLS-backed reads, validated filters, pagination, and safe DTOs.
+
 ## 2. Workstreams and sequence
 
 | Workstream | Scope | Dependencies | Exit evidence |

@@ -525,3 +525,22 @@ Only two workflows are offline-capable in the baseline: **fault-ticket creation 
 - Stack and versions: [`TECH_STACK.md`](TECH_STACK.md)
 - Decisions: [`adr/`](adr/README.md)
 - Deployment evidence: [Nitro Cloudflare provider](https://nitro.build/deploy/providers/cloudflare), [Nuxt deployment](https://nuxt.com/docs/4.x/getting-started/deployment), [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)
+
+
+## Durable Mutation Idempotency (Phase 4A-01)
+
+The canonical repository includes a private PostgreSQL idempotency store. Server services call the service-role-only RPCs only after resolving a trusted `AppIdentity`; the actor identifier is never accepted from client input.
+
+```mermaid
+stateDiagram-v2
+    [*] --> IN_PROGRESS: claim
+    IN_PROGRESS --> COMPLETED: store bounded 2xx response
+    IN_PROGRESS --> RETRYABLE: proven no side effect
+    IN_PROGRESS --> RECONCILIATION_REQUIRED: lease expired or outcome uncertain
+    RETRYABLE --> IN_PROGRESS: explicit safe reclaim
+    COMPLETED --> [*]: replay for 24h
+    RECONCILIATION_REQUIRED --> [*]: manual reconciliation
+```
+
+The database enforces actor + stable operation identifier + client key uniqueness, request-hash conflict detection, a fencing token and a bounded lease. Expired in-progress claims are not automatically reclaimed. Database-only domain mutations must share one transaction with claim/completion; Supabase Auth Admin workflows require a separate saga and reconciliation path. The foundation does not yet make any business endpoint idempotent, and the purge RPC has no scheduled runtime.
+

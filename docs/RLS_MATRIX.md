@@ -202,3 +202,17 @@ Additional written security-behavior assertions (not in original 24-count list):
 6. Storage bucket limits (10 MB) differ from the UX limit (5 MB); the application is authoritative for users.
 7. OD-13 bucket/mapping migration exists (`20261207091400_od13_storage_evidence_buckets.sql`), not applied remotely.
 8. Audit correlation population not implemented: `write_audit_log()` does not set `request_id/ip_address/user_agent` (columns exist). App-layer correlation required.
+
+
+## Private Operational State: Idempotency
+
+| Object | Schema | RLS / access | Permitted caller | Notes |
+|---|---|---|---|---|
+| `api_idempotency_records` | `private` | RLS enabled; all direct privileges revoked from `PUBLIC`, `anon`, and `authenticated`; DML granted only to `service_role` | Server-only service client through the four idempotency RPCs | Actor ID is supplied from verified `AppIdentity`; never accept it from a request body |
+| `claim_api_idempotency_key` | `public` | EXECUTE revoked from `PUBLIC`, `anon`, and `authenticated`; granted to `service_role` | Server helper | Atomic claim, replay, conflict, in-progress and reconciliation decisions |
+| `complete_api_idempotency_key` | `public` | EXECUTE revoked from `PUBLIC`, `anon`, and `authenticated`; granted to `service_role` | Server helper | Requires the current fencing token and stores a bounded 2xx response |
+| `release_api_idempotency_key` | `public` | EXECUTE revoked from `PUBLIC`, `anon`, and `authenticated`; granted to `service_role` | Server helper | Retryable only when no side effect is known to have occurred; otherwise reconciliation required |
+| `purge_expired_api_idempotency_keys` | `public` | EXECUTE revoked from `PUBLIC`, `anon`, and `authenticated`; granted to `service_role` | Server-side maintenance only | Bounded cleanup primitive; no scheduler/runtime is configured yet |
+
+This is a server-only infrastructure boundary, not an application-role RLS policy. Passing CI tests does not authorize applying the migration to the hosted Supabase project.
+

@@ -108,7 +108,7 @@ The application uses `@supabase/ssr` with request-scoped `getAll`/`setAll` cooki
 | `Cookie` | Request | Session endpoints | Supabase SSR cookie family (including chunks where required) and `ihss_csrf` |
 | `X-CSRF-Token` | Request | All unsafe methods | Must equal the `ihss_csrf` cookie |
 | `X-Request-ID` | Both | Optional | Accepted only as UUID version 1–8 with RFC variant bits; otherwise a UUID v4 is generated |
-| `Idempotency-Key` | Request | Required on endpoints marked **required** in §10 | UUID or 8–64 safe characters; scoped to actor + route |
+| `Idempotency-Key` | Request | Required on endpoints marked **required** in §10 | UUID or 8–64 safe ASCII characters; scoped to actor + stable operation identifier |
 | `If-Match` | Request | Optional on state-changing endpoints | Weak ETag from the last `GET`; mismatch returns `409 CONFLICT` |
 | `Accept-Language` | Request | Optional | `id` or `en` |
 | `ETag` | Response | Single-resource `GET` and mutation responses | `W/"<updated_at as epoch milliseconds>"` |
@@ -248,12 +248,17 @@ Production implementation uses the separate Durable Object Worker under `cloudfl
 ## 8.1 Idempotency
 
 - Mutating endpoints accept `Idempotency-Key`; endpoints marked **required** in §10 reject a request without one using `VALIDATION_ERROR`.
-- The key is bound to actor, route, and request-body hash for 24 hours.
-- Same key + same body returns the stored response, including its original `meta.request_id`.
-- Same key + different body returns `409 CONFLICT`.
-- Offline replay always sends the key it queued with.
-- Jobs use deterministic keys (`sla:{ticket_id}:{deadline}`) and never share them with HTTP keys.
-- **Gap:** no durable idempotency store exists in the schema. Until one is chosen (OD-11), no endpoint may claim replay safety in production. The contract is defined; the storage is not.
+- The key must contain 8–64 safe ASCII characters (UUIDs are valid) and is scoped by the authenticated application actor, a stable versioned operation identifier, and the client key. The operation identifier represents the endpoint/action contract, not an arbitrary URL string.
+- The server fingerprints canonical JSON: object keys are sorted recursively, array order is preserved, and non-JSON values are rejected. The payload supplied to the helper must include every validated value that can affect the result (path parameters, relevant query parameters, body fields and applicable preconditions), not merely the raw body. The database stores the SHA-256 fingerprint, not the original request body.
+- Same actor + operation + key + request hash returns the stored successful response (2xx status and bounded JSON body) for 24 hours. A replay uses the original response payload, including its saved response envelope and request metadata. Headers such as `Location` must be deterministically reconstructed from the saved DTO, or explicitly added to an allowlisted response-metadata contract before an endpoint claims full replay equivalence.
+- Same actor + operation + key with a different request hash returns `409 CONFLICT`.
+- A duplicate while the first claim lease is active returns an in-progress decision and must not execute the mutation again.
+- A claim may become retryable only when the caller can prove no side effect began. An expired in-progress lease or uncertain external outcome moves to `RECONCILIATION_REQUIRED`; it is never automatically re-executed.
+- Saved response DTOs are limited to 64 KiB and must not contain credentials, access/refresh tokens, OTPs, or other secrets.
+- The private `private.api_idempotency_records` table is inaccessible to `anon` and `authenticated`; service-role-only RPCs perform claim, completion, release and bounded cleanup. The server helper derives the actor from the verified `AppIdentity`, never from the request body.
+- Database-only mutations must execute reservation, domain mutation and completion within one transaction boundary (for example, one database function). Supabase Auth Admin calls cannot share a Postgres transaction and require an explicit saga/compensation/reconciliation design.
+- Offline replay always sends the original key it queued with. Background jobs must use a stable operation identifier and deterministic key namespace distinct from HTTP requests.
+- **Implementation boundary:** Phase 4A-01 provides the durable reservation/replay foundation only. No user-management endpoint consumes it yet, and export/job state plus a scheduled cleanup runtime remain unimplemented. Do not claim endpoint-level replay safety until each mutation integrates the helper and tests its transaction or saga boundary.
 
 ## 8.2 Concurrency
 
@@ -1222,7 +1227,7 @@ Response `200`:
 | R-15 | PRD N.3 guidance has no table, no `GUIDANCE` entity type, no MP4 MIME | Module deferred; recorded as OD-12 | §10.C, §16 |
 | R-16 | `qr-codes` bucket allows SVG; `file_attachments.mime_type` does not | API serves PNG only; SVG would violate the metadata constraint | §10.P, §11 |
 | R-17 | PRD N.4 requires asynchronous exports above 5,000 rows; no export store exists | Inline export capped at 5,000; asynchronous path proposed and blocked by OD-11 | §10.D, §16 |
-| R-18 | The former `Implementation.md` §4.7 promised 24-hour idempotency replay; no idempotency table exists | Semantics kept; storage gap stated; OD-11 opened | §8.1 |
+| R-18 | The former `Implementation.md` §4.7 promised 24-hour idempotency replay; durable reservation/replay storage is now present but not yet integrated into business endpoints | Phase 4A-01 supplies the private store and service-only RPCs; endpoint-level replay remains unimplemented | §8.1, §16 |
 | R-19 | PRD N.1 allows login by facility code; `facility_code` is not unique per user | Username or email only; facility-code login deferred | §3.2, §16 |
 | R-20 | AUDIT.md lists `LOGIN_FAILURE`, `EXPORT`, role events; `audit_action` enum has no such labels | Events are written with the closest `audit_action` plus `table_name`; the catalogue stays authoritative | AUDIT.md §9.2 |
 | R-21 | The former `Implementation.md` §4.8 listed `Authorization: Bearer` as a request header | Header table marks it as not used for user sessions in v1 | §4, `Implementation.md` edit |
@@ -1243,7 +1248,7 @@ These are recorded, not silently chosen.
 | OD-07 | Forced password change | A1 returns `mfa_required` but there is no `password_change_required` flag in `users`; the server-side guard is unbuilt | Approved flow |
 | OD-08 | File retention | M5 delete stays **Proposed**; no purge job | Retention schedule |
 | OD-09 | Email volume | Notification fan-out is contract-only | Provider decision |
-| OD-11 | **New:** durable API state store for idempotency keys and export/job state | Blocks §8.1 replay guarantees, D6/D7, N3 | Store choice (table, KV, or queue state) |
+| OD-11 | Durable API state store for idempotency keys and export/job state | Idempotency foundation implemented; export/job state and runtime cleanup remain open | §8.1 replay foundation delivered; endpoint integration and export/job state still required |
 | OD-12 | **New:** Guidance hub persistence and media types | Blocks all of §10.C | Schema and MIME decision |
 | OD-13 | Engineering design resolved; migration not applied | Blocks E7 receipt evidence and F4/F5 installation and test evidence until migration is applied | Proposed: `distribution-receipts` (PDF/JPG/PNG) and `uji-fungsi-docs` (PDF/JPG/PNG) + `storage_bucket_type_ok` mapping + `file_attachments_update` identity-column guard + tests |
 | — | Facility-code login | No unique mapping from facility to user | Product decision |
@@ -1255,7 +1260,7 @@ These are recorded, not silently chosen.
 
 # 17. Contract Checks
 
-`docs/openapi.yaml` is **not** created in this cycle. The contract is not fully settled: OD-11 (idempotency/export store), OD-12 (Guidance persistence and media), OD-13 (missing `DISTRIBUTION`/`UJI_FUNGSI` buckets), unresolved RLS/request-correlation gaps, and no app route implementation mean a generated spec would encode guesses. Unresolved items are listed in §16. No runtime dependency was added.
+`docs/openapi.yaml` is **not** created in this cycle. The contract is not fully settled: OD-11 (endpoint-level idempotency integration and export/job state), OD-12 (Guidance persistence and media), OD-13 (missing `DISTRIBUTION`/`UJI_FUNGSI` buckets), unresolved RLS/request-correlation gaps, and no app route implementation mean a generated spec would encode guesses. Unresolved items are listed in §16. No runtime dependency was added.
 
 Run before merging a change to this document or to the API code.
 

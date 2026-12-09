@@ -16,7 +16,7 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 | OD-08 | Storage retention | **Blocked; compliance approval required** | Compliance/legal owner | Unbounded retention or unlawful purge risk | Retention schedule by document class, legal-hold rule, purge authority, audit/reporting |
 | OD-09 | Email delivery capacity/provider | **Recommended; validation required** | Platform owner | Auth/notification email failure at scale | Verified quota/rate-limit docs or provider decision, volume estimate, retry policy |
 | OD-10 | UAT schedule/participants/sign-off | **Blocked; external scheduling required** | Kemenkes UAT coordinator | UAT cannot start | Named participants, dates, environment, sign-off authority |
-| OD-11 | Durable idempotency/export/job state store | **Recommended; schema decision required** | Engineering lead | No safe replay/async export claim | Approved store design (DB table first), migration, RLS, API/ERD updates |
+| OD-11 | Durable idempotency/export/job state store | **Partially implemented; export/job state and runtime remain open** | Engineering lead | No endpoint-level replay or async export claim until integrated | Exact-head CI, endpoint integration tests, export/job state design, cleanup runtime and API/ERD reconciliation |
 | OD-12 | Guidance hub scope/persistence | **Recommended defer from v1; product approval required** | Product + engineering lead | Incomplete module blocks contract/implementation | Product decision: defer v1 or approve schema/media/versioning model |
 | OD-13 | Storage coverage for `DISTRIBUTION` and `UJI_FUNGSI` evidence | **Canonical repository implementation complete; hosted application gated by OD-14** | Engineering lead | Legacy live project remains unchanged until approved reconciliation | Migration and clean-room Storage authorization tests pass; hosted application remains gated by backup, clone, owner approval and rollback evidence |
 | OD-14 | Remote reconciliation and security-remediation strategy | **Recommended (Strategy A); approval required** | Engineering lead + security owner | Remote project cannot be safely migrated or hardened | Approve Strategy A, backup set, clone rehearsal evidence, and exact SQL; name rollback authority |
@@ -160,33 +160,17 @@ UAT plan template (pending confirmation):
 
 ### OD-11 — Durable idempotency and export state
 
-- **Existing problem.** API contract defines idempotency/export semantics but no durable store exists.
-- **Implications.** Technical: replay unsafe across instances/restarts; duplicate mutations/exports. Business: duplicate records, inconsistent user experience.
-- **Options.** (A) Postgres tables (`idempotency_keys`, `export_jobs`) — transactional, auditable, simple. (B) Cloudflare KV/Durable Object. (C) Queue-only state.
-- **Recommendation.** A for source of truth. DB table gives atomicity with business transaction, easy RLS/admin visibility, backup/restore. KV/DO may cache but not be sole source.
-- **Required approval/evidence.** Schema approval, retention (24h keys), export ownership rules, migration review.
-- **Affected.** New tables/migration, `API.md`, `ERD.md`, `ARCHITECTURE.md`, `RLS_MATRIX.md`, tests.
-- **Tasks.** Design schema; unique key `(actor_id, route, idempotency_key)`; store request hash + response status/body metadata + expiry; export job table with owner/status/object path; RLS admin/owner; cleanup job.
-- **Acceptance.** Same key+same body returns stored response; same key+different body 409; expired keys cleaned; export job status authorized.
-
-Proposed minimal schema (not applied):
-
-```sql
-CREATE TABLE idempotency_keys (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  actor_user_id UUID NOT NULL REFERENCES users(id),
-  route TEXT NOT NULL,
-  idem_key TEXT NOT NULL,
-  request_hash TEXT NOT NULL,
-  response_status INTEGER NOT NULL,
-  response_body JSONB NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  expires_at TIMESTAMPTZ NOT NULL,
-  UNIQUE (actor_user_id, route, idem_key)
-);
-```
-
-- **Status.** Recommended; schema decision required.
+- **Existing problem.** The API contract defines idempotency and export semantics. Before Phase 4A-01, no durable idempotency store existed. Export/job state is still not implemented.
+- **Decision direction.** PostgreSQL is the durable source of truth for request idempotency. Cloudflare KV/Durable Objects may support coordination or caching but are not the sole record of mutation outcomes. This is consistent with the earlier DB-first recommendation; it does not approve any hosted migration.
+- **Implemented in the canonical repository (Phase 4A-01).** Migration `20261209020000_phase4a_idempotency_store.sql` adds private `private.api_idempotency_records`, unique on `(actor_user_id, operation_key, idempotency_key)`. It stores a SHA-256 request fingerprint, state, fenced claim token, bounded lease, successful response DTO/status, failure code and expiry.
+- **State semantics.** `IN_PROGRESS` claims have a 30–900 second lease; `COMPLETED` records replay a 2xx response for 24 hours; `RETRYABLE` can be reclaimed only after a proven no-side-effect failure; `RECONCILIATION_REQUIRED` is retained and never automatically retried. An expired in-progress lease is quarantined for reconciliation.
+- **Security boundary.** The table is in the private schema with RLS enabled and no table privileges for `anon` or `authenticated`. Claim/complete/release/purge RPCs are executable only by `service_role`. Server-side helpers derive the actor from a verified `AppIdentity`, canonicalize JSON and hash it with SHA-256. Saved response DTOs are capped at 64 KiB.
+- **Key contract.** Idempotency keys are 8–64 safe ASCII characters, matching `docs/API.md` and the server helper. Operation identifiers are stable lowercase versioned identifiers, not arbitrary request URLs.
+- **Not implemented.** No business endpoint currently consumes the helper; no `export_jobs` table or durable queue/job state exists; no scheduled cleanup worker is configured. The purge RPC is a bounded primitive, not an operational schedule.
+- **Correctness boundary.** Database-only mutation + reservation + completion must share one transaction boundary. Supabase Auth Admin side effects require a saga with explicit compensation and reconciliation because they cannot participate in the Postgres transaction.
+- **Affected.** `supabase/migrations/20261209020000_phase4a_idempotency_store.sql`, `supabase/tests/idempotency.test.sql`, `server/utils/idempotency.ts`, `tests/idempotency.test.ts`, `API.md`, `ERD.md`, `RLS_MATRIX.md`, `ARCHITECTURE.md`.
+- **Acceptance.** Exact-head CI passes; key bounds agree across API/TypeScript/SQL; pgTAP proves service-only access and state transitions; unit tests prove canonicalization and safe helper behavior; each consuming endpoint later proves its transaction/saga semantics. Export/job state remains a separate acceptance item.
+- **Status.** Idempotency foundation implemented in the repository branch; exact-head CI and review remain pending. OD-11 remains partially open for endpoint integration, export/job state and cleanup runtime.
 
 ### OD-12 — Guidance hub
 

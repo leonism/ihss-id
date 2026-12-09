@@ -776,6 +776,14 @@ Time-sensitive operations (SLA enforcement, PM reminders, notification dispatch)
 
 \-- Find tickets past SLA deadline with no response (runs every 15 min)SELECT ft.id AS ticket_id, ft.ticket_number, ft.equipment_id, ft.facility_id, ft.sla_deadline, ft.created_at, EXTRACT(EPOCH FROM (NOW() - ft.sla_deadline)) / 3600 AS hours_past_slaFROM fault_tickets ftWHERE ft.status = 'PENDING' AND ft.responded_at IS NULL AND ft.sla_deadline < NOW() AND NOT EXISTS ( SELECT 1 FROM downtime_records dr WHERE dr.ticket_id = ft.id AND dr.trigger_type = 'AUTO_SLA' )ORDER BY ft.sla_deadline ASC;
 
+## Private Operational State (not exposed to the Data API)
+
+| Table | Purpose | Access boundary | Lifecycle |
+|---|---|---|---|
+| `private.api_idempotency_records` | Durable mutation reservation, request fingerprint, replay response and reconciliation state | RLS enabled; no `anon`/`authenticated` table privileges; service-role-only RPCs | 24-hour completed/retryable retention; expired in-progress and reconciliation-required records are retained for investigation |
+
+The table is intentionally omitted from the application entity graph because it is infrastructure state, not a user-managed business resource. Its canonical definition is migration `20261209020000_phase4a_idempotency_store.sql`; endpoint integration remains a Phase 4A follow-up.
+
 End of Entity Relationship Diagram (ERD)
 
 _IHSS Contributors | ihss.example.org | Version 1.0 — April 2026_
