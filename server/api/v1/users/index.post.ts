@@ -6,6 +6,7 @@ import {
   UserProvisioningValidationError,
 } from '../../../utils/user-provisioning'
 import { provisionUserAccount } from '../../../utils/user-provisioning-service'
+import type { UserProvisioningPayload } from '../../../utils/user-provisioning'
 
 export default defineEventHandler(async (event) => {
   const identity = await requireIdentity(event)
@@ -20,7 +21,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const rawBody = await readBody(event).catch(() => null)
-  let payload
+  let payload: UserProvisioningPayload
   try {
     payload = parseUserProvisioningPayload(rawBody)
   } catch (error) {
