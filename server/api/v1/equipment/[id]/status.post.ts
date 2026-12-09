@@ -43,6 +43,10 @@ export default defineEventHandler(async (event) => {
     fail(event, 409, 'CONFLICT', 'Status peralatan telah berubah. Muat ulang sebelum mencoba kembali.')
   }
 
+  if (payload.to_status === current.status) {
+    fail(event, 409, 'INVALID_TRANSITION', 'Peralatan sudah berada pada status yang dipilih.')
+  }
+
   const { data, error } = await supabase.rpc('transition_equipment', {
     p_equipment_id: id,
     p_to_status: payload.to_status,

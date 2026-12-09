@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 
   const supabase = createSupabaseServerClient(event)
   const { data, error } = await supabase.from('equipment')
-    .select('id, product_code, serial_number, product_name, category_id, facility_id, status, manufacturer, manufacture_date, warranty_expiry, aspak_registered, qr_code_object_path, last_maintenance_at, maintenance_counter, notes, created_at, updated_at, category:equipment_categories(category_name, maintenance_interval_days, default_maintenance_type), facility:facilities(name, facility_code, facility_type)')
+    .select('id, product_code, serial_number, product_name, category_id, facility_id, status, manufacturer, manufacture_date, warranty_expiry, aspak_registered, last_maintenance_at, maintenance_counter, notes, created_at, updated_at, category:equipment_categories(category_name, maintenance_interval_days, default_maintenance_type), facility:facilities(name, facility_code, facility_type)')
     .eq('id', id)
     .maybeSingle()
 

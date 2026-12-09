@@ -2,6 +2,28 @@
 -- status change. The caller cannot write history directly; the existing
 -- lifecycle trigger remains the sole history and audit writer.
 
+-- Equipment and attachment visibility must also be denied to inactive users,
+-- including Platform Admin and Kemenkes roles whose old Auth JWTs remain valid.
+CREATE OR REPLACE FUNCTION private.can_access_equipment(p_equipment_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+  SELECT private.is_active_app_user()
+    AND EXISTS (
+      SELECT 1 FROM public.equipment e
+      WHERE e.id = p_equipment_id
+        AND (
+          private.is_national_scope()
+          OR (e.facility_id IS NOT NULL AND private.can_access_facility(e.facility_id))
+        )
+    );
+$;
+REVOKE ALL ON FUNCTION private.can_access_equipment(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.can_access_equipment(uuid) TO authenticated;
+
 -- Equipment writes remain limited to active Platform Admin sessions even
 -- when an older Supabase Auth JWT has not yet expired after deactivation.
 DROP POLICY IF EXISTS equipment_write ON public.equipment;

@@ -22,7 +22,7 @@
 
 ## Security and data rules
 
-- Equipment reads use the authenticated caller JWT and RLS. Regular writes use the caller JWT and existing equipment_write policy. The idempotency store is the only service-role operation used in create. The equipment write RLS policy independently requires an active Platform Admin session, including when an Auth JWT outlives app-account deactivation.
+- Equipment reads use the authenticated caller JWT and RLS. Regular writes use the caller JWT and existing equipment_write policy. The idempotency store is the only service-role operation used in create. The equipment read helper and write RLS policy independently require an active app account. Writes also require Platform Admin, including when an Auth JWT outlives app-account deactivation.
 - Platform Admin is the only role with create, edit and manual lifecycle-transition permissions in v1. API checks and database RLS/RPC checks both enforce that boundary.
 - New records always start PENDING_DELIVERY; client-supplied lifecycle, maintenance counters, ASPAK registration and QR object paths are rejected.
 - Status history is written only by the database trigger. No API-side duplicate history or audit rows are inserted.

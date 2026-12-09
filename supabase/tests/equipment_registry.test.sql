@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(13);
+SELECT plan(14);
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000005';
 SET LOCAL request.jwt.claim.role = 'authenticated';
@@ -117,6 +117,9 @@ UPDATE public.users SET is_active = false
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000006';
 SET LOCAL request.jwt.claim.role = 'authenticated';
+
+SELECT is((SELECT count(*)::int FROM public.equipment), 0,
+  'inactive Platform Admin cannot read equipment with a surviving JWT');
 
 SELECT throws_ok($sql$
   INSERT INTO public.equipment (
