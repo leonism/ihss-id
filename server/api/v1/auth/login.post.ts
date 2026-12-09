@@ -61,14 +61,14 @@ export default defineEventHandler(async (event) => {
   try {
     signInResult = await supabase.auth.signInWithPassword({ email, password })
   } catch {
-    await safeRelease(attemptLease)
+    await safeRelease(event, attemptLease)
     fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
   }
 
   if (signInResult.error) {
     const status = signInResult.error.status || 0
     if (status >= 500 || status === 429) {
-      await safeRelease(attemptLease)
+      await safeRelease(event, attemptLease)
       fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
     }
     await writeLoginFailureAuditEvent(event, identifier, 'invalid_credentials')
@@ -104,11 +104,11 @@ export default defineEventHandler(async (event) => {
     try { await supabase.auth.signOut({ scope: 'local' }) } catch (cleanupError) {
       logStructuredEvent(event, 'error', 'auth.local_session_cleanup_failed', { module: 'auth', operation: 'local_sign_out_after_audit_failure', error_code: 'SESSION_CLEANUP_FAILED', actor_type: 'SYSTEM' })
     }
-    await safeRelease(attemptLease)
+    await safeRelease(event, attemptLease)
     throw auditError
   }
 
-  await safeRelease(attemptLease)
+  await safeRelease(event, attemptLease)
 
   if (identity.is_super_admin) {
     const { data: aal, error: aalErr } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
