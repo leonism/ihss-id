@@ -28,3 +28,12 @@ Status: design/verification artifact. No production remediation applied.
 - F-10 (Auth leaked-password protection), F-11 (index/performance changes), and F-13 (view security-invoker configuration) remain manual hosted-configuration or clone-verification items. No automated coverage is claimed for them.
 - F-12 proves that the synthetic fixture invokes both historical trigger families for one mutation. It does not resolve or reconcile the production row-count discrepancy.
 - No test claims production state or authorizes a hosted change.
+
+
+## Phase 3.3-C harness (synthetic-verified; no real clone)
+- `supabase/scripts/verify_phase_3_3_b_clone.sql`: READ ONLY transaction; catalog evidence for F-01..F-09/F-11..F-14; F-10 manual.
+- `scripts/render-clone-verification-report.py`: evaluates baseline/remediated statuses; emits sanitized JSON+MD.
+- `scripts/run-phase-3-3-b-clone-verification.sh`: fail-closed (opt-in, alnum ref, no prod ref, direct host only, sslmode=verify-full+root CA, no URL password, pgpass 0600 temp file, no generic PG env, PG17/identity preflight, read-only SQL).
+- `scripts/test-clone-verification-runner.sh`: guard negative tests pass locally.
+- `scripts/test-clone-verification-fixture.sh`: disposable PG17 synthetic baseline+remediated fixture (CI).
+- Real clone: NOT VERIFIED. Backup/restore: NOT VERIFIED. F-10: MANUAL_REQUIRED.

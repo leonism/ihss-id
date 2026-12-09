@@ -229,3 +229,15 @@ No dashboard may render an unavailable KPI as zero.
 10. First feature slice ships behind `API.md` contract and passes acceptance/security tests.
 
 When all hold, verdict can move to READY for scoped release. Until then: **NOT READY / READY WITH CONDITIONS (docs only)**.
+
+
+## Phase 3.3-C (clone verification harness, not executed against real clone)
+- Fail-closed runner + guards + read-only SQL evidence collector + JSON/Markdown renderer implemented.
+- Synthetic disposable-PG17 fixture tests baseline + remediated states in CI.
+- No real clone created/accessed. No hosted SQL. No backup/export/restore. No production remediation.
+- F-10 MANUAL_REQUIRED. F-11 NOT_VERIFIED (DBA/perf review). F-12 row correlation unresolved.
+
+
+## Phase 3.3-C corrective implementation status (2026-12-09)
+
+The clone-verification harness remains under synthetic-only validation. The evaluator deliberately leaves findings unverified where read-only catalog metadata cannot prove runtime authorization or event-level equivalence. The live Supabase project has not been remediated; no clone, production backup/export/restore, hosted SQL, Auth/Storage change, or deployment was performed. Phase 3.3-C must not be marked accepted until exact-head CI passes and outstanding TLS integration and evidence-integrity tests are complete.

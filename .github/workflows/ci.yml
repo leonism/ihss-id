@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, codex/ihss-specification-completion]
+    branches: [main, codex/ihss-specification-completion, codex/ihss-phase-3-3-c-clone-verification]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -134,4 +134,24 @@ jobs:
         env:
           IHSS_RUN_LEGACY_SECURITY_TESTS: "1"
         run: bash scripts/test-legacy-security-fixture.sh
+
+  clone_verification_guards:
+    name: Clone verification runner guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run clone verification guard tests
+        run: bash scripts/test-clone-verification-runner.sh
+
+  clone_verification_fixture:
+    name: Clone verification synthetic fixture (disposable PG17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run synthetic clone-verification fixture
+        env:
+          IHSS_RUN_CLONE_VERIFICATION_FIXTURE: "1"
+        run: bash scripts/test-clone-verification-fixture.sh
 

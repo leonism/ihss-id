@@ -20,15 +20,15 @@ The Phase 3.3 live audit document exists only on the unmerged PR #35 branch (`co
 |---|---|---|
 | `origin/main` | `4df19437675ac6644ab690070dd2bc40cbadd0e0` | merged PR #31 |
 | main CI | run [48091256797](https://github.com/leonism/ihss-id/actions/runs/48091256797) at `4df1943` | success |
-| PR #35 head | `d095d431344de91b76cfcdaabacea66df99a0288` | **open, not merged** |
+| PR #35 head | `d095d431344de91b76cfcdaabacea66df99a0288` | **merged** (historical; later reconciled by Phase 3.3-B closure) |
 | PR #35 CI | run [48171912458](https://github.com/leonism/ihss-id/actions/runs/48171912458) at `d095d43` | success |
-| PR #32 head | `c0b9f6bbe3e8c11b7ba195a89912068fc5ac6731` | **open, not merged** |
+| PR #32 head | `c0b9f6bbe3e8c11b7ba195a89912068fc5ac6731` | **merged** (historical) |
 | PR #32 CI | run [48170606059](https://github.com/leonism/ihss-id/actions/runs/48170606059) at `c0b9f6b` | success |
 | Working branch | `codex/ihss-phase-3-3-b-security-remediation` | from `4df1943` |
 | Canonical migrations | **23** (`20261207090000`–`20261208015000`) | authored |
 | Canonical pgTAP | 104 assertions in 4 files (+11 new = 115) | authored |
 
-PR #32 and PR #35 changes are **not** in this branch. Dependency hardening stays isolated.
+Historical note (at time of writing): PR #32/#35 were unmerged; both are now merged on main.
 
 ### 1.1 Count corrections
 
