@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
         Data yang ditampilkan berasal dari pemuatan terakhir dan mungkin sudah usang. / <span lang="en">The displayed records are from the last successful load and may be stale.</span>
       </div>
 
-      <div v-if="errorState && errorState.kind !== 'FORBIDDEN'" class="space-y-3 rounded-xl border bg-background p-6">
+      <div v-if="errorState" class="space-y-3 rounded-xl border bg-background p-6">
         <p role="alert" class="text-sm text-red-600">{{ ADMIN_STATE_MESSAGES.error.id }} / <span lang="en">{{ ADMIN_STATE_MESSAGES.error.en }}</span></p>
         <p v-if="errorState.requestId" class="text-xs text-muted-foreground">ID permintaan / <span lang="en">Request ID</span>: {{ errorState.requestId }}</p>
         <p v-if="offline || errorState.kind === 'OFFLINE'" class="text-sm text-amber-800">{{ ADMIN_STATE_MESSAGES.offline.id }} / <span lang="en">{{ ADMIN_STATE_MESSAGES.offline.en }}</span></p>
