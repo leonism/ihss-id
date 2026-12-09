@@ -24,3 +24,11 @@
 - Production remediation: **no**.
 - F-10 verified: **no** (manual).
 - F-12 row-level correlation: **no**.
+
+
+## Evidence limitations and correctness rules
+
+- F-04 requires the authenticated SELECT grant and a scoped administrator policy shape. The evaluator does not execute JWT-based positive/negative row reads, so that behavior remains a manual verification item.
+- F-08 accepts only an explicit `search_path=pg_catalog` setting for this automated check. A non-empty search path is not sufficient.
+- F-12 remains `NOT_VERIFIED` in both modes until row-level correlation is supplied.
+- An exact-head CI run must pass before any acceptance status is changed to complete.

@@ -91,16 +91,31 @@ def eval_findings(data, mode):
     })
 
     # F-04
+    audit_policies = pols_for(policies,'public','audit_logs')
     auth_read_audit = has_grant(grants,'public','audit_logs','authenticated','SELECT')
-    broad = any(p['schema']=='public' and p['table']=='audit_logs' and p['cmd'] in ('SELECT','ALL') and p.get('qual') in ('true','(true)') for p in policies)
+    broad = any(
+        p.get('cmd') in ('SELECT','ALL')
+        and str(p.get('permissive','')).upper() == 'PERMISSIVE'
+        and ('authenticated' in (p.get('roles') or []) or 'public' in (p.get('roles') or []))
+        and str(p.get('qual') or '').strip().lower() in ('true','(true)')
+        for p in audit_policies
+    )
+    scoped_admin = any(
+        p.get('cmd') in ('SELECT','ALL')
+        and str(p.get('permissive','')).upper() == 'PERMISSIVE'
+        and 'authenticated' in (p.get('roles') or [])
+        and str(p.get('qual') or '').strip().lower() not in ('','true','(true)')
+        and 'get_auth_role' in str(p.get('qual') or '').lower()
+        for p in audit_policies
+    )
     out.append({
         'id':'F-04','title':'public.audit_logs access boundary',
         'expected_baseline':'broad authenticated read may exist',
-        'expected_remediated':'no broad authenticated read; admin-only intended access',
-        'observed':{'authenticated_select_grant':auth_read_audit,'policies':pols_for(policies,'public','audit_logs')},
-        'status': status_for(mode, baseline_exposed=(auth_read_audit and broad) or broad, remediated_ok=(not broad and not auth_read_audit)),
-        'limitations':'Metadata only; no audit rows returned. Admin positive access not behaviorally proven.',
-        'manual_required':False
+        'expected_remediated':'authenticated SELECT remains gated by a scoped administrator policy',
+        'observed':{'authenticated_select_grant':auth_read_audit,'broad_permissive_read':broad,'scoped_admin_policy_detected':scoped_admin,'policies':audit_policies},
+        'status':status_for(mode, baseline_exposed=(auth_read_audit and broad) or broad, remediated_ok=(auth_read_audit and not broad and scoped_admin), not_verified=(mode=='remediated' and not (auth_read_audit and not broad and scoped_admin))),
+        'limitations':'Policy metadata only. JWT claim evaluation and administrator positive/negative reads are not behaviorally exercised.',
+        'manual_required':True
     })
 
     # F-05
@@ -169,9 +184,10 @@ def eval_findings(data, mode):
         key=(fn['schema'],fn['name'],fn.get('args',''))
         seen.add(key)
         cfg = fn.get('proconfig') or []
-        has_sp = any(isinstance(x,str) and x.startswith('search_path=') for x in cfg)
-        if not has_sp:
-            bad.append({'function':key,'reason':'mutable_or_missing_search_path'})
+        configured = [str(x).split('=',1)[1].strip().replace(' ', '') for x in cfg if isinstance(x,str) and x.startswith('search_path=')]
+        safe_sp = len(configured) == 1 and configured[0] == 'pg_catalog'
+        if not safe_sp:
+            bad.append({'function':key,'reason':'search_path_not_restricted_to_pg_catalog','configured':configured})
     missing = [list(x) for x in sorted(expected - seen)]
     rem_ok = (len(missing)==0 and len(bad)==0)
     baseline_exposed = len(bad)>0 or len(missing)>0
