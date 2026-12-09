@@ -11,7 +11,7 @@
 
 ## 1. Verdict
 
-The specification set is complete enough to start implementation. The Nuxt shell builds and tests clean. The database baseline is authored, statically consistent, and covered by 104 canonical pgTAP assertions (110 after the Phase 3.3-B security invariants). The canonical schema has executed in GitHub-hosted PostgreSQL 17 clean-room CI; the hosted project has not been reconciled.
+The repository engineering foundation is implemented and CI-verified, but it is not production ready. The Nuxt authentication/session foundation and canonical database baseline pass GitHub Actions. The latest merged main clean-room run, #48215447610, passed all six jobs, including App typecheck/test/build, clean-room Supabase reset/lint/pgTAP/seed idempotency/schema contract, legacy PostgreSQL 17 security, clone-verification guards/fixture and Phase 3.3-D recovery controls. The current Phase 3.3-E branch adds a 24th migration and additional super-admin/role authorization tests; its exact-head CI is required before merge. The hosted project remains a legacy prototype.
 
 | Area | Status | Evidence |
 |---|---|---|
@@ -113,7 +113,7 @@ Not executed, and therefore not claimed:
 
 `regions`, `facilities`, `roles`, `users`, `user_jurisdictions`, `engineer_facility_assignments`, `equipment_categories`, `equipment`, `distributions`, `distribution_items`, `functional_tests`, `trainings`, `handovers`, `fault_tickets`, `ticket_messages`, `downtime_records`, `maintenance_schedules`, `notifications`, `audit_log`, `file_attachments`, `equipment_status_history`.
 
-23 migrations, ordered `20261207090000` to `20261208015000` (includes OD-13 storage/identity guard, ADR 0009 super-admin, and the audit login-failure hardening set). No table references a table created later.
+24 migrations, ordered `20261207090000` to `20261209010000` (includes OD-13 storage/identity guard, ADR 0009 super-admin, and the audit login-failure hardening set). No table references a table created later.
 
 Behaviour verified by reading SQL only:
 
@@ -188,32 +188,32 @@ No dashboard may render an unavailable KPI as zero.
 
 | ID | Blocker | Unblock | Owner |
 |---|---|---|---|
-| B-01 | Docker and Supabase CLI absent | Install both; run `supabase start`, `db reset`, `db lint`, `test db` | Engineering |
+| B-01 | Local Docker unavailable on workstation | GitHub-hosted clean-room Supabase/PostgreSQL CI is the supported migration/test environment and has passed | Engineering |
 | B-02 | Remote prototype schema differs from baseline (OD-01) | Choose fresh project or approved cutover; never apply baseline over prototype | Product + Engineering |
 | B-03 | Region `ap-northeast-1` mismatches data-residency expectation (OD-02) | Approve region or move project | Product |
 | B-04 | National BPS dataset absent (OD-03) | Import approved snapshot; no invented rows | Product |
 | B-05 | Utilization source absent (OD-04) | Approve source and import contract, or defer KPI-11 | Product |
 | B-06 | UAT dates and participants unset (OD-10) | Schedule and name participants | Product |
-| B-07 | CI database job never executed | Requires B-01 and a CI Supabase setup | Engineering |
-| B-08 | `users.is_super_admin`, guard, and bootstrap script absent | Write migration and script after schema validation | Engineering |
+| B-07 | CI database job never executed | **Resolved on merged main**: reset, lint, pgTAP, seed idempotency and schema contract passed in run #48215447610 | Engineering |
+| B-08 | Super-admin lifecycle and role assignment require direct database enforcement | ADR 0009 schema/bootstrap exists; Phase 3.3-E adds lifecycle and role guard with pgTAP regression tests | Engineering |
 | B-09 | Audit `request_id`, IP, user agent not populated by row triggers | Add enrichment path or accept documented gap | Engineering |
 | B-10 | SLA job and `AUTO_SLA` not implemented | Build job with idempotency key | Engineering |
 | B-11 | No durable store for idempotency keys or export job state (OD-11) | Choose and add the store; then implement replay and async export | Engineering |
 | B-12 | Guidance hub has no table, entity type, or MP4 MIME (OD-12) | Approve schema and MIME list, or drop the module from v1 | Product + Engineering |
-| B-13 | No Storage bucket maps to `DISTRIBUTION` or `UJI_FUNGSI` (OD-13) | Add buckets and scope policies, or change the entity-to-bucket map | Engineering |
+| B-13 | OD-13 Storage buckets and policies | **Resolved in canonical repository** by migration 20261207091400 and clean-room Storage authorization tests; hosted application remains gated by OD-14 | Engineering |
 | B-14 | Live project has verified security exposures and a legacy schema (OD-14) | Approve Strategy A; produce verified backup; rehearse restore and probe matrix on a clone; execute after sign-off | Engineering + Security |
 
 ## 10. Claims Explicitly Not Made
 
-1. No migration has run against local or remote Supabase in this review.
-2. No RLS policy has been tested at runtime.
-3. No seed has run, and no seeded count is verified.
+1. Migrations have executed in GitHub-hosted disposable clean-room Supabase CI; no migration has been applied to the live hosted project.
+2. RLS and trigger policies have runtime pgTAP coverage in disposable CI; no live-project or production-clone behavior is claimed.
+3. Canonical seed and seed-idempotency checks have run successfully in disposable clean-room CI.
 4. No KPI query exists.
-5. No business feature module exists.
-6. No production Auth user exists.
+5. Business-resource modules are not yet implemented; Phase 4 begins with user administration.
+6. No production super-admin bootstrap has been executed by this work.
 7. No deployment has occurred.
 8. No load, performance, or penetration test has run.
-9. No API endpoint in `API.md` is implemented; `GET /api/health` is outside that contract.
+9. Authentication endpoints are implemented; business-resource endpoints in `API.md` remain to be delivered in Phase 4.
 10. No remote Supabase reset/cleanup was executed.
 11. No OpenAPI spec was generated; unresolved contract dependencies remain (OD-11/12/13).
 
@@ -242,7 +242,7 @@ When all hold, verdict can move to READY for scoped release. Until then: **NOT R
 
 ## Phase 3.3-C corrective implementation status (2026-12-09)
 
-The clone-verification harness remains under synthetic-only validation. The evaluator deliberately leaves findings unverified where read-only catalog metadata cannot prove runtime authorization or event-level equivalence. The live Supabase project has not been remediated; no clone, production backup/export/restore, hosted SQL, Auth/Storage change, or deployment was performed. Phase 3.3-C must not be marked accepted until exact-head CI passes and outstanding TLS integration and evidence-integrity tests are complete.
+The clone-verification harness and its TLS integration, fail-closed guards, disposable PostgreSQL 17 baseline/remediated fixture, report sanitization and read-only transaction checks passed in merged main CI run #48215447610. This accepts the synthetic harness only. It does not prove a real clone exists or that the live project is remediated. F-10 remains MANUAL_REQUIRED, F-11 requires DBA/performance review and F-12 row-level correlation remains NOT_VERIFIED. No hosted SQL, clone, backup/export/restore, Auth/Storage change or deployment was performed.
 
 
 ## Phase 3.3-D signed authorization and recovery readiness
@@ -254,3 +254,8 @@ The clone-verification harness remains under synthetic-only validation. The eval
 - The owner trust anchor is not present. Synthetic signatures do not authorize live actions. Real operations remain MANUAL_REQUIRED.
 - No centralized single-use approval registry, online revocation check, or cross-operator lock is implemented. These remain blockers for privileged hosted automation.
 - RPO, RTO, backup cadence, and retention periods remain owner decisions. No live operation or production readiness is claimed.
+
+
+## Phase 3.3-E super-admin lifecycle and role authorization
+
+Migration 20261209010000 strengthens ADR 0009. It protects the last eligible active super-admin against flag revocation, deactivation or role removal; disallows self-deactivation and self-role changes; serializes eligibility-loss checks; restricts direct role assignment and PLATFORM_ADMIN profile creation to a super-admin actor; and prevents is_super_admin on a non-PLATFORM_ADMIN role. The authorization pgTAP suite now declares 39 assertions. The new branch must pass exact-head CI before this status is considered merged. The hosted project has not received the migration.

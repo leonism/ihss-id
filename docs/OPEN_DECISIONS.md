@@ -6,7 +6,7 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 
 | ID | Decision | Status | Owner | Impact if unresolved | Evidence needed to close |
 |---|---|---|---|---|---|
-| OD-01 | Remote Supabase schema divergence (52 remote migrations/prototype schema vs 23 repo migrations) | **Confirmed direction; reconciliation designed, execution pending** | Engineering lead | No safe deployment target until reconciled | Project-owner confirmed: keep existing remote project (no deletion/replacement), app data disposable. Inventory complete; object matrix, security design, backup/restore plan, and migration inventory written; needs verified backup, clone rehearsal, explicit execution approval. |
+| OD-01 | Remote Supabase schema divergence (52 remote migrations/prototype schema vs 24 repo migrations) | **Confirmed direction; reconciliation designed, execution pending** | Engineering lead | No safe deployment target until reconciled | Project-owner confirmed: keep existing remote project (no deletion/replacement), app data disposable. Inventory complete; object matrix, security design, backup/restore plan, and migration inventory written; needs verified backup, clone rehearsal, explicit execution approval. |
 | OD-02 | Data residency / project region (`ap-northeast-1` reported) | **Region approved by project owner; verify actual config** | Kemenkes + engineering lead | Wrong documented assumption if actual region differs | Verify and record actual configured region in target project; do not create replacement project. |
 | OD-03 | Official BPS geography dataset | **Blocked; external data required** | Data owner | Facility/region reference data cannot be authoritative | Approved BPS release, checksum, version/date, owner sign-off, import validation report |
 | OD-04 | Service-utilization measurement source | **Recommended defer (KPI) ; approval required** | Kemenkes programme owner | +15% utilization KPI unmeasurable | Named source, period, numerator/denominator, aggregation, missing-data rule |
@@ -18,7 +18,7 @@ Items here are tracked until closed by evidence or explicit approved deferral. D
 | OD-10 | UAT schedule/participants/sign-off | **Blocked; external scheduling required** | Kemenkes UAT coordinator | UAT cannot start | Named participants, dates, environment, sign-off authority |
 | OD-11 | Durable idempotency/export/job state store | **Recommended; schema decision required** | Engineering lead | No safe replay/async export claim | Approved store design (DB table first), migration, RLS, API/ERD updates |
 | OD-12 | Guidance hub scope/persistence | **Recommended defer from v1; product approval required** | Product + engineering lead | Incomplete module blocks contract/implementation | Product decision: defer v1 or approve schema/media/versioning model |
-| OD-13 | Storage coverage for `DISTRIBUTION` and `UJI_FUNGSI` evidence | **Engineering design resolved; migration required** | Engineering lead | Mandatory receipt/test evidence cannot be uploaded | Apply reviewed migration, RLS/Storage tests, API/ERD/RLS/AUDIT sync |
+| OD-13 | Storage coverage for `DISTRIBUTION` and `UJI_FUNGSI` evidence | **Canonical repository implementation complete; hosted application gated by OD-14** | Engineering lead | Legacy live project remains unchanged until approved reconciliation | Migration and clean-room Storage authorization tests pass; hosted application remains gated by backup, clone, owner approval and rollback evidence |
 | OD-14 | Remote reconciliation and security-remediation strategy | **Recommended (Strategy A); approval required** | Engineering lead + security owner | Remote project cannot be safely migrated or hardened | Approve Strategy A, backup set, clone rehearsal evidence, and exact SQL; name rollback authority |
 | OD-15 | Owner signing key, trusted public-key fingerprint, custody, rotation, and revocation process | **Open; live operations MANUAL_REQUIRED** | Project owner + security owner | A synthetic or substituted key could be mistaken for owner approval | Out-of-band verification of the real Ed25519 public key/fingerprint, custody and rotation procedure, compromise/revocation response, and protected distribution to operators |
 | OD-16 | Recovery objectives and backup lifecycle (RPO, RTO, cadence, retention, rehearsal frequency) | **Open; no values assumed** | Product/data owner + engineering + security | Recovery capability and cost cannot be accepted or measured | Written RPO/RTO targets, backup frequency, retention/deletion/legal-hold rules, restore-test cadence, and named service owners |
@@ -210,7 +210,8 @@ CREATE TABLE idempotency_keys (
 - **Affected.** migration 012/013/014 (or new migration), `storage_bucket_type_ok`, storage policies, `file_attachments` update policy, `API.md`, `ERD.md`, `RLS_MATRIX.md`, `AUDIT.md`, `MIGRATION.md`.
 - **Tasks.** New migration to insert buckets, replace `storage_bucket_type_ok`, tighten `file_attachments_update` to forbid `bucket/object_path/entity_type/entity_id/mime_type/size_bytes` mutation; add tests.
 - **Acceptance.** Authorized facility/platform actor can upload/download distribution receipt and uji-fungsi docs for in-scope entity; out-of-scope denied; wrong bucket/entity mapping denied; object_path cannot be retargeted by uploader.
-- **Status.** Engineering design resolved; migration required (not applied).
+- **Implementation.** Migration 20261207091400 creates private distribution-receipts and uji-fungsi-docs buckets, maps the entity types, tightens Storage RLS and prevents attachment identity retargeting. Disposable clean-room pgTAP covers allowed and denied Storage paths.
+- **Status.** Canonical repository implementation is complete. The legacy hosted project has not received this migration; hosted application remains gated by OD-14.
 
 Proposed SQL (not applied):
 
@@ -256,10 +257,10 @@ Also tighten `file_attachments_update` (see § "Additional reconciliation findin
 
 1. **`supabase/README.md` stale.** It referenced 23 migrations `202604...`; the actual baseline is 23 migrations `20261207...`–`20261208...`. Fixed.
 2. **Test count mismatch.** Canonical pgTAP is 104 assertions in 4 files (26 + 30 + 42 + 6); `security_invariants.test.sql` adds 11, for 115. `RLS_MATRIX.md` lists 24 negative-test *cases* (some planned/unwritten). Readiness previously mixed terms. Fixed to distinguish assertions/cases/written/passing.
-3. **`file_attachments` update policy risk.** Policy allows uploader to update own metadata row with no column restriction; uploader could retarget `object_path`/`bucket`/`entity_id` to an object they can access differently. Proposed fix: trigger or policy restricting mutable columns to `is_current`, `version` metadata workflow only; block `object_path`, `bucket`, `entity_type`, `entity_id`, `mime_type`, `size_bytes`, `checksum_sha256` changes after insert.
+3. **`file_attachments` update policy risk.** Resolved in migration 20261207091400: guard_file_attachment_identity rejects changes to bucket, object path, entity identity, uploader, filename, MIME, size, checksum and creation timestamp after insert. The clean-room authorization suite contains retargeting-denial tests. No equivalent live-project migration has been applied.
 4. **Settled endpoint vs runtime deps.** API endpoints remain contract-settled but not implemented; several are runtime/schema blocked (OD-11/12/13, request correlation, auth runtime, jobs). `API.md` and readiness updated.
 5. **Audit correlation gap.** `request_id`/IP/UA columns exist but trigger path does not populate them (AUDIT.md §2.1). No end-to-end correlation claim.
-6. **Super-admin bootstrap gap.** ADR 0009 requires `users.is_super_admin`; actual schema has no such column. Bootstrap not executable. Runbook and readiness call this blocked.
+6. **Super-admin bootstrap and lifecycle.** The canonical schema includes users.is_super_admin, protected helper/trigger and a guarded bootstrap script. Phase 3.3-E adds last-active-super-admin lifecycle protection and database-enforced role-assignment authorization. Disposable pgTAP tests cover these rules. The bootstrap has not been executed against the hosted project; that remains gated by OD-14 and owner recovery/authorization decisions.
 
 ## Closed decisions
 
@@ -271,3 +272,10 @@ See [`adr/`](adr/README.md). Do not move OD-01..OD-16 to closed without required
 - Phase 3.3-C remains synthetic-only; no real clone was created or verified.
 - Phase 3.3-D adds signed evidence verification and a synthetic PostgreSQL 17 backup/restore rehearsal. It does not establish a real owner trust anchor or authorize hosted operations.
 - The owner signing key and fingerprint remain OD-15. RPO/RTO, backup cadence, retention, and rehearsal frequency remain OD-16. Synthetic CI evidence is not production backup or recovery proof.
+
+
+## Phase 3 repository completion (2026-12-09)
+
+The canonical repository now includes OD-13 evidence buckets and Storage policy coverage, ADR 0009 super-admin schema/bootstrap safeguards, and Phase 3.3-E lifecycle/role authorization hardening. The latest merged main baseline passed all six GitHub Actions jobs in [run #48215447610](https://github.com/leonism/ihss-id/actions/runs/48215447610). The current Phase 3.3-E branch adds a forward migration and additional pgTAP coverage; exact-head CI remains its merge gate.
+
+This closes the repository implementation gaps for OD-13 and the super-admin schema/guard portion of B-08. It does not close hosted-project blockers OD-01/OD-14/OD-15/OD-16. The existing project remains unmodified; no production backup, clone, restore, migration, Auth/Storage mutation or deployment has been run.
