@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
   let insertError: { code?: string } | null = null
   try {
     const result = await createSupabaseServerClient(event).from('equipment')
-      .insert({ ...payload, status: 'PENDING_DELIVERY' })
+      .insert(payload)
       .select('id, product_code, serial_number, product_name, category_id, facility_id, status, manufacturer, manufacture_date, warranty_expiry, aspak_registered, last_maintenance_at, created_at, updated_at')
       .single()
     inserted = result.data

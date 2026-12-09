@@ -1,8 +1,19 @@
 BEGIN;
-SELECT plan(14);
+SELECT plan(17);
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000005';
 SET LOCAL request.jwt.claim.role = 'authenticated';
+
+SELECT throws_ok($sql$
+  INSERT INTO public.equipment (
+    product_code, serial_number, product_name, category_id, facility_id, status
+  ) VALUES (
+    'MON-UAT-999', 'SN-UAT-MON-999', 'Attempted Active Monitor',
+    '30000000-0000-0000-0000-000000000001',
+    '20000000-0000-0000-0000-000000000001',
+    'ACTIVE'
+  )
+$sql$, '42501', NULL, 'authenticated caller cannot choose lifecycle status on insert');
 
 SELECT lives_ok($sql$
   INSERT INTO public.equipment (
@@ -22,6 +33,18 @@ SELECT is(
   'PENDING_DELIVERY',
   'new equipment always starts at PENDING_DELIVERY'
 );
+
+SELECT lives_ok($sql$
+  UPDATE public.equipment
+     SET notes = 'Permitted metadata update'
+   WHERE id = '40000000-0000-0000-0000-000000000001'
+$sql$, 'Platform Admin can update explicitly granted metadata columns');
+
+SELECT throws_ok($sql$
+  UPDATE public.equipment
+     SET status = 'DELIVERED'
+   WHERE id = '40000000-0000-0000-0000-000000000001'
+$sql$, '42501', NULL, 'authenticated caller cannot bypass the guarded lifecycle RPC');
 
 SELECT lives_ok($sql$
   SELECT * FROM public.transition_equipment(

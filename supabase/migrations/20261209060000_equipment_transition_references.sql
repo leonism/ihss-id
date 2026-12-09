@@ -31,6 +31,17 @@ CREATE POLICY equipment_write ON public.equipment FOR ALL TO authenticated
   USING (private.is_active_app_user() AND private.is_platform_admin())
   WITH CHECK (private.is_active_app_user() AND private.is_platform_admin());
 
+-- Column-level grants prevent direct Data API writes from bypassing API-owned
+-- lifecycle fields. Status changes are available only through the guarded RPC.
+REVOKE INSERT, UPDATE ON public.equipment FROM PUBLIC, anon, authenticated;
+GRANT INSERT (
+  product_code, serial_number, product_name, category_id, facility_id,
+  manufacturer, manufacture_date, warranty_expiry, notes
+) ON public.equipment TO authenticated;
+GRANT UPDATE (
+  product_name, manufacturer, manufacture_date, warranty_expiry, category_id, notes
+) ON public.equipment TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.validate_equipment_transition()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -196,6 +207,7 @@ CREATE OR REPLACE FUNCTION public.transition_equipment(
 )
 RETURNS SETOF public.equipment
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
