@@ -473,7 +473,7 @@ BEGIN
                   assigned_at = EXCLUDED.assigned_at;
   END LOOP;
 
-  SELECT pg_catalog.coalesce(
+  SELECT coalesce(
     pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
       'level', j.level,
       'province_code', j.province_code,
@@ -484,7 +484,7 @@ BEGIN
   FROM public.user_jurisdictions j
   WHERE j.user_id = p_target_user_id AND j.is_active;
 
-  SELECT pg_catalog.coalesce(
+  SELECT coalesce(
     pg_catalog.jsonb_agg(a.facility_id ORDER BY a.facility_id),
     '[]'::jsonb
   ) INTO v_assignments
@@ -541,15 +541,16 @@ BEGIN
     RAISE EXCEPTION 'USER_SELF_DEACTIVATE_FORBIDDEN' USING ERRCODE = '42501';
   END IF;
 
-  SELECT u.*, r.role_name
-    INTO v_target, v_role_name
+  SELECT u.*
+    INTO v_target
     FROM public.users u
-    JOIN public.roles r ON r.id = u.role_id
    WHERE u.id = p_target_user_id
-   FOR UPDATE OF u;
+   FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'USER_NOT_FOUND' USING ERRCODE = 'P0002';
   END IF;
+  SELECT r.role_name INTO v_role_name
+    FROM public.roles r WHERE r.id = v_target.role_id;
   IF v_target.updated_at IS DISTINCT FROM p_expected_updated_at THEN
     RAISE EXCEPTION 'USER_VERSION_CONFLICT' USING ERRCODE = '40001';
   END IF;
