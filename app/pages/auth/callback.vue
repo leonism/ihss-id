@@ -13,6 +13,7 @@ onMounted(async () => {
   const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ''))
   const accessToken = fragment.get('access_token') || ''
   const refreshToken = fragment.get('refresh_token') || ''
+  const fragmentType = fragment.get('type') || ''
   const authError = fragment.get('error') || ''
 
   // Remove one-time proof and implicit-flow credentials from the visible URL
@@ -23,6 +24,9 @@ onMounted(async () => {
     if (authError) throw new Error('Invitation verification failed.')
     if (tokenHash && tokenType !== 'invite') {
       throw new Error('Invitation token type is invalid.')
+    }
+    if ((accessToken || refreshToken) && fragmentType !== 'invite') {
+      throw new Error('Invitation session type is invalid.')
     }
     const hasTokenHash = Boolean(tokenHash)
     const hasTokenPair = Boolean(accessToken && refreshToken)
