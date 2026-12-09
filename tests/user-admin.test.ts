@@ -239,4 +239,18 @@ describe('user-admin optimistic concurrency and RPC calls', () => {
       data: { error: { code: 'CONFLICT' } },
     })
   })
+
+  it('maps the last active super-admin guard to a business-rule violation', async () => {
+    const supabase = { rpc: vi.fn().mockResolvedValue({
+      data: null,
+      error: { code: '42501', message: 'LAST_SUPER_ADMIN_REQUIRED' },
+    }) }
+    mocks.createSupabaseServerClient.mockReturnValue(supabase)
+
+    await expect(setUserActiveState(event(), USER_ID, false, 'Access removed after review'))
+      .rejects.toMatchObject({
+        statusCode: 422,
+        data: { error: { code: 'BUSINESS_RULE_VIOLATION' } },
+      })
+  })
 })
