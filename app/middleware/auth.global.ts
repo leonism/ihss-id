@@ -1,4 +1,4 @@
-const PUBLIC_PATHS = new Set(['/login', '/', '/forgot-password', '/reset-password'])
+const PUBLIC_PATHS = new Set(['/login', '/', '/forgot-password', '/reset-password', '/auth/callback'])
 
 export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path.startsWith('/api/') || to.path.startsWith('/_nuxt')) return

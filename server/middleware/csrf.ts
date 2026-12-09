@@ -4,6 +4,8 @@ const CSRF_TOKEN_EXEMPT = new Set([
   '/api/v1/auth/login',
   '/api/v1/auth/password/forgot',
   '/api/v1/auth/password/reset',
+  // The one-time invite proof is the CSRF token; strict Origin checking still applies.
+  '/api/v1/auth/invite/accept',
 ])
 
 export default defineEventHandler((event) => {

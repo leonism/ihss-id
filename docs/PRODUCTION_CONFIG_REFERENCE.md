@@ -57,6 +57,20 @@ Do not configure artificial short refresh-cookie expiries.
 - The bootstrap script is offline/manual. It is never invoked by app startup, CI, or production deployment workflows.
 - No remote Supabase configuration, Auth, Storage, database, or application deployment was changed as part of repository remediation.
 
+## Supabase invitation email configuration (owner action)
+
+The application sends invitations through Supabase Auth Admin and redirects to the application callback. Before production invitations can work, the authorized project owner must verify the exact application callback URL in the Supabase Auth redirect URL allowlist and configure the Invite email template.
+
+**Preferred template:** send the one-time token hash to the application callback instead of redirecting with session tokens in the URL fragment. When using the `redirectTo` value supplied by the app (it already includes the callback path and first-login destination), the invitation template link can be:
+
+```html
+<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite">Accept invitation</a>
+```
+
+The callback supports the default confirmation-template fragment flow as a compatibility fallback, strips the fragment before making a same-origin request, and sends the proof to the server for cookie-backed session establishment. Do not add access tokens or refresh tokens to an email template, query string, API response, log or analytics event.
+
+The email template and redirect allowlist are hosted Supabase configuration, not repository settings. They have **not** been changed by Phase 4A-04 repository work. Validate the template with an approved staging identity before sending any production invitation. See [Supabase invitation docs](https://supabase.com/docs/guides/auth/users) and [email template docs](https://supabase.com/docs/guides/auth/auth-email-templates).
+
 ## Phase 5 operational references
 
 - Controlled deployment preconditions and rollback: [`DEPLOYMENT_RUNBOOK.md`](DEPLOYMENT_RUNBOOK.md).
