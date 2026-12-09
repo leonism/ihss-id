@@ -9,8 +9,8 @@ CREATE TABLE private.user_provisioning_sagas (
     REFERENCES private.api_idempotency_records(id) ON DELETE RESTRICT,
   claim_token uuid NOT NULL,
   actor_user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
-  email text NOT NULL UNIQUE,
-  username text NOT NULL UNIQUE,
+  email text UNIQUE,
+  username text UNIQUE,
   requested_payload jsonb,
   state text NOT NULL DEFAULT 'AUTH_INVITE_PENDING'
     CHECK (state IN ('AUTH_INVITE_PENDING', 'AUTH_INVITED', 'PROFILE_CREATED', 'RECONCILIATION_REQUIRED')),
@@ -22,10 +22,10 @@ CREATE TABLE private.user_provisioning_sagas (
   updated_at timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
   resolved_at timestamptz,
   CONSTRAINT user_provisioning_saga_state_consistent CHECK (
-    (state = 'AUTH_INVITE_PENDING' AND auth_user_id IS NULL AND response_user_id IS NULL AND requested_payload IS NOT NULL)
-    OR (state = 'AUTH_INVITED' AND auth_user_id IS NOT NULL AND response_user_id IS NULL AND requested_payload IS NOT NULL)
-    OR (state = 'PROFILE_CREATED' AND auth_user_id IS NOT NULL AND response_user_id IS NOT NULL AND requested_payload IS NULL)
-    OR (state = 'RECONCILIATION_REQUIRED' AND response_user_id IS NULL)
+    (state = 'AUTH_INVITE_PENDING' AND email IS NOT NULL AND username IS NOT NULL AND auth_user_id IS NULL AND response_user_id IS NULL AND requested_payload IS NOT NULL)
+    OR (state = 'AUTH_INVITED' AND email IS NOT NULL AND username IS NOT NULL AND auth_user_id IS NOT NULL AND response_user_id IS NULL AND requested_payload IS NOT NULL)
+    OR (state = 'PROFILE_CREATED' AND email IS NULL AND username IS NULL AND auth_user_id IS NOT NULL AND response_user_id IS NOT NULL AND requested_payload IS NULL)
+    OR (state = 'RECONCILIATION_REQUIRED' AND email IS NOT NULL AND username IS NOT NULL AND response_user_id IS NULL AND requested_payload IS NOT NULL)
   )
 );
 
@@ -419,7 +419,7 @@ BEGIN
       false,
       p_failure_code
     );
-  ELSIF v_idempotency_state <> 'RECONCILIATION_REQUIRED' THEN
+  ELSIF v_idempotency_state IS DISTINCT FROM 'RECONCILIATION_REQUIRED' THEN
     RAISE EXCEPTION 'USER_PROVISIONING_IDEMPOTENCY_STATE_INVALID' USING ERRCODE = '55000';
   END IF;
   RETURN pg_catalog.jsonb_build_object('status', 'RECONCILIATION_REQUIRED', 'saga_id', p_saga_id);
@@ -561,6 +561,7 @@ BEGIN
 
   UPDATE private.user_provisioning_sagas
      SET state = 'PROFILE_CREATED', response_user_id = v_user_id,
+         email = NULL, username = NULL,
          requested_payload = NULL, failure_code = NULL,
          resolved_at = pg_catalog.clock_timestamp(), updated_at = pg_catalog.clock_timestamp()
    WHERE id = p_saga_id;
