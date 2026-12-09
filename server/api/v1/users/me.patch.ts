@@ -1,4 +1,4 @@
-import { requireCsrf, fail } from '../../../utils/auth-contract'
+import { requireCsrf } from '../../../utils/auth-contract'
 import { requireIdentity } from '../../../utils/identity'
 import { requirePermission } from '../../../utils/rbac'
 import { updateUserProfile } from '../../../utils/profile-update'
