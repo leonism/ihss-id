@@ -450,7 +450,26 @@ All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, wh
 | B6 | `PUT /users/{id}/scope` | S | `user.scope.assign` | `{ "facility_id": null, "region_id": null, "jurisdiction_ids": [], "assignment_facility_ids": [], "reason": "..." }` |
 | B7 | `POST /users/{id}/deactivate` | S | `user.deactivate` | `{ "reason": "..." }` |
 | B8 | `POST /users/{id}/reactivate` | S | `user.update` | none |
-| B9 | `PATCH /users/me` | S | `profile.update` | `full_name`, `phone` only |
+| B9 | `PATCH /users/me` | S | `profile.update` | `full_name`, `phone` only |\n| B10 | `GET /users/me` | I | `auth.session` (`own`) | — |
+
+### B1 `GET /users`
+
+- **Filters:** optional `role` (one of the five canonical roles), `facility_id`, `region_id`, `is_active`, and `q` (1–100 safe letters/numbers/email-search characters). Unknown filters and repeated scalar parameters are rejected.
+- **Sorting:** `full_name`, `-full_name`, `created_at`, or `-created_at`; default `-created_at`. A stable `id` tie-breaker is applied.
+- **Pagination:** page mode only in this endpoint; `page` defaults to 1 and `page_size` to 25 (maximum 100). The response includes exact count and `total_pages`.
+- **Authorization:** `user.read`; only a Platform Admin role may list profiles. The caller JWT and `users_read` RLS policy are used. No service-role read.
+- **Response:** safe profile DTO with role, facility/region, activity and lifecycle timestamps. Auth user IDs, tokens and credential metadata are never returned.
+
+### B3 `GET /users/{id}`
+
+- **Path:** UUID application profile ID.
+- **Authorization:** `user.read`; the caller JWT and RLS are authoritative. An inaccessible or absent profile returns `404 NOT_FOUND`.
+- **Response:** safe profile DTO plus jurisdiction and engineer-facility assignment summaries. The response carries a weak ETag derived from `updated_at`.
+
+### B10 `GET /users/me`
+
+- **Authorization:** authenticated active user; own profile only. No elevated user-administration permission is required.
+- **Response:** safe current profile DTO plus the caller's jurisdiction and engineer-facility assignment summaries. Uses the caller JWT and existing self-read RLS policies; no service-role read.
 
 ### B2 `POST /users`
 
