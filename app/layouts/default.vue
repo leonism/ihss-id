@@ -8,6 +8,9 @@ const links = computed(() => {
     { to: '/profile', label: 'Profil Saya / My Profile' },
   ]
   if (role === 'PLATFORM_ADMIN') base.push({ to: '/admin/users', label: 'Pengguna / Users' })
+  if (session.value?.permissions?.includes('reference.read')) {
+    base.push({ to: '/reference-data', label: 'Data Referensi / Reference Data' })
+  }
   return base
 })
 </script>
