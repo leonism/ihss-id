@@ -9,7 +9,7 @@ CREATE TABLE private.api_idempotency_records (
   operation_key text NOT NULL
     CHECK (operation_key ~ '^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$' AND length(operation_key) <= 128),
   idempotency_key text NOT NULL
-    CHECK (idempotency_key ~ '^[A-Za-z0-9._~-]{8,128}$'),
+    CHECK (idempotency_key ~ '^[A-Za-z0-9._~-]{8,64}$'),
   request_hash text NOT NULL
     CHECK (request_hash ~ '^[a-f0-9]{64}$'),
   state text NOT NULL DEFAULT 'IN_PROGRESS'
@@ -92,7 +92,7 @@ BEGIN
     RAISE EXCEPTION 'IDEMPOTENCY_OPERATION_KEY_INVALID' USING ERRCODE = '22023';
   END IF;
   IF p_idempotency_key IS NULL
-    OR p_idempotency_key !~ '^[A-Za-z0-9._~-]{8,128}$'
+    OR p_idempotency_key !~ '^[A-Za-z0-9._~-]{8,64}$'
   THEN
     RAISE EXCEPTION 'IDEMPOTENCY_KEY_INVALID' USING ERRCODE = '22023';
   END IF;
