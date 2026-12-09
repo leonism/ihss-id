@@ -185,16 +185,22 @@ import json
 r=json.load(open('/tmp/clone-baseline-report.json'))
 ids={f['id']:f['status'] for f in r['findings']}
 # baseline should show exposures for the known bad states
-expect={'F-01':'BASELINE_EXPOSURE','F-02':'BASELINE_EXPOSURE','F-03':'BASELINE_EXPOSURE','F-06':'BASELINE_EXPOSURE','F-07':'BASELINE_EXPOSURE','F-08':'BASELINE_EXPOSURE','F-09':'BASELINE_EXPOSURE','F-10':'MANUAL_REQUIRED','F-11':'NOT_VERIFIED','F-12':'NOT_VERIFIED','F-13':'BASELINE_EXPOSURE','F-14':'BASELINE_EXPOSURE'}
-# F-04/F-05 depend on fixture specifics; assert present.
+expect={
+ 'F-01':'BASELINE_EXPOSURE','F-02':'BASELINE_EXPOSURE','F-03':'BASELINE_EXPOSURE',
+ 'F-04':'BASELINE_EXPOSURE','F-05':'BASELINE_EXPOSURE','F-06':'BASELINE_EXPOSURE',
+ 'F-07':'BASELINE_EXPOSURE','F-08':'BASELINE_EXPOSURE','F-09':'BASELINE_EXPOSURE',
+ 'F-10':'MANUAL_REQUIRED','F-11':'NOT_VERIFIED','F-12':'NOT_VERIFIED',
+ 'F-13':'BASELINE_EXPOSURE','F-14':'BASELINE_EXPOSURE'
+}
 for k,v in expect.items():
     actual=next((item for item in r['findings'] if item['id']==k), None)
     assert ids.get(k)==v, (k, ids.get(k), v, actual)
 assert len(r['findings'])==14
 assert r['summary']['overall'] in ('NOT_SECURE_OR_INCOMPLETE','BASELINE_CAPTURED')
-# no secrets-like keys
-txt=json.dumps(r)
-assert 'secret' not in txt.lower() or 'provenance_sha256' in txt.lower()
+# Exact sentinel must be absent from both machine and human reports.
+sentinel='IHSS_SYNTHETIC_PASSWORD_SENTINEL_7f1c8e'
+for path in ('/tmp/clone-baseline-report.json','/tmp/clone-baseline-report.md'):
+    assert sentinel not in open(path,encoding='utf-8').read(), path
 print('baseline-ok', r['summary']['counts'])
 PY
 
@@ -291,6 +297,9 @@ assert ids['F-12']=='NOT_VERIFIED'
 assert len(r['findings'])==14
 # overall still not secure because manual/unverified remain
 assert r['summary']['overall']=='NOT_SECURE_OR_INCOMPLETE'
+sentinel='IHSS_SYNTHETIC_PASSWORD_SENTINEL_7f1c8e'
+for path in ('/tmp/clone-remediated-report.json','/tmp/clone-remediated-report.md'):
+    assert sentinel not in open(path,encoding='utf-8').read(), path
 print('remediated-ok', r['summary']['counts'])
 PY
 
