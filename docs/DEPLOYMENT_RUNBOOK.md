@@ -68,8 +68,9 @@ For the current workflow, the manual inputs are guard acknowledgements only. Pas
 Record each result, timestamp and commit/environment pair:
 
 - Application route and asset delivery.
-- Liveness endpoint behavior.
-- Readiness/configuration checks and expected failure behavior.
+- `GET /api/health` liveness behavior.
+- `GET /api/ready` configuration-readiness behavior: it checks required URL/configuration values and Cloudflare binding presence, returns only ready/not-ready, and never returns secret values or missing-key details.
+- Remember that `/api/ready` performs no network calls and does not prove that Supabase or the rate-limiter service is reachable. Perform separate approved staging smoke tests for dependency connectivity.
 - Login/logout/session refresh with a designated staging account.
 - MFA enforcement for super-admin test identity.
 - Positive and negative RBAC/RLS cases across roles and facility/jurisdiction scopes.
