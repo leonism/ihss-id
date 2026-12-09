@@ -6,17 +6,32 @@ import type { UserProvisioningPayload } from './user-provisioning'
 import { createSupabaseServiceClient } from './supabase'
 import { logStructuredEvent } from './structured-log'
 
-type RpcFailure = { code?: string; message?: string }
+type ClaimedIdempotency = Extract<
+  Awaited<ReturnType<typeof claimIdempotency>>,
+  { status: 'CLAIMED' }
+>
 
-function rpcMessage(error: unknown): string {
+type InvitedIdentity = {
+  id: string
+  email: string | null
+}
+
+function errorMessage(error: unknown): string {
   return error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
     ? error.message
     : ''
 }
 
+function errorCode(error: unknown): string {
+  return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : ''
+}
+
 function duplicateProvisioningError(error: unknown): boolean {
-  const message = rpcMessage(error)
-  return message.includes('USER_DUPLICATE_USERNAME')
+  const message = errorMessage(error)
+  return errorCode(error) === '23505'
+    || message.includes('USER_DUPLICATE_USERNAME')
     || message.includes('USER_DUPLICATE_EMAIL')
     || message.includes('user_provisioning_sagas_email_key')
     || message.includes('user_provisioning_sagas_username_key')
@@ -25,16 +40,16 @@ function duplicateProvisioningError(error: unknown): boolean {
 }
 
 function forbiddenProvisioningError(error: unknown): boolean {
-  const message = rpcMessage(error)
-  return message.includes('USER_PROVISIONING_ACTOR_FORBIDDEN')
+  const message = errorMessage(error)
+  return errorCode(error) === '42501'
+    || message.includes('USER_PROVISIONING_ACTOR_FORBIDDEN')
     || message.includes('USER_PROVISIONING_SUPER_ADMIN_REQUIRED')
     || message.includes('USER_PROVISIONING_SERVICE_ROLE_REQUIRED')
-    || message.includes('USER_PROVISIONING_SUPER_ADMIN_REQUIRED')
 }
 
 async function releaseBeforeAuth(
   event: H3Event,
-  claim: Extract<Awaited<ReturnType<typeof claimIdempotency>>, { status: 'CLAIMED' }>,
+  claim: ClaimedIdempotency,
   failureCode: string,
 ): Promise<void> {
   try {
@@ -51,19 +66,24 @@ async function releaseBeforeAuth(
   }
 }
 
-async function requireReconciliation(
+async function markForReconciliation(
   event: H3Event,
   service: ReturnType<typeof createSupabaseServiceClient>,
   sagaId: string,
   authUserId: string | null,
   failureCode: string,
 ): Promise<void> {
-  const { error } = await service.rpc('mark_user_provisioning_reconciliation', {
-    p_saga_id: sagaId,
-    p_auth_user_id: authUserId,
-    p_failure_code: failureCode,
-  })
-  if (error) {
+  try {
+    const { error } = await service.rpc('mark_user_provisioning_reconciliation', {
+      p_saga_id: sagaId,
+      p_auth_user_id: authUserId,
+      p_failure_code: failureCode,
+    })
+    if (error) throw error
+  } catch {
+    // Do not log Supabase/PostgREST messages or user data. An expired idempotency
+    // lease is still quarantined by the database claim RPC, and the saga remains
+    // visible to reconciliation through its pending state and expired lease.
     logStructuredEvent(event, 'error', 'users.provisioning_reconciliation_write_failed', {
       module: 'users',
       operation: 'provisioning_reconciliation',
@@ -71,6 +91,14 @@ async function requireReconciliation(
       actor_type: 'SYSTEM',
     })
   }
+}
+
+function dependencyUnavailable(message: string) {
+  return createError({
+    statusCode: 503,
+    statusMessage: 'DEPENDENCY_UNAVAILABLE',
+    data: { code: 'DEPENDENCY_UNAVAILABLE', message },
+  })
 }
 
 export async function provisionUserAccount(
@@ -81,7 +109,7 @@ export async function provisionUserAccount(
 ) {
   let decision: Awaited<ReturnType<typeof claimIdempotency>>
   try {
-    decision = await claimIdempotency(event, identity as AppIdentity, 'users.create.v1', idempotencyKey, payload)
+    decision = await claimIdempotency(event, identity, 'users.create.v1', idempotencyKey, payload)
   } catch (error) {
     if (error instanceof TypeError) {
       throw createError({
@@ -90,11 +118,7 @@ export async function provisionUserAccount(
         data: { code: 'VALIDATION_ERROR', message: 'Header Idempotency-Key tidak valid.' },
       })
     }
-    throw createError({
-      statusCode: 503,
-      statusMessage: 'DEPENDENCY_UNAVAILABLE',
-      data: { code: 'DEPENDENCY_UNAVAILABLE', message: 'Layanan provisioning belum tersedia.' },
-    })
+    throw dependencyUnavailable('Layanan provisioning belum tersedia.')
   }
 
   if (decision.status === 'REPLAY') {
@@ -102,54 +126,115 @@ export async function provisionUserAccount(
     const response = decision.responseBody && typeof decision.responseBody === 'object' && !Array.isArray(decision.responseBody)
       ? decision.responseBody as unknown as Record<string, unknown>
       : {}
-    const userId = response && typeof response === 'object'
-      ? ((response.data as Record<string, unknown> | undefined)?.id)
-      : undefined
-    if (typeof userId === 'string') setHeader(event, 'Location', `/api/v1/users/${userId}`)
+    const responseData = response.data && typeof response.data === 'object'
+      ? response.data as Record<string, unknown>
+      : {}
+    if (typeof responseData.id === 'string') {
+      setHeader(event, 'Location', `/api/v1/users/${responseData.id}`)
+    }
     setHeader(event, 'Cache-Control', 'no-store')
     return response
   }
   if (decision.status === 'CONFLICT') {
-    throw createError({ statusCode: 409, statusMessage: 'CONFLICT', data: { code: 'CONFLICT', message: 'Idempotency-Key telah digunakan untuk data permintaan yang berbeda.' } })
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'CONFLICT',
+      data: { code: 'CONFLICT', message: 'Idempotency-Key telah digunakan untuk data permintaan yang berbeda.' },
+    })
   }
   if (decision.status === 'IN_PROGRESS') {
     setHeader(event, 'Retry-After', decision.retryAfterSeconds)
-    throw createError({ statusCode: 409, statusMessage: 'IN_PROGRESS', data: { code: 'IN_PROGRESS', message: 'Permintaan provisioning masih diproses.' } })
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'IN_PROGRESS',
+      data: { code: 'IN_PROGRESS', message: 'Permintaan provisioning masih diproses.' },
+    })
   }
   if (decision.status === 'RECONCILIATION_REQUIRED') {
-    throw createError({ statusCode: 409, statusMessage: 'RECONCILIATION_REQUIRED', data: { code: 'RECONCILIATION_REQUIRED', message: 'Permintaan sebelumnya memerlukan rekonsiliasi admin. Jangan kirim undangan ulang.' } })
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'RECONCILIATION_REQUIRED',
+      data: { code: 'RECONCILIATION_REQUIRED', message: 'Permintaan sebelumnya memerlukan rekonsiliasi admin. Jangan kirim undangan ulang.' },
+    })
   }
 
-  const service = createSupabaseServiceClient(event)
-  const { data: beginData, error: beginError } = await service.rpc('begin_user_provisioning', {
-    p_idempotency_record_id: decision.recordId,
-    p_claim_token: decision.claimToken,
-    p_actor_user_id: identity.id,
-    p_payload: payload,
-  })
+  let service: ReturnType<typeof createSupabaseServiceClient>
+  try {
+    service = createSupabaseServiceClient(event)
+  } catch {
+    await releaseBeforeAuth(event, decision, 'PROVISIONING_SERVICE_UNAVAILABLE')
+    throw dependencyUnavailable('Layanan provisioning belum tersedia.')
+  }
 
-  if (beginError || !beginData || typeof beginData !== 'object' || typeof (beginData as any).saga_id !== 'string') {
+  let beginData: unknown = null
+  let beginError: unknown = null
+  try {
+    const result = await service.rpc('begin_user_provisioning', {
+      p_idempotency_record_id: decision.recordId,
+      p_claim_token: decision.claimToken,
+      p_actor_user_id: identity.id,
+      p_payload: payload,
+    })
+    beginData = result.data
+    beginError = result.error
+  } catch (error) {
+    beginError = error
+  }
+
+  const sagaId = beginData && typeof beginData === 'object' && 'saga_id' in beginData
+    && typeof beginData.saga_id === 'string'
+    ? beginData.saga_id
+    : null
+
+  if (beginError || !sagaId) {
     await releaseBeforeAuth(event, decision, 'PROVISIONING_PRE_INVITE_FAILED')
     if (duplicateProvisioningError(beginError)) {
-      throw createError({ statusCode: 409, statusMessage: 'DUPLICATE_RECORD', data: { code: 'DUPLICATE_RECORD', message: 'Username atau email sudah digunakan.' } })
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'DUPLICATE_RECORD',
+        data: { code: 'DUPLICATE_RECORD', message: 'Username atau email sudah digunakan.' },
+      })
     }
     if (forbiddenProvisioningError(beginError)) {
-      throw createError({ statusCode: 403, statusMessage: 'FORBIDDEN', data: { code: 'FORBIDDEN', message: 'Aksi provisioning tidak diizinkan.' } })
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'FORBIDDEN',
+        data: { code: 'FORBIDDEN', message: 'Aksi provisioning tidak diizinkan.' },
+      })
     }
-    throw createError({ statusCode: 422, statusMessage: 'BUSINESS_RULE_VIOLATION', data: { code: 'BUSINESS_RULE_VIOLATION', message: 'Data pengguna atau cakupan akses tidak memenuhi aturan.' } })
+    if (beginError && ['22023', '23503', '23514'].includes(errorCode(beginError))) {
+      throw createError({
+        statusCode: 422,
+        statusMessage: 'BUSINESS_RULE_VIOLATION',
+        data: { code: 'BUSINESS_RULE_VIOLATION', message: 'Data pengguna atau cakupan akses tidak memenuhi aturan.' },
+      })
+    }
+    throw dependencyUnavailable('Pemeriksaan provisioning belum dapat diselesaikan. Permintaan aman untuk dicoba kembali dengan Idempotency-Key yang sama.')
   }
 
-  const sagaId = (beginData as { saga_id: string }).saga_id
-  const invitation = await service.auth.admin.inviteUserByEmail(payload.email, {
-    data: {
-      username: payload.username,
-      full_name: payload.full_name,
-    },
-  }).catch(() => ({ data: null, error: new Error('AUTH_INVITE_OUTCOME_UNKNOWN') }))
+  let invitedUser: InvitedIdentity | null = null
+  let invitationFailed = false
+  try {
+    const { data, error } = await service.auth.admin.inviteUserByEmail(payload.email, {
+      data: {
+        username: payload.username,
+        full_name: payload.full_name,
+      },
+    })
+    if (error || !data.user?.id) {
+      invitationFailed = true
+    } else {
+      invitedUser = {
+        id: data.user.id,
+        email: data.user.email || null,
+      }
+    }
+  } catch {
+    invitationFailed = true
+  }
 
-  const invitedUser = invitation.data?.user
-  if (invitation.error || !invitedUser?.id || invitedUser.email?.trim().toLowerCase() !== payload.email) {
-    await requireReconciliation(event, service, sagaId, invitedUser?.id || null, 'AUTH_INVITE_OUTCOME_UNKNOWN')
+  if (invitationFailed || !invitedUser || invitedUser.email?.trim().toLowerCase() !== payload.email) {
+    await markForReconciliation(event, service, sagaId, invitedUser?.id || null, 'AUTH_INVITE_OUTCOME_UNKNOWN')
     throw createError({
       statusCode: 503,
       statusMessage: 'RECONCILIATION_REQUIRED',
@@ -157,12 +242,18 @@ export async function provisionUserAccount(
     })
   }
 
-  const { error: inviteRecordError } = await service.rpc('record_user_provisioning_auth_invite', {
-    p_saga_id: sagaId,
-    p_auth_user_id: invitedUser.id,
-  })
-  if (inviteRecordError) {
-    await requireReconciliation(event, service, sagaId, invitedUser.id, 'AUTH_ID_PERSIST_FAILED')
+  let inviteRecordFailed = false
+  try {
+    const { error } = await service.rpc('record_user_provisioning_auth_invite', {
+      p_saga_id: sagaId,
+      p_auth_user_id: invitedUser.id,
+    })
+    inviteRecordFailed = Boolean(error)
+  } catch {
+    inviteRecordFailed = true
+  }
+  if (inviteRecordFailed) {
+    await markForReconciliation(event, service, sagaId, invitedUser.id, 'AUTH_ID_PERSIST_FAILED')
     throw createError({
       statusCode: 503,
       statusMessage: 'RECONCILIATION_REQUIRED',
@@ -170,12 +261,26 @@ export async function provisionUserAccount(
     })
   }
 
-  const { data: completed, error: completeError } = await service.rpc('complete_user_provisioning', {
-    p_saga_id: sagaId,
-    p_response_meta: meta(event),
-  })
-  if (completeError || !completed || typeof completed !== 'object') {
-    await requireReconciliation(event, service, sagaId, invitedUser.id, 'PROFILE_COMMIT_FAILED')
+  let completed: unknown = null
+  let completionFailed = false
+  try {
+    const result = await service.rpc('complete_user_provisioning', {
+      p_saga_id: sagaId,
+      p_response_meta: meta(event),
+    })
+    completed = result.data
+    completionFailed = Boolean(result.error)
+  } catch {
+    completionFailed = true
+  }
+
+  const completedData = completed && typeof completed === 'object' && 'data' in completed
+    && completed.data && typeof completed.data === 'object'
+    ? completed.data as Record<string, unknown>
+    : null
+
+  if (completionFailed || !completedData || typeof completedData.id !== 'string') {
+    await markForReconciliation(event, service, sagaId, invitedUser.id, 'PROFILE_COMMIT_FAILED')
     throw createError({
       statusCode: 503,
       statusMessage: 'RECONCILIATION_REQUIRED',
@@ -183,19 +288,8 @@ export async function provisionUserAccount(
     })
   }
 
-  const result = completed as { data?: { id?: unknown } }
-  if (typeof result.data?.id !== 'string') {
-    await requireReconciliation(event, service, sagaId, invitedUser.id, 'PROFILE_RESPONSE_INVALID')
-    throw createError({
-      statusCode: 503,
-      statusMessage: 'RECONCILIATION_REQUIRED',
-      data: { code: 'RECONCILIATION_REQUIRED', message: 'Hasil provisioning belum dapat diverifikasi. Perlu rekonsiliasi admin.' },
-    })
-  }
-
   setResponseStatus(event, 201)
-  setHeader(event, 'Location', `/api/v1/users/${result.data.id}`)
+  setHeader(event, 'Location', `/api/v1/users/${completedData.id}`)
   setHeader(event, 'Cache-Control', 'no-store')
   return completed
 }
-
