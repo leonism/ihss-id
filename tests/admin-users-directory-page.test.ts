@@ -102,6 +102,7 @@ describe('user directory page', () => {
     expect(fetch.mock.calls.filter(([url]) => url === '/api/v1/regions')).toHaveLength(21)
     expect(root.querySelector('#user-region option[value="r21"]')).not.toBeNull()
 
+    await setValue(root, '#user-facility', 'f1')
     await setValue(root, '#user-facility-search', 'PKM-02')
     root.querySelector('#user-facility-next')?.dispatchEvent(new Event('click', { bubbles: true }))
     await flush()
