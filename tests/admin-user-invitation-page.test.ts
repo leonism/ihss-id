@@ -50,7 +50,7 @@ beforeEach(async () => {
   })
   app = Vue.createApp(component)
   app.provide(Vue.ssrContextKey, { modules: new Set() })
-  app.component('NuxtLink', { template: '<a><slot /></a>' })
+  app.component('NuxtLink', { props: ['to'], template: '<a :href="to"><slot /></a>' })
   app.mount(root)
   await Vue.nextTick()
   await new Promise(resolve => setTimeout(resolve, 0))
@@ -90,8 +90,11 @@ describe('invitation form behavior', () => {
     const next = root.querySelector('#facility-next') as HTMLButtonElement
     next.click()
     await Vue.nextTick()
-    const pageTwoFacility = root.querySelector('input[type="checkbox"][value="f2"]') as HTMLInputElement
-    expect(pageTwoFacility).not.toBeNull()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await Vue.nextTick()
+    const pageTwoFacility = [...root.querySelectorAll('input[type="checkbox"]')]
+      .find(element => (element as HTMLInputElement).value === 'f2') as HTMLInputElement | undefined
+    expect(pageTwoFacility).toBeDefined()
     pageTwoFacility.checked = true
     pageTwoFacility.dispatchEvent(new Event('change', { bubbles: true }))
     await Vue.nextTick()
@@ -143,6 +146,6 @@ describe('invitation form behavior', () => {
     expect(root.textContent).toContain('Previous invitation status is uncertain')
     expect((root.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(true)
     expect([...root.querySelectorAll('button')].some(button => button.textContent?.includes('Start a new request'))).toBe(false)
-    expect(root.querySelector('a[href="/admin/users/reconciliations"]')).not.toBeNull()
+    expect([...root.querySelectorAll('a')].some(link => link.getAttribute('href') === '/admin/users/reconciliations')).toBe(true)
   })
 })
