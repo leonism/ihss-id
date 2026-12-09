@@ -90,6 +90,7 @@ describe('updateUserProfile', () => {
     vi.clearAllMocks()
     mocks.getHeader.mockReturnValue(profileEtag(current.updated_at))
     mocks.setHeader.mockImplementation(() => undefined)
+    vi.stubGlobal('setHeader', mocks.setHeader)
   })
 
   afterEach(() => vi.unstubAllGlobals())
