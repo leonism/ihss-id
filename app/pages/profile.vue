@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import type { AuthSession } from '../composables/useAuth'
-
-definePageMeta({ middleware: ['auth'] })
-
 type Profile = {
   id: string
   username: string
@@ -76,7 +72,7 @@ async function saveProfile() {
 
   saving.value = true
   try {
-    const response = await $fetch<{ success: boolean; data: Profile }>('/api/v1/users/me', {
+    const response = await $fetch.raw<{ success: boolean; data: Profile }>('/api/v1/users/me', {
       method: 'PATCH',
       body: {
         full_name: normalizedName,
@@ -87,16 +83,20 @@ async function saveProfile() {
         'x-csrf-token': useCookie('ihss_csrf').value || '',
       },
     })
-    profile.value = response.data
-    fullName.value = response.data.full_name
-    phone.value = response.data.phone || ''
+    const updatedProfile = response._data?.data
+    const updatedEtag = response.headers.get('etag') || ''
+    if (!updatedProfile || !updatedEtag) {
+      await loadProfile()
+      successMessage.value = 'Profil berhasil diperbarui.'
+      return
+    }
+    profile.value = updatedProfile
+    etag.value = updatedEtag
+    fullName.value = updatedProfile.full_name
+    phone.value = updatedProfile.phone || ''
     initialFullName.value = fullName.value
     initialPhone.value = phone.value
-    // The PATCH response ETag is read with raw fetch to preserve the new version.
-    const refreshed = await $fetch.raw<{ success: boolean; data: Profile }>('/api/v1/users/me')
-    etag.value = refreshed.headers.get('etag') || ''
-    profile.value = refreshed._data?.data || response.data
-    if (session.value) session.value.user.full_name = response.data.full_name
+    if (session.value) session.value.user.full_name = updatedProfile.full_name
     successMessage.value = 'Profil berhasil diperbarui.'
   } catch (error: any) {
     if (error?.statusCode === 409 || error?.status === 409) {
