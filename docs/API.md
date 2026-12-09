@@ -915,7 +915,7 @@ Module: PRD N.14. Permissions: `reference.read`, `facility.manage`, `category.ma
 | # | Endpoint | Status | Permission | Body / query |
 |---|---|---|---|---|
 | O1 | `GET /regions` | S | `reference.read` | `province_code`, `city_code`, `q` |
-| O2 | `GET /facilities` | S | `reference.read` | `region_id`, `facility_type`, `is_active`, `q`, `sort` (`name`, `facility_code`) |
+| O2 | `GET /facilities` | S | `reference.read` | `region_id`, `facility_type`, `is_active`, `q`, `sort` (`name`, `facility_code`), `ids` (up to 100 UUIDs) |
 | O3 | `GET /facilities/{id}` | S | `reference.read` | — |
 | O4 | `POST /facilities` | S | `facility.manage` | facility fields |
 | O5 | `PATCH /facilities/{id}` | S | `facility.manage` | `name`, `address`, `phone`, `email`, `aspak_code`, `facility_type`, `region_id`, `is_active` |
@@ -928,6 +928,7 @@ Module: PRD N.14. Permissions: `reference.read`, `facility.manage`, `category.ma
 - **O1 and O2 implemented:** Both require `reference.read` and query with the caller's session JWT, never the service role. Region RLS exposes seeded regions to active users; facility RLS limits results to the caller's permitted facilities. No geography completeness is implied (OD-03).
 - **O1 response:** paginated rows with `id`, `province_name`, `province_code`, `city_name`, `city_code`, `district_name`, `district_code`. Filters `province_code` and `city_code` require 2 and 4 digits respectively; `q` searches province and city names. Order is `province_name`, then `id`, ascending.
 - **O2 response:** paginated rows with `id`, `facility_code`, `name`, `facility_type`, `region_id`, `is_active`. `region_id` must be a UUID; `facility_type` uses the O4 enum; `is_active` is `true` or `false`. `q` searches name and facility code. Sort defaults to `name`; `name`, `facility_code`, and their `-` descending forms are supported, with `id` ascending as tie-breaker.
+- **O2 selected-ID lookup:** optional `ids` accepts a comma-separated list of 1–100 unique UUIDs and applies an `id IN (...)` filter using the same caller-JWT/RLS query. It is intended to restore labels for previously selected facilities when a paginated picker moves to another page. It does not bypass facility RLS, grant access, or permit inactive facilities to be newly assigned.
 - **O1/O2 query rules:** `page` defaults to 1 (maximum 1,000,000); `page_size` defaults to 25 (maximum 100). `q` is trimmed and must contain 1–100 Unicode letters, numbers, spaces, `.`, `+`, or `-`. Unknown parameters, repeated values, and invalid filters return `400 VALIDATION_ERROR`. Database failures return `503 DEPENDENCY_UNAVAILABLE`.
 
 - **O4 validation:** `facility_code` unique; `region_id` required and must exist; `facility_type` in `PUSKESMAS`, `RSUD`, `RSIA`, `RS_RUJUKAN`, `KLINIK`; `aspak_code` unique when present.
