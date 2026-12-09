@@ -445,7 +445,7 @@ All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, wh
 | B1 | `GET /users` | S | `user.read` | `role`, `facility_id`, `region_id`, `is_active`, `q`, `sort` (`full_name`, `created_at`), pagination |
 | B2 | `POST /users` | S | `user.create` | profile fields below |
 | B3 | `GET /users/{id}` | S | `user.read` | — |
-| B4 | `PATCH /users/{id}` | S | `user.update` | `full_name`, `phone`, `email` |
+| B4 | `PATCH /users/{id}` | S | `user.update` | `full_name`, `phone` only; email change requires a separate verified Auth email-change workflow |
 | B5 | `PUT /users/{id}/role` | S | `user.role.assign` | `{ "role_name": "...", "reason": "..." }` |
 | B6 | `PUT /users/{id}/scope` | S | `user.scope.assign` | `{ "facility_id": null, "region_id": null, "jurisdiction_ids": [], "assignment_facility_ids": [], "reason": "..." }` |
 | B7 | `POST /users/{id}/deactivate` | S | `user.deactivate` | `{ "reason": "..." }` |
@@ -465,12 +465,31 @@ All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, wh
 
 - **Path:** UUID application profile ID.
 - **Authorization:** `user.read`; the caller JWT and RLS are authoritative. An inaccessible or absent profile returns `404 NOT_FOUND`.
-- **Response:** safe profile DTO plus jurisdiction and engineer-facility assignment summaries. The response carries a weak ETag derived from `updated_at`.
+- **Response:** safe profile DTO plus jurisdiction and engineer-facility assignment summaries. The response carries a strong ETag containing the exact `updated_at` value for safe optimistic concurrency.
 
 ### B10 `GET /users/me`
 
 - **Authorization:** authenticated active user; own profile only. No elevated user-administration permission is required.
-- **Response:** safe current profile DTO plus the caller's jurisdiction and engineer-facility assignment summaries. Uses the caller JWT and existing self-read RLS policies; no service-role read.
+- **Response:** safe current profile DTO plus the caller's jurisdiction and engineer-facility assignment summaries. Uses the caller JWT and existing self-read RLS policies; no service-role read. Returns a strong ETag containing the exact `updated_at` value.
+
+### B4 `PATCH /users/{id}`
+
+- **Authorization:** `user.update`; Platform Admin only. The acting admin cannot use this route to update their own account; use B9 instead.
+- **Headers:** CSRF and `If-Match` required. The value must exactly match the strong ETag from B3. Missing precondition is `400 VALIDATION_ERROR`; stale version is `409 CONFLICT`.
+- **Body:** one or both of `full_name` (1-200 characters) and `phone` (valid phone string or `null` to clear). Unknown fields are rejected. Email, username, Auth identity, role, facility/region scope, active and first-login fields are not editable here.
+- **Concurrency:** the update is a database compare-and-swap on `updated_at`; a concurrent update returns `409 CONFLICT` without overwriting the newer profile.
+- **Data access:** uses the caller JWT and RLS. No service-role database update.
+- **Audit:** one row-trigger-generated `UPDATE` audit record. No duplicate manual audit row.
+- **Email changes:** deferred until an Auth-provider confirmation workflow can synchronize the verified identity and application profile without temporary identity mismatch.
+
+### B9 `PATCH /users/me`
+
+- **Authorization:** authenticated active user with `profile.update`; own profile only.
+- **Headers:** CSRF and `If-Match` required. The value must exactly match the strong ETag from B10. Stale versions return `409 CONFLICT`.
+- **Body:** `full_name` and/or `phone` only. `phone: null` clears the phone number. Unknown fields, including email, role, scope and account status, are rejected.
+- **Concurrency:** database compare-and-swap on `updated_at`; no lost update.
+- **Data access:** caller JWT and RLS. Authenticated database column grants expose UPDATE only on `full_name` and `phone`.
+- **Audit:** one trigger-generated row. No service-role update.
 
 ### B2 `POST /users`
 
