@@ -401,14 +401,36 @@ def eval_findings(data, mode):
     # F-14
     parent = pols_for(policies,'audit','logs')
     audit_parent_exists = table_security_for(data.get('table_security', []), 'audit', 'logs') is not None
-    broad = [p for p in parent if p.get('cmd') in ('SELECT','ALL') and str(p.get('permissive','')).upper() == 'PERMISSIVE' and str(p.get('qual') or '').strip().lower() in ('true','(true)')]
+    broad = [
+        p for p in parent
+        if p.get('cmd') in ('SELECT','ALL')
+        and str(p.get('permissive','')).upper() == 'PERMISSIVE'
+        and str(p.get('qual') or '').strip().lower() in ('true','(true)')
+    ]
+    scoped_select = [
+        p for p in parent
+        if p.get('cmd') in ('SELECT','ALL')
+        and str(p.get('qual') or '').strip().lower() not in ('','true','(true)')
+    ]
+    known_exposure = len(broad) > 0
+    sufficient_policy_evidence = len(parent) > 0
     out.append({
         'id':'F-14','title':'Permissive audit.logs parent policy',
         'expected_baseline':'broad permissive parent SELECT policy may exist',
-        'expected_remediated':'no broad permissive true policy; scoped policy only',
-        'observed':{'parent_exists':audit_parent_exists,'parent_policies':parent,'broad_true_policies':broad},
-        'status':status_for(mode, baseline_exposed=len(broad)>0, remediated_ok=len(broad)==0, not_verified=not audit_parent_exists),
-        'limitations':'Policy semantics inspected; no data rows returned.',
+        'expected_remediated':'no broad permissive true policy; at least one scoped SELECT policy remains',
+        'observed':{
+            'parent_exists':audit_parent_exists,
+            'parent_policies':parent,
+            'broad_true_policies':broad,
+            'scoped_select_policies':scoped_select
+        },
+        'status':status_for(
+            mode,
+            baseline_exposed=known_exposure,
+            remediated_ok=(not known_exposure and len(scoped_select)>0),
+            not_verified=(not audit_parent_exists or not sufficient_policy_evidence)
+        ),
+        'limitations':'Policy commands, permissive/restrictive semantics, role scope, USING and WITH CHECK are inventoried. Row-level authorization is not executed.',
         'manual_required':False
     })
 
