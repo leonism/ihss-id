@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(17);
+SELECT plan(22);
 
 SELECT ok(
   (SELECT c.relrowsecurity
@@ -75,6 +75,43 @@ SELECT ok(
 SELECT ok(
   NOT has_function_privilege('authenticated', 'private.current_audit_actor_id()', 'EXECUTE'),
   'authenticated clients cannot call the service audit actor resolver'
+);
+
+
+SELECT ok(
+  NOT (SELECT p.prosecdef
+         FROM pg_catalog.pg_proc p
+        WHERE p.oid = 'public.begin_user_provisioning(uuid,uuid,uuid,jsonb)'::regprocedure),
+  'begin provisioning runs as invoker with service-role checks'
+);
+SELECT ok(
+  NOT (SELECT p.prosecdef
+         FROM pg_catalog.pg_proc p
+        WHERE p.oid = 'public.record_user_provisioning_auth_invite(uuid,uuid)'::regprocedure),
+  'Auth invitation recording runs as invoker'
+);
+SELECT ok(
+  NOT (SELECT p.prosecdef
+         FROM pg_catalog.pg_proc p
+        WHERE p.oid = 'public.mark_user_provisioning_reconciliation(uuid,uuid,text)'::regprocedure),
+  'reconciliation writes run as invoker'
+);
+SELECT ok(
+  NOT (SELECT p.prosecdef
+         FROM pg_catalog.pg_proc p
+        WHERE p.oid = 'public.complete_user_provisioning(uuid,jsonb)'::regprocedure),
+  'profile completion runs as invoker'
+);
+SELECT ok(
+  (SELECT p.prosecdef
+     FROM pg_catalog.pg_proc p
+    WHERE p.oid = 'public.list_user_provisioning_reconciliations()'::regprocedure)
+  AND pg_catalog.position(
+    'is_active_app_user' IN pg_catalog.pg_get_functiondef(
+      'public.list_user_provisioning_reconciliations()'::regprocedure
+    )
+  ) > 0,
+  'privileged reconciliation listing is definer-guarded by active Platform Admin checks'
 );
 
 SELECT * FROM finish();
