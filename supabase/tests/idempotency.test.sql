@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(27);
+SELECT plan(29);
 
 CREATE TEMP TABLE idempotency_test_results (
   name text PRIMARY KEY,
@@ -52,6 +52,30 @@ SELECT throws_ok(
   '23514',
   'new row for relation "api_idempotency_records" violates check constraint "api_idempotency_response_state_consistent"',
   'non-COMPLETED row cannot retain a response body or response status'
+);
+
+SELECT throws_ok(
+  $sql$SELECT public.claim_api_idempotency_key(
+    'a1111111-1111-4111-8111-111111111111',
+    'users.create.v1',
+    repeat('k', 65),
+    repeat('a', 64)
+  )$sql$,
+  '22023',
+  'IDEMPOTENCY_KEY_INVALID',
+  'database rejects idempotency keys longer than the API contract'
+);
+
+SELECT throws_ok(
+  $sql$SELECT public.claim_api_idempotency_key(
+    'a1111111-1111-4111-8111-111111111111',
+    'users.create.v1',
+    'short-1',
+    repeat('a', 64)
+  )$sql$,
+  '22023',
+  'IDEMPOTENCY_KEY_INVALID',
+  'database rejects idempotency keys shorter than the API contract'
 );
 
 INSERT INTO idempotency_test_results(name, result)
