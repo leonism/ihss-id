@@ -628,7 +628,7 @@ Explicit lifecycle transition history for equipment. Complements `audit_log` wit
 | from_status | VARCHAR(50) | | Previous status (NULL on initial) |
 | to_status | VARCHAR(50) | NOT NULL | New status |
 | reason | TEXT | | Required for decommission/maintenance/manual override |
-| reference_type | VARCHAR(50) | | TICKET/PM/HANDOVER/DISTRIBUTION/SYSTEM |
+| reference_type | VARCHAR(50) | | DISTRIBUTION/FUNCTIONAL_TEST/TRAINING/HANDOVER/PM/TICKET; NULL when no source record applies |
 | reference_id | UUID | | Related record |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Transition timestamp |
 

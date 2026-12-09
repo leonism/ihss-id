@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(17);
+SELECT plan(19);
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000005';
 SET LOCAL request.jwt.claim.role = 'authenticated';
@@ -47,13 +47,35 @@ SELECT throws_ok($sql$
 $sql$, '42501', NULL, 'authenticated caller cannot bypass the guarded lifecycle RPC');
 
 SELECT lives_ok($sql$
+  DO $fixture$
+  BEGIN
+    INSERT INTO public.distributions (
+      id, batch_code, resi_number, facility_id, dispatch_date, created_by
+    ) VALUES (
+      '50000000-0000-0000-0000-000000000001',
+      'BATCH-UAT-001',
+      'RESI-UAT-001',
+      '20000000-0000-0000-0000-000000000001',
+      CURRENT_DATE,
+      'a1000000-0000-0000-0000-000000000005'
+    );
+    INSERT INTO public.distribution_items (distribution_id, equipment_id)
+    VALUES (
+      '50000000-0000-0000-0000-000000000001',
+      '40000000-0000-0000-0000-000000000001'
+    );
+  END
+  $fixture$;
+$sql$, 'distribution reference fixture is linked to the equipment');
+
+SELECT lives_ok($sql$
   SELECT * FROM public.transition_equipment(
     '40000000-0000-0000-0000-000000000001',
     'ON_DELIVERY',
     NULL,
     (SELECT updated_at FROM public.equipment WHERE id = '40000000-0000-0000-0000-000000000001'),
-    NULL,
-    NULL
+    'DISTRIBUTION',
+    '50000000-0000-0000-0000-000000000001'
   )
 $sql$, 'valid lifecycle transition succeeds through the guarded RPC');
 
@@ -69,15 +91,30 @@ SELECT is(
   'one lifecycle transition creates exactly one history row'
 );
 
-SELECT ok(
-  EXISTS (
-    SELECT 1 FROM public.audit_log
+SELECT is(
+  (SELECT COALESCE(reference_type, '') || ':' || COALESCE(reference_id::text, '')
+     FROM public.equipment_status_history
+    WHERE equipment_id = '40000000-0000-0000-0000-000000000001'
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1),
+  'DISTRIBUTION:50000000-0000-0000-0000-000000000001',
+  'status history persists the validated source reference'
+);
+
+-- Operational audit rows are hidden from non-super-admin application roles.
+-- Inspect the persisted trigger result as the migration owner, not by weakening RLS.
+RESET ROLE;
+SELECT is(
+  (SELECT count(*)::int FROM public.audit_log
     WHERE table_name = 'equipment'
       AND record_id = '40000000-0000-0000-0000-000000000001'
-      AND action = 'STATUS_CHANGE'
-  ),
-  'equipment status update is audited as a status change'
+      AND action = 'STATUS_CHANGE'),
+  1,
+  'equipment status update is audited exactly once as a status change'
 );
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000005';
+SET LOCAL request.jwt.claim.role = 'authenticated';
 
 SELECT throws_ok($sql$
   SELECT * FROM public.transition_equipment(
