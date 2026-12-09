@@ -139,15 +139,17 @@ BEGIN
         USING ERRCODE = '42501';
     END IF;
 
-    IF TG_OP = 'UPDATE' AND NEW.role_id IS DISTINCT FROM OLD.role_id THEN
-      IF actor_user_id = OLD.id THEN
-        RAISE EXCEPTION 'USER_ROLE_SELF_CHANGE_FORBIDDEN'
-          USING ERRCODE = '42501';
-      END IF;
+    IF TG_OP = 'UPDATE' THEN
+      IF NEW.role_id IS DISTINCT FROM OLD.role_id THEN
+        IF actor_user_id = OLD.id THEN
+          RAISE EXCEPTION 'USER_ROLE_SELF_CHANGE_FORBIDDEN'
+            USING ERRCODE = '42501';
+        END IF;
 
-      IF NOT private.current_is_super_admin() THEN
-        RAISE EXCEPTION 'SUPER_ADMIN_REQUIRED'
-          USING ERRCODE = '42501';
+        IF NOT private.current_is_super_admin() THEN
+          RAISE EXCEPTION 'SUPER_ADMIN_REQUIRED'
+            USING ERRCODE = '42501';
+        END IF;
       END IF;
     END IF;
   END IF;
