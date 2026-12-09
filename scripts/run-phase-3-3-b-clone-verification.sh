@@ -115,7 +115,6 @@ import stat
 import sys
 from pathlib import Path
 
-source, destination, host, port, database, username = map(Path, sys.argv[1:3]) + [] if False else (None,)*6
 source = Path(sys.argv[1])
 destination = Path(sys.argv[2])
 host, port, database, username = sys.argv[3:7]

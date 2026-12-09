@@ -12,12 +12,20 @@ SET LOCAL idle_in_transaction_session_timeout = '30s';
 SET LOCAL client_min_messages = warning;
 
 -- Enforce identity inside this exact read-only probe connection.
-SELECT CASE
-  WHEN current_database() = :'verified_db'
-   AND current_user = :'verified_user'
-   AND current_setting('server_version_num')::int / 10000 = 17
-  THEN 1 ELSE 1 / 0
-END AS identity_verified;
+SELECT (
+  current_database() = :'verified_db'
+  AND current_user = :'verified_user'
+  AND current_setting('server_version_num')::int BETWEEN 170000 AND 179999
+) AS identity_matches
+\gset
+\if :identity_matches
+\else
+  \echo 'Clone verification target identity mismatch; stopping before probes.'
+  SELECT current_database() AS actual_database,
+         current_user AS actual_user,
+         current_setting('server_version') AS actual_server_version;
+  \quit 1
+\endif
 
 -- Build structured report as one JSON object.
 WITH
@@ -134,16 +142,16 @@ object_privileges AS (
         WHEN 'm' THEN 'materialized view' WHEN 'p' THEN 'partitioned table'
         WHEN 'r' THEN 'table' ELSE 'relation' END AS object_type,
       c.relowner AS owner_oid, c.relacl AS acl,
-      CASE WHEN c.relkind='S' THEN 'S' ELSE 'r' END AS acl_type,
+      CASE WHEN c.relkind='S' THEN 'S'::"char" ELSE 'r'::"char" END AS acl_type,
       false AS security_definer
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname IN ('public','audit')
     UNION ALL
-    SELECT n.nspname, '<schema>', 'schema', n.nspowner, n.nspacl, 'n', false
+    SELECT n.nspname, '<schema>', 'schema', n.nspowner, n.nspacl, 'n'::"char", false
     FROM pg_namespace n WHERE n.nspname IN ('public','audit')
     UNION ALL
     SELECT n.nspname, p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
-      'function', p.proowner, p.proacl, 'f', p.prosecdef
+      'function', p.proowner, p.proacl, 'f'::"char", p.prosecdef
     FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
     WHERE n.nspname IN ('public','audit')
   ) o
