@@ -140,7 +140,7 @@ describe('invitation form behavior', () => {
     app.unmount()
     app = Vue.createApp(component)
     app.provide(Vue.ssrContextKey, { modules: new Set() })
-    app.component('NuxtLink', { template: '<a><slot /></a>' })
+    app.component('NuxtLink', { props: ['to'], template: '<a :href="to"><slot /></a>' })
     app.mount(root)
     await Vue.nextTick()
     expect(root.textContent).toContain('Previous invitation status is uncertain')
