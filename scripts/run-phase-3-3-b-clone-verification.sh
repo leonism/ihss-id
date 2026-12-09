@@ -31,4 +31,5 @@ command -v node >/dev/null 2>&1||fail "Node.js is required." 9
 node "$ROOT/scripts/phase-3-3-d-evidence.mjs" verify-approval --manifest "$APP" --signature "$APP_SIG" --trusted-public-key "$KEY" --trusted-fingerprint "$FP" --source-ref "uitozuuuvypkqdnslsij" --target-ref "$REF" --region "$REGION" --scope "$SCOPE" >/dev/null||fail "Signed owner approval failed." 10
 node "$ROOT/scripts/phase-3-3-d-evidence.mjs" verify-provenance --manifest "$PROV" --signature "$PROV_SIG" --trusted-public-key "$KEY" --trusted-fingerprint "$FP" --source-ref "uitozuuuvypkqdnslsij" --target-ref "$REF" --region "$REGION" >/dev/null||fail "Signed clone provenance failed." 10
 python3 "$ROOT/scripts/validate-clone-provenance.py" --manifest "$PROV" --expected-clone-ref "$REF" --source-project-ref "uitozuuuvypkqdnslsij" >/dev/null||fail "Legacy provenance structural check failed." 10
+export IHSS_PHASE_3_3_D_VERIFIED=1
 exec bash "$ROOT/scripts/run-phase-3-3-b-clone-verification-internal.sh"

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[[ "${IHSS_PHASE_3_3_D_VERIFIED:-}" == "1" ]] || { printf '%s\n' 'ERROR: invoke the signed public clone-verification entry point.' >&2; exit 9; }
 set -Eeuo pipefail
 set +x
 
