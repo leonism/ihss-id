@@ -178,8 +178,9 @@ def eval_findings(data, mode):
     privileged_memberships = [
         membership for membership in (role_memberships or [])
         if str(membership.get('member','')).lower() in ('anon','authenticated')
-        and str(membership.get('granted_role','')).lower() in ('service_role','supabase_admin','postgres')
     ]
+    # The repository has no owner-approved effective-grant matrix yet.
+    approved_acl_matrix = bool(data.get('approved_acl_matrix', False))
     out.append({
         'id':'F-05','title':'Excessive grants and privileges',
         'expected_baseline':'excessive grants to anon/authenticated/PUBLIC may exist across object types',
@@ -190,12 +191,18 @@ def eval_findings(data, mode):
             'database_privileges':database_privileges or [],
             'role_memberships':role_memberships or [],
             'privileged_untrusted_memberships':privileged_memberships,
+            'approved_acl_matrix':approved_acl_matrix,
             'dangerous_grant_count':len(dangerous),
             'dangerous_grants_sample':dangerous[:40]
         },
-        'status':status_for(mode, baseline_exposed=len(dangerous)>0 or len(privileged_memberships)>0, remediated_ok=complete and len(dangerous)==0 and len(privileged_memberships)==0, not_verified=not complete),
-        'limitations':'Explicit ACL and default-privilege evidence is inventoried. Role membership inheritance and behavioral authorization are not executed; function trust is also assessed under F-07/F-08.',
-        'manual_required':not complete
+        'status':status_for(
+            mode,
+            baseline_exposed=len(dangerous)>0 or len(privileged_memberships)>0,
+            remediated_ok=complete and approved_acl_matrix and len(dangerous)==0 and len(privileged_memberships)==0,
+            not_verified=(not complete or not approved_acl_matrix)
+        ),
+        'limitations':'Explicit relation, sequence, schema, routine, database and default-privilege ACLs are inventoried. An owner-approved effective-grant matrix is not present, and transitive role inheritance/behavioral authorization are not certified.',
+        'manual_required':(not complete or not approved_acl_matrix)
     })
 
     # F-06: assess the parent and all dynamically discovered children.
@@ -407,8 +414,27 @@ def summarize(findings):
 def validate_report(report):
     expected_ids = [f'F-{number:02d}' for number in range(1, 15)]
     valid_statuses = {'PASS','FAIL','BASELINE_EXPOSURE','MANUAL_REQUIRED','NOT_APPLICABLE','NOT_VERIFIED'}
+    required_top = (
+        'schema_version','harness_version','commit_sha','timestamp_utc','mode',
+        'execution_mode','project_ref','verified_host','verified_db',
+        'postgresql_server_version_num','provenance_sha256','findings','summary','overall'
+    )
+    if any(key not in report for key in required_top):
+        raise ValueError('report is missing a required top-level field')
     if report.get('mode') not in ('baseline','remediated'):
         raise ValueError('invalid verification mode')
+    if report.get('execution_mode') != 'read_only':
+        raise ValueError('unexpected execution mode')
+    if int(report.get('postgresql_server_version_num', 0)) // 10000 != 17:
+        raise ValueError('report must record PostgreSQL major version 17')
+    import re
+    if not re.fullmatch(r'[a-z0-9]{20}', str(report.get('project_ref',''))):
+        raise ValueError('invalid project reference in report')
+    if report.get('verified_host') != f"db.{report['project_ref']}.supabase.co":
+        raise ValueError('report host/reference identity mismatch')
+    if not (re.fullmatch(r'[0-9a-f]{64}', str(report.get('provenance_sha256',''))) or
+            (report.get('commit_sha') == 'local-synthetic' and report.get('provenance_sha256') == 'synthetic')):
+        raise ValueError('invalid provenance reference hash')
     findings = report.get('findings')
     if not isinstance(findings, list) or len(findings) != 14:
         raise ValueError('report must contain exactly 14 finding objects')
@@ -432,9 +458,9 @@ def validate_report(report):
         raise ValueError('baseline exposures cannot yield an overall PASS')
     serialized = json.dumps(report, sort_keys=True)
     secret_patterns = (
-        r'postgres(?:ql)?://[^\\s]+',
-        r'(?i)bearer\\s+[a-z0-9._~-]{12,}',
-        r'eyJ[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}',
+        r'postgres(?:ql)?://[^\s]+',
+        r'(?i)bearer\s+[a-z0-9._~-]{12,}',
+        r'eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}',
     )
     import re
     if any(re.search(pattern, serialized) for pattern in secret_patterns):

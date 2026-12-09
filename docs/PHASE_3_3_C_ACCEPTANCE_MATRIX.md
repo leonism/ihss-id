@@ -43,3 +43,7 @@ The fixture's TLS integration uses a generated synthetic CA and certificate, a c
 
 
 F-06 now checks both `audit.logs` and every discovered child partition. Missing parent or partition evidence is `NOT_VERIFIED`, not a passing result. F-08 function signatures are matched by canonical argument types rather than names embedded in PostgreSQL's display string.
+
+
+F-05 remains `NOT_VERIFIED` in remediated mode until an owner-approved effective privilege matrix is available. The harness inventories relation, sequence, schema, routine, database and default ACLs, but it does not invent the intended access matrix.
+F-11 now includes foreign-key leading-index coverage, index validity/usage and partition-key metadata. DBA/performance sign-off remains required.

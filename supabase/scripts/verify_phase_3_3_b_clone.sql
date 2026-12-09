@@ -241,8 +241,67 @@ schema_privs AS (
 ),
 fk_index_evidence AS (
   SELECT jsonb_build_object(
-    'fk_count', (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace in (SELECT oid FROM pg_namespace WHERE nspname in ('public','audit'))),
-    'index_count', (SELECT count(*) FROM pg_indexes WHERE schemaname in ('public','audit'))
+    'fk_count', (
+      SELECT count(*) FROM pg_constraint
+      WHERE contype='f' AND connamespace IN (SELECT oid FROM pg_namespace WHERE nspname IN ('public','audit'))
+    ),
+    'foreign_keys', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'schema', ns.nspname,
+        'table', tbl.relname,
+        'constraint', con.conname,
+        'definition', pg_get_constraintdef(con.oid, true),
+        'has_valid_leading_index', EXISTS (
+          SELECT 1
+          FROM pg_index ix
+          WHERE ix.indrelid=con.conrelid
+            AND ix.indisvalid AND ix.indisready
+            AND ix.indpred IS NULL AND ix.indexprs IS NULL
+            AND ix.indnkeyatts >= cardinality(con.conkey)
+            AND (
+              SELECT array_agg(part.attnum ORDER BY part.ordinality)
+              FROM unnest(ix.indkey::smallint[]) WITH ORDINALITY AS part(attnum, ordinality)
+              WHERE part.ordinality <= cardinality(con.conkey)
+            ) = con.conkey
+        )
+      ) ORDER BY ns.nspname,tbl.relname,con.conname)
+      FROM pg_constraint con
+      JOIN pg_class tbl ON tbl.oid=con.conrelid
+      JOIN pg_namespace ns ON ns.oid=tbl.relnamespace
+      WHERE con.contype='f' AND ns.nspname IN ('public','audit')
+    ), '[]'::jsonb),
+    'indexes', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'schema', ns.nspname,
+        'table', tbl.relname,
+        'index', idx.relname,
+        'valid', ix.indisvalid,
+        'ready', ix.indisready,
+        'unique', ix.indisunique,
+        'primary', ix.indisprimary,
+        'definition', pg_get_indexdef(ix.indexrelid),
+        'scan_count', stats.idx_scan,
+        'tuples_read', stats.idx_tup_read,
+        'tuples_fetched', stats.idx_tup_fetch
+      ) ORDER BY ns.nspname,tbl.relname,idx.relname)
+      FROM pg_index ix
+      JOIN pg_class idx ON idx.oid=ix.indexrelid
+      JOIN pg_class tbl ON tbl.oid=ix.indrelid
+      JOIN pg_namespace ns ON ns.oid=tbl.relnamespace
+      LEFT JOIN pg_stat_user_indexes stats ON stats.indexrelid=ix.indexrelid
+      WHERE ns.nspname IN ('public','audit')
+    ), '[]'::jsonb),
+    'partition_keys', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'schema', ns.nspname,
+        'table', tbl.relname,
+        'partition_key', pg_get_partkeydef(tbl.oid)
+      ) ORDER BY ns.nspname,tbl.relname)
+      FROM pg_partitioned_table pt
+      JOIN pg_class tbl ON tbl.oid=pt.partrelid
+      JOIN pg_namespace ns ON ns.oid=tbl.relnamespace
+      WHERE ns.nspname IN ('public','audit')
+    ), '[]'::jsonb)
   ) AS j
 )
 SELECT jsonb_build_object(
