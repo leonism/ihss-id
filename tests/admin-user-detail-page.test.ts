@@ -4,7 +4,8 @@ import { createPageHarness, flush, setValue, clickText, okResponse } from './sup
 
 const { mount } = createPageHarness('/app/pages/admin/users/[id].vue')
 
-const facility = { id: 'f1', name: 'Puskesmas Melati', facility_code: 'PKM-01' }
+const facility = { id: 'f1', name: 'Puskesmas Melati', facility_code: 'PKM-01', is_active: true }
+const facility2 = { id: 'f2', name: 'Puskesmas Anggrek', facility_code: 'PKM-02', is_active: true }
 const region = { id: 'r1', province_code: '32', province_name: 'Jawa Barat', city_name: 'Kota Bandung', district_name: null }
 
 function baseUser(overrides: Record<string, unknown> = {}) {
@@ -53,9 +54,11 @@ function createFetch(state: {
 } = {}) {
   const current = state.user ?? baseUser()
   let etag = state.etag ?? '"1"'
-  const fetch = vi.fn(async (url: string) => {
+  const fetch = vi.fn(async (url: string, init: any = {}) => {
     if (url === '/api/v1/facilities') {
-      return { data: [facility], meta: { pagination: { page: 1, page_size: 100, total: 1, total_pages: 1 } } }
+      const page = Number(init.query?.page || 1)
+      const data = init.query?.ids ? [facility] : page === 2 ? [facility2] : [facility]
+      return { data, meta: { pagination: { page, page_size: Number(init.query?.page_size || 100), total: 51, total_pages: 2 } } }
     }
     if (url === '/api/v1/regions') {
       return { data: [region], meta: { pagination: { page: 1, page_size: 100, total: 1, total_pages: 1 } } }
@@ -94,6 +97,23 @@ function rawCalls(fetch: any): Array<[string, any]> {
 describe('user detail page', () => {
   beforeEach(() => {
     document.body.innerHTML = ''
+  })
+
+  it('selects a facility from a later page while retaining the current selection label', async () => {
+    const { fetch } = createFetch()
+    const { root } = await mountPage(fetch)
+
+    const before = root.querySelector('#admin-facility') as HTMLSelectElement
+    expect(before.querySelector('option[value="f1"]')).not.toBeNull()
+    await setValue(root, '#facility-search', 'PKM-02')
+    root.querySelector('#detail-facility-next')?.dispatchEvent(new Event('click', { bubbles: true }))
+    await flush()
+
+    const refreshedPicker = root.querySelector('#admin-facility') as HTMLSelectElement
+    expect(refreshedPicker.querySelector('option[value="f1"]')).not.toBeNull()
+    expect(refreshedPicker.querySelector('option[value="f2"]')).not.toBeNull()
+    expect(fetch.mock.calls.some(([url, init]: [string, any]) =>
+      url === '/api/v1/facilities' && init?.query?.page === 2 && init?.query?.q === 'PKM-02')).toBe(true)
   })
 
   it('loads the profile and its ETag through the caller-scoped endpoint', async () => {
@@ -141,9 +161,11 @@ describe('user detail page', () => {
     let patchCount = 0
     let conflict = true
     const serverUser = baseUser({ full_name: 'Server Name', phone: '0812' })
-    const fetch = vi.fn(async (url: string) => {
+    const fetch = vi.fn(async (url: string, init: any = {}) => {
       if (url === '/api/v1/facilities') {
-        return { data: [facility], meta: { pagination: { page: 1, page_size: 100, total: 1, total_pages: 1 } } }
+        const page = Number(init.query?.page || 1)
+        const data = init.query?.ids ? [facility] : page === 2 ? [facility2] : [facility]
+        return { data, meta: { pagination: { page, page_size: Number(init.query?.page_size || 100), total: 51, total_pages: 2 } } }
       }
       if (url === '/api/v1/regions') {
         return { data: [region], meta: { pagination: { page: 1, page_size: 100, total: 1, total_pages: 1 } } }
