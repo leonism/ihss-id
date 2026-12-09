@@ -115,9 +115,10 @@ r=json.load(open('/tmp/clone-baseline-report.json'))
 ids={f['id']:f['status'] for f in r['findings']}
 # baseline should show exposures for the known bad states
 expect={'F-01':'BASELINE_EXPOSURE','F-02':'BASELINE_EXPOSURE','F-03':'BASELINE_EXPOSURE','F-06':'BASELINE_EXPOSURE','F-07':'BASELINE_EXPOSURE','F-08':'BASELINE_EXPOSURE','F-09':'BASELINE_EXPOSURE','F-10':'MANUAL_REQUIRED','F-11':'NOT_VERIFIED','F-12':'NOT_VERIFIED','F-13':'BASELINE_EXPOSURE','F-14':'BASELINE_EXPOSURE'}
-# F-04/F-05 depend on fixture specifics; assert present
+# F-04/F-05 depend on fixture specifics; assert present.
 for k,v in expect.items():
-    assert ids.get(k)==v, (k, ids.get(k), v)
+    actual=next((item for item in r['findings'] if item['id']==k), None)
+    assert ids.get(k)==v, (k, ids.get(k), v, actual)
 assert len(r['findings'])==14
 assert r['summary']['overall'] in ('NOT_SECURE_OR_INCOMPLETE','BASELINE_CAPTURED')
 # no secrets-like keys
