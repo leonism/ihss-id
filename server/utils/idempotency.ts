@@ -17,22 +17,12 @@ export type IdempotencyClaim = {
   leaseExpiresAt: string
   expiresAt: string
 }
-export type IdempotencyReplay = {
-  status: 'REPLAY'
-  recordId: string
-  responseStatus: number
-  responseBody: JsonValue
-  completedAt: string
-}
-export type IdempotencyConflict = { status: 'CONFLICT'; recordId: string }
-export type IdempotencyInProgress = { status: 'IN_PROGRESS'; recordId: string; retryAfterSeconds: number }
-export type IdempotencyReconciliationRequired = { status: 'RECONCILIATION_REQUIRED'; recordId: string; failureCode: string | null }
 export type IdempotencyDecision =
   | IdempotencyClaim
-  | IdempotencyReplay
-  | IdempotencyConflict
-  | IdempotencyInProgress
-  | IdempotencyReconciliationRequired
+  | { status: 'REPLAY'; recordId: string; responseStatus: number; responseBody: JsonValue; completedAt: string }
+  | { status: 'CONFLICT'; recordId: string }
+  | { status: 'IN_PROGRESS'; recordId: string; retryAfterSeconds: number }
+  | { status: 'RECONCILIATION_REQUIRED'; recordId: string; failureCode: string | null }
 
 export class IdempotencyStoreError extends Error {
   readonly code = 'IDEMPOTENCY_STORE_UNAVAILABLE'
@@ -112,14 +102,14 @@ function requiredString(row: Record<string, unknown>, key: string): string {
 }
 
 function rpcError(error: unknown): never {
-  // Never surface raw PostgREST messages, SQL text, or request values.
+  // Never surface raw PostgREST messages, SQL text or request values.
   void error
   throw new IdempotencyStoreError()
 }
 
 /**
- * Reserve an operation after requireIdentity() has established the actor.
- * The actor id is never accepted from the HTTP body.
+ * Call after requireIdentity(). The actor id is derived from the verified
+ * application profile and is never accepted from the HTTP body.
  */
 export async function claimIdempotency(
   event: H3Event,
