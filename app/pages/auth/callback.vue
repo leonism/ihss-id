@@ -8,25 +8,33 @@ const errorMessage = ref('')
 const processing = ref(true)
 
 onMounted(async () => {
-  const code = typeof route.query.code === 'string' ? route.query.code : ''
   const tokenHash = typeof route.query.token_hash === 'string' ? route.query.token_hash : ''
   const tokenType = typeof route.query.type === 'string' ? route.query.type : ''
+  const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const accessToken = fragment.get('access_token') || ''
+  const refreshToken = fragment.get('refresh_token') || ''
+  const authError = fragment.get('error') || ''
 
-  // Remove one-time proof from the visible URL and browser history before
-  // sending it in a same-origin POST body.
+  // Remove one-time proof and implicit-flow credentials from the visible URL
+  // and browser history before sending them in a same-origin POST body.
   await router.replace('/auth/callback')
 
   try {
+    if (authError) throw new Error('Invitation verification failed.')
     if (tokenHash && tokenType !== 'invite') {
       throw new Error('Invitation token type is invalid.')
     }
-    if (!code && !tokenHash) {
-      throw new Error('Invitation proof is missing.')
+    const hasTokenHash = Boolean(tokenHash)
+    const hasTokenPair = Boolean(accessToken && refreshToken)
+    if (hasTokenHash === hasTokenPair || Boolean(accessToken) !== Boolean(refreshToken)) {
+      throw new Error('Invitation proof is missing or incomplete.')
     }
 
     await $fetch('/api/v1/auth/invite/accept', {
       method: 'POST',
-      body: tokenHash ? { token_hash: tokenHash } : { code },
+      body: hasTokenHash
+        ? { token_hash: tokenHash }
+        : { access_token: accessToken, refresh_token: refreshToken },
     })
 
     const session = await fetchCurrentUser()
