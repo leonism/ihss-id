@@ -1,6 +1,8 @@
 # Phase 3.3-B — Remote Security Remediation Design
 
-> **Status:** Design and local implementation only. **No change was made to `uitozuuuvypkqdnslsij`.**
+> **Status:** Read-only remote design plus canonical-repository follow-up implementation. **No change was made to `uitozuuuvypkqdnslsij`.**
+
+> The 23-migration count below is the historical Phase 3.3-B audit snapshot. The canonical repository now has 24 migrations after Phase 3.3-E added 20261209010000_super_admin_lifecycle_guard.sql; the hosted 52-record migration history has not changed.
 > **Target:** existing project `ihss` — `uitozuuuvypkqdnslsij`, `ap-northeast-1`, PostgreSQL `17.11.0.003`, 28 MB.
 > **Branch:** `codex/ihss-phase-3-3-b-security-remediation`, created from `origin/main` `4df19437675ac6644ab690070dd2bc40cbadd0e0`.
 > **Evidence:** project metadata, `list_migrations`, security advisors, and SELECT-only SQL over `pg_catalog` / `information_schema` / `auth` / `storage`. Role probes ran as `BEGIN; SET LOCAL ROLE …; SELECT …; ROLLBACK;`. No DDL, DML, Auth, Storage, or configuration write was executed.
@@ -393,3 +395,10 @@ Any one triggers rollback:
 ## 12. No remote change
 
 Confirmed: no DDL, DML, `db push`, `db reset`, `migration repair`, RLS/policy/grant change, function replacement, Auth/Storage change, Cloudflare deploy, secret, or DNS change was executed against `uitozuuuvypkqdnslsij`. Every statement in this document and its companions is a proposal. Role probes ran inside `BEGIN … ROLLBACK`. No production backup was taken.
+
+
+## 13. Canonical follow-up after the original remote audit
+
+The original audit inventory is retained as historical evidence. Subsequent canonical work added the OD-13 distribution/uji-fungsi private buckets and attachment identity guard (20261207091400), signed clone/recovery evidence tooling, and the Phase 3.3-E super-admin lifecycle/role authorization migration (20261209010000). These changes are exercised in disposable clean-room CI only.
+
+Phase 3.3-E rejects direct role assignment by a non-super-admin, self-role changes, creation of a PLATFORM_ADMIN profile by an ordinary Platform Admin, invalid is_super_admin role combinations, and removal of the final active super-admin through flag, deactivation or role changes. The hosted project remains untouched; Strategy A remains an owner/security decision under OD-14.

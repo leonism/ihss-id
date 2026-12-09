@@ -1,6 +1,8 @@
 # Remote Object Reconciliation Matrix — Phase 3.3-B
 
-**Status:** Read-only investigation complete. No remote change made.
+**Status:** Historical read-only inventory complete. No remote change made.
+
+> The inventory below records the repository snapshot at the time of the original comparison (23 canonical migrations vs 52 hosted migration records). The canonical repository now has 24 migrations after Phase 3.3-E. The remote inventory figures are historical and must not be interpreted as a fresh check after that change.
 **Project:** `ihss` — `uitozuuuvypkqdnslsij` (`ap-northeast-1`, PostgreSQL `17.11.0.003`)
 **Date:** 2026-12-09
 **Method:** Supabase project metadata, migration listing, security advisor, and SELECT-only SQL against `pg_catalog`, `information_schema`, `storage`, and `auth`. One `BEGIN; SET LOCAL ROLE anon; SELECT …; ROLLBACK;` probe was used to verify effective row visibility. No DDL, DML, Auth, Storage, or configuration change was executed.

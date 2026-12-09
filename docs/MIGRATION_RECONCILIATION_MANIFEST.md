@@ -4,6 +4,8 @@
 
 **Branch:** `codex/ihss-phase-3-3-b-security-remediation` from `origin/main` `4df19437675ac6644ab690070dd2bc40cbadd0e0`.
 **Design:** [Phase 3.3-B security remediation design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md).
+
+> **Current canonical branch update (2026-12-09):** this inventory records the original 23-migration snapshot. The canonical repository now has a 24th, local-only migration, 20261209010000_super_admin_lifecycle_guard.sql (Phase 3.3-E). The previously observed hosted history remains 52 records; no remote history or object was changed.
 **Object detail:** [Remote object reconciliation](REMOTE_OBJECT_RECONCILIATION.md).
 
 ## 1. Baseline
@@ -78,7 +80,7 @@ Any history decision is a remote change requiring approval and a recorded comman
 |---|---|---|
 | 1 equivalent | 0 | no remote object matches canonical |
 | 2 remote-only legacy | 52 migrations, 10 tables, 2 views, 8 enums, 15 functions, 35 triggers, 1 bucket, 1 publication | legacy prototype |
-| 3 local-only | 23 migrations, 18 tables, 12 enums, 11 functions, 8 triggers, 7 buckets | canonical surface |
+| 3 local-only (historical inventory) | 23-migration snapshot, 18 legacy-only tables, 12 enums, 11 functions, 8 triggers, 7 buckets | historical classification; current canonical migration count is 24 after Phase 3.3-E |
 | 4 partially applied | 0 confirmed | needs per-migration replay diff |
 | 5 conflicting | 18 tables, 4 enums, 2 audit trigger families, 1 bucket | shared names, incompatible shape |
 | 6 unresolved | — | API exposed schemas, Auth config, value-level data maps |
