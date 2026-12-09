@@ -247,8 +247,8 @@ ALTER FUNCTION public.update_updated_at_column() SET search_path = pg_catalog;
 ALTER FUNCTION audit.create_monthly_partition(date) SET search_path = pg_catalog;
 -- F-09 done by schema revoke above
 -- F-13
-CREATE VIEW public.v_audit_logs WITH (security_invoker = true) AS SELECT * FROM public.audit_logs;
-CREATE VIEW public.v_dashboard_stats WITH (security_invoker = true) AS SELECT 1::int AS ok;
+CREATE OR REPLACE VIEW public.v_audit_logs WITH (security_invoker = true) AS SELECT * FROM public.audit_logs;
+CREATE OR REPLACE VIEW public.v_dashboard_stats WITH (security_invoker = true) AS SELECT 1::int AS ok;
 
 -- F-14
 DROP POLICY IF EXISTS "Authenticated users can view audit logs" ON audit.logs;
