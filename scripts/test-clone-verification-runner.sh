@@ -39,6 +39,9 @@ assert_no "verify-ca rejected" clone_verification_url_is_safe "postgresql://post
 assert_no "require rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres?sslmode=require&sslrootcert=/tmp/fake-ca.crt" "$REF"
 assert_no "disable rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres?sslmode=disable&sslrootcert=/tmp/fake-ca.crt" "$REF"
 assert_no "password in URL rejected" clone_verification_url_is_safe "postgresql://postgres:secret@${HOST}/postgres?sslmode=verify-full&sslrootcert=/tmp/fake-ca.crt" "$REF"
+assert_no "URL user delimiter rejected" clone_verification_url_is_safe "postgresql://bad%7Cuser@${HOST}/postgres?sslmode=verify-full&sslrootcert=/tmp/fake-ca.crt" "$REF"
+assert_no "URL port override rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}:6543/postgres?sslmode=verify-full&sslrootcert=/tmp/fake-ca.crt" "$REF"
+assert_no "unsupported URL parameter rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres?sslmode=verify-full&sslrootcert=/tmp/fake-ca.crt&target_session_attrs=read-write" "$REF"
 assert_no "pooler rejected" clone_verification_url_is_safe "postgresql://postgres@aws-0-ap-northeast-1.pooler.supabase.com/postgres?sslmode=verify-full&sslrootcert=/tmp/fake-ca.crt" "$REF"
 assert_no "missing sslrootcert rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres?sslmode=verify-full" "$REF"
 assert_no "generic env vars present rejected" env DATABASE_URL=x bash --noprofile --norc -c 'source scripts/lib/clone-verification-guards.sh; clone_verification_no_generic_db_env'

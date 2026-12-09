@@ -44,64 +44,57 @@ clone_verification_no_generic_db_env() {
   return 0
 }
 
-# Parses and validates URL shape. Prints "host|port|dbname|user|sslmode|sslrootcert" on success.
+# Parses the URL from stdin so a caller-supplied password-bearing URL is
+# never copied into the Python process argument list. Prints only validated,
+# non-secret connection metadata.
 clone_verification_parse_url() {
   local url="${1:-}" ref="${2:-}"
-  python3 - "$url" "$ref" <<'PY'
+  printf '%s' "$url" | python3 -c '
+import re
 import sys
 from urllib.parse import urlparse, parse_qs, unquote
 
-url, ref = sys.argv[1], sys.argv[2]
+url = sys.stdin.read()
+ref = sys.argv[1]
+if not url or any(ord(ch) < 32 or ord(ch) == 127 for ch in url):
+    sys.exit(20)
 try:
     u = urlparse(url)
+    port = u.port or 5432
 except Exception:
     sys.exit(20)
-if u.scheme not in ('postgres', 'postgresql'):
+if u.scheme not in ("postgres", "postgresql"):
     sys.exit(10)
-host = (u.hostname or '').lower()
-if not host:
-    sys.exit(11)
-if host != f'db.{ref}.supabase.co':
+host = (u.hostname or "").lower()
+if host != f"db.{ref}.supabase.co":
     sys.exit(12)
-if 'pooler' in host:
+if "pooler" in host:
     sys.exit(13)
-if u.username is None or u.username == '':
-    sys.exit(14)
-# reject password in URL
-if u.password is not None:
-    sys.exit(15)
-port = u.port or 5432
-if port < 1 or port > 65535:
+if not u.username or u.password is not None:
+    sys.exit(14 if not u.username else 15)
+username = unquote(u.username)
+if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,62}", username):
+    sys.exit(23)
+if port != 5432:
     sys.exit(16)
-path = u.path or ''
-dbname = path.lstrip('/') if path else 'postgres'
-if dbname == '':
-    dbname = 'postgres'
-if dbname != 'postgres':
+dbname = (u.path or "/postgres").lstrip("/") or "postgres"
+if dbname != "postgres":
     sys.exit(17)
-qs = parse_qs(u.query, keep_blank_values=True)
-# reject ambiguous multi-values
-for k, v in qs.items():
-    if len(v) != 1:
-        sys.exit(18)
-sslmode = (qs.get('sslmode', [''])[-1] or '').lower()
-if sslmode != 'verify-full':
-    sys.exit(19)
-# reject unsupported params that could redirect/relax
-allowed = {'sslmode', 'sslrootcert', 'connect_timeout', 'application_name'}
-bad = set(k.lower() for k in qs.keys()) - allowed
-if bad:
+query = parse_qs(u.query, keep_blank_values=True)
+if any(len(values) != 1 for values in query.values()):
+    sys.exit(18)
+if set(key.lower() for key in query) != {"sslmode", "sslrootcert"}:
     sys.exit(21)
-sslrootcert = qs.get('sslrootcert', [''])[-1]
-if not sslrootcert:
+sslmode = (query.get("sslmode", [""])[0] or "").lower()
+if sslmode != "verify-full":
+    sys.exit(19)
+sslrootcert = query.get("sslrootcert", [""])[0]
+if not sslrootcert or not sslrootcert.startswith("/"):
     sys.exit(22)
-# no userinfo tricks
-if '@' in (u.netloc.split('@')[0]) and ':' in unquote(u.netloc.split('@')[0]):
-    # password already rejected above; extra colon guard
-    pass
-print(f"{host}|{port}|{dbname}|{unquote(u.username)}|{sslmode}|{sslrootcert}")
-sys.exit(0)
-PY
+if any(ch in sslrootcert for ch in "\\r\\n\\x00"):
+    sys.exit(24)
+print(f"{host}|{port}|{dbname}|{username}|{sslmode}|{sslrootcert}")
+' "$ref"
 }
 
 
