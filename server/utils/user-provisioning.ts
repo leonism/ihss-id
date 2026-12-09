@@ -67,7 +67,7 @@ function parseJurisdictions(value: unknown): UserJurisdictionInput[] {
     throw new UserProvisioningValidationError('jurisdictions', 'must be an array of at most 500 entries')
   }
 
-  const result = value.map((item, index) => {
+  const result = value.map<UserJurisdictionInput>((item, index) => {
     const entry = record(item, `jurisdictions[${index}]`)
     for (const key of Object.keys(entry)) {
       if (!JURISDICTION_FIELDS.has(key)) {
