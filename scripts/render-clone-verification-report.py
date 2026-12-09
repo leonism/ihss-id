@@ -105,23 +105,52 @@ def eval_findings(data, mode):
     # prove the complete catalog set or administrator CRUD path. Never mark
     # the remediated state as a full pass on this evidence alone.
     products_security = table_security_for(data.get('table_security', []), 'public', 'products')
-    auth_write = bool(products_security) and any(
+    auth_write_acl = bool(products_security) and any(
         products_security.get(f'authenticated_{priv.lower()}', False)
         for priv in ('INSERT','UPDATE','DELETE')
     )
+    products_write_policies = [
+        p for p in pols_for(policies,'public','products')
+        if p.get('cmd') in ('INSERT','UPDATE','DELETE','ALL')
+        and str(p.get('permissive','')).upper() == 'PERMISSIVE'
+        and policy_applies(p,'authenticated')
+    ]
+    def grants_all_authenticated_rows(expression):
+        normalized = str(expression or '').strip().lower().replace(' ', '')
+        return normalized in ('true','(true)') or (
+            'auth.role()' in normalized and "'authenticated'" in normalized
+        )
+    broad_write_policy = any(
+        grants_all_authenticated_rows(p.get('qual'))
+        and grants_all_authenticated_rows(p.get('with_check'))
+        for p in products_write_policies
+        if p.get('cmd') in ('INSERT','UPDATE','ALL')
+    ) or any(
+        grants_all_authenticated_rows(p.get('qual'))
+        for p in products_write_policies
+        if p.get('cmd') in ('DELETE','ALL')
+    )
+    rls_disabled_for_products = bool(products_security and not products_security.get('rls_enabled', False))
+    known_write_exposure = auth_write_acl and (rls_disabled_for_products or broad_write_policy)
+    f03_insufficient = products_security is None or (
+        auth_write_acl and products_security.get('rls_enabled', False) and not broad_write_policy
+    )
     out.append({
         'id':'F-03','title':'Authenticated catalog write access',
-        'expected_baseline':'authenticated may have broad catalog write grants',
+        'expected_baseline':'authenticated may have broad catalog write grants and all-authenticated write policies',
         'expected_remediated':'all catalog writes are gated to approved administrators',
         'observed':{
             'table_security':products_security,
+            'authenticated_effective_write_acl':auth_write_acl,
             'authenticated_insert_direct_grant':has_grant(grants,'public','products','authenticated','INSERT'),
             'authenticated_update_direct_grant':has_grant(grants,'public','products','authenticated','UPDATE'),
             'authenticated_delete_direct_grant':has_grant(grants,'public','products','authenticated','DELETE'),
+            'broad_write_policy_detected':broad_write_policy,
+            'write_policies':products_write_policies,
             'policies':pols_for(policies,'public','products')
         },
-        'status':status_for(mode, baseline_exposed=auth_write, remediated_ok=False, not_verified=(products_security is None or mode=='remediated')),
-        'limitations':'Only products is currently included in the synthetic catalogue. This read-only inspection does not prove the full catalog table set or administrator CRUD behavior.',
+        'status':status_for(mode, baseline_exposed=known_write_exposure, remediated_ok=False, not_verified=(f03_insufficient or mode=='remediated')),
+        'limitations':'Only products is currently included in the synthetic catalogue. Predicate-shape inspection cannot prove all catalog tables or administrator CRUD behavior; other policy shapes remain unverified.',
         'manual_required':True
     })
 
