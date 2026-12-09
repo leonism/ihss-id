@@ -227,6 +227,7 @@ DECLARE
     'private.can_access_attachment',
     'private.guard_super_admin_flag',
     'public.validate_equipment_transition',
+    'public.transition_equipment',
     'public.write_audit_log',
     'public.storage_bucket_type_ok',
     'public.guard_file_attachment_identity'
@@ -300,6 +301,44 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='file_attachments_object_unique') THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_MISSING_CONSTRAINT: file_attachments_object_unique';
+  END IF;
+END $$;
+
+\echo 'Schema contract: equipment write-column boundaries'
+DO $$
+DECLARE
+  transition_oid oid;
+BEGIN
+  IF has_column_privilege('authenticated', 'public.equipment', 'status', 'INSERT')
+     OR has_column_privilege('authenticated', 'public.equipment', 'status', 'UPDATE')
+     OR has_column_privilege('authenticated', 'public.equipment', 'status_reason', 'INSERT')
+     OR has_column_privilege('authenticated', 'public.equipment', 'status_reason', 'UPDATE') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_EQUIPMENT_LIFECYCLE_COLUMN_GRANT';
+  END IF;
+
+  IF has_column_privilege('authenticated', 'public.equipment', 'facility_id', 'UPDATE')
+     OR has_column_privilege('authenticated', 'public.equipment', 'product_code', 'UPDATE')
+     OR has_column_privilege('authenticated', 'public.equipment', 'serial_number', 'UPDATE') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_EQUIPMENT_IMMUTABLE_COLUMN_GRANT';
+  END IF;
+
+  IF NOT has_column_privilege('authenticated', 'public.equipment', 'product_code', 'INSERT')
+     OR NOT has_column_privilege('authenticated', 'public.equipment', 'category_id', 'INSERT')
+     OR NOT has_column_privilege('authenticated', 'public.equipment', 'notes', 'UPDATE') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_EQUIPMENT_ALLOWED_COLUMN_GRANT_MISSING';
+  END IF;
+
+  SELECT p.oid INTO transition_oid
+  FROM pg_proc p
+  JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.proname = 'transition_equipment'
+    AND p.pronargs = 6;
+
+  IF transition_oid IS NULL
+     OR NOT has_function_privilege('authenticated', transition_oid, 'EXECUTE')
+     OR has_function_privilege('anon', transition_oid, 'EXECUTE') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_EQUIPMENT_TRANSITION_RPC_PRIVILEGE';
   END IF;
 END $$;
 
