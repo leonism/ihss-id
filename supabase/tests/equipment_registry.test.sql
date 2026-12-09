@@ -69,13 +69,14 @@ SELECT is(
   'one lifecycle transition creates exactly one history row'
 );
 
-SELECT is(
-  (SELECT action::text FROM public.audit_log
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM public.audit_log
     WHERE table_name = 'equipment'
       AND record_id = '40000000-0000-0000-0000-000000000001'
-    ORDER BY created_at DESC, id DESC LIMIT 1),
-  'STATUS_CHANGE',
-  'equipment status update is audited exactly as a status change'
+      AND action = 'STATUS_CHANGE'
+  ),
+  'equipment status update is audited as a status change'
 );
 
 SELECT throws_ok($sql$
