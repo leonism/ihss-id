@@ -27,9 +27,15 @@ CREATE TABLE private.api_idempotency_records (
   CONSTRAINT api_idempotency_actor_operation_key_unique
     UNIQUE (actor_user_id, operation_key, idempotency_key),
   CONSTRAINT api_idempotency_claim_state_consistent
-    CHECK ((state = 'IN_PROGRESS') = (claim_token IS NOT NULL AND lease_expires_at IS NOT NULL)),
+    CHECK (
+      (state = 'IN_PROGRESS' AND claim_token IS NOT NULL AND lease_expires_at IS NOT NULL)
+      OR (state <> 'IN_PROGRESS' AND claim_token IS NULL AND lease_expires_at IS NULL)
+    ),
   CONSTRAINT api_idempotency_response_state_consistent
-    CHECK ((state = 'COMPLETED') = (response_status IS NOT NULL AND response_body IS NOT NULL AND completed_at IS NOT NULL)),
+    CHECK (
+      (state = 'COMPLETED' AND response_status IS NOT NULL AND response_body IS NOT NULL AND completed_at IS NOT NULL)
+      OR (state <> 'COMPLETED' AND response_status IS NULL AND response_body IS NULL AND completed_at IS NULL)
+    ),
   CONSTRAINT api_idempotency_response_status_valid
     CHECK (response_status IS NULL OR response_status BETWEEN 200 AND 299)
 );

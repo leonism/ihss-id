@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(25);
+SELECT plan(27);
 
 CREATE TEMP TABLE idempotency_test_results (
   name text PRIMARY KEY,
@@ -29,6 +29,29 @@ SELECT ok(
 SELECT ok(
   has_table_privilege('service_role', 'private.api_idempotency_records', 'SELECT'),
   'service_role can access the private idempotency store'
+);
+
+SELECT throws_ok(
+  $sql$INSERT INTO private.api_idempotency_records
+    (actor_user_id, operation_key, idempotency_key, request_hash, state, claim_token, lease_expires_at, expires_at)
+    VALUES
+    ('a1111111-1111-4111-8111-111111111111', 'users.create.v1', 'partial-claim-01',
+     repeat('f',64), 'RETRYABLE', '33333333-3333-4333-8333-333333333333',
+     pg_catalog.clock_timestamp() + interval '60 seconds', pg_catalog.clock_timestamp() + interval '24 hours')$sql$,
+  '23514',
+  NULL,
+  'non-IN_PROGRESS row cannot retain a claim token or lease'
+);
+
+SELECT throws_ok(
+  $sql$INSERT INTO private.api_idempotency_records
+    (actor_user_id, operation_key, idempotency_key, request_hash, state, response_status, response_body, expires_at)
+    VALUES
+    ('a1111111-1111-4111-8111-111111111111', 'users.create.v1', 'partial-response-01',
+     repeat('e',64), 'RETRYABLE', 201, '{"id":"wrong-state"}'::jsonb, pg_catalog.clock_timestamp() + interval '24 hours')$sql$,
+  '23514',
+  NULL,
+  'non-COMPLETED row cannot retain a response body or response status'
 );
 
 INSERT INTO idempotency_test_results(name, result)
