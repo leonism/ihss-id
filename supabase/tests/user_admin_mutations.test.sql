@@ -199,8 +199,10 @@ SELECT count(*)::int AS event_count
    AND COALESCE(after_data ->> 'user_id', before_data ->> 'user_id') =
        'a1000000-0000-0000-0000-000000000003';
 
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '97777777-7777-4777-8777-777777777701';
 SELECT lives_ok(
-  $SELECT public.update_user_scope(
+  $scope$SELECT public.update_user_scope(
     'a1000000-0000-0000-0000-000000000003',
     NULL,
     NULL,
@@ -209,7 +211,7 @@ SELECT lives_ok(
     '["20000000-0000-0000-0000-000000000001"]'::jsonb,
     'Consolidated engineer facility assignment',
     (SELECT updated_at FROM public.users WHERE id = 'a1000000-0000-0000-0000-000000000003')
-  )$,
+  )$scope$,
   'reapplying the same engineer scope succeeds'
 );
 RESET ROLE;
