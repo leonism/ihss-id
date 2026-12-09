@@ -86,8 +86,22 @@ export async function updateUserProfile(
   targetUserId: string,
   rawBody: unknown,
 ) {
+  if (targetUserId !== identity.id && identity.role_name !== 'PLATFORM_ADMIN') {
+    fail(event, 403, 'FORBIDDEN', 'Anda tidak memiliki akses untuk memperbarui profil pengguna lain.')
+  }
+
   const supabase = createSupabaseServerClient(event)
-  const payload = parseEditableUserProfile(rawBody)
+  let payload: EditableUserProfile
+  try {
+    payload = parseEditableUserProfile(rawBody)
+  } catch (error) {
+    if (error instanceof ProfileUpdateValidationError) {
+      fail(event, 400, 'VALIDATION_ERROR', 'Data profil tidak valid.', [
+        { field: error.field, code: 'INVALID_VALUE', message: error.message },
+      ])
+    }
+    throw error
+  }
   const ifMatch = getHeader(event, 'if-match')
 
   if (!ifMatch || !/^"[^"\r\n]{20,40}"$/.test(ifMatch)) {
