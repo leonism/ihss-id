@@ -4,7 +4,7 @@ import { requirePermission } from '../../../utils/rbac'
 import { createSupabaseServerClient } from '../../../utils/supabase'
 import { profileEtag } from '../../../utils/profile-update'
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export default defineEventHandler(async (event) => {
   const identity = await requireIdentity(event)
