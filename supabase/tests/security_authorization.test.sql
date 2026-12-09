@@ -2,7 +2,7 @@
 -- Run with: supabase test db
 
 BEGIN;
-SELECT plan(34);
+SELECT plan(36);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -56,10 +56,19 @@ SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999992'; -- normal platform admin
 
 SELECT throws_ok(
-  $$UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$$,
+  $UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$,
   '42501',
   'SUPER_ADMIN_REQUIRED',
   'normal platform admin cannot self-escalate to super-admin'
+);
+
+SELECT throws_ok(
+  $UPDATE public.users
+      SET role_id = (SELECT id FROM public.roles WHERE role_name = 'PLATFORM_ADMIN')
+    WHERE id = 'a8888888-8888-8888-8888-888888888883'$,
+  '42501',
+  'SUPER_ADMIN_REQUIRED',
+  'ordinary platform admin cannot assign a role to another user through direct table access'
 );
 
 RESET ROLE;
@@ -69,6 +78,13 @@ SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999991'; -- sup
 SELECT lives_ok(
   $UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$,
   'super-admin can grant super-admin to another platform admin'
+);
+
+SELECT lives_ok(
+  $UPDATE public.users
+      SET role_id = (SELECT id FROM public.roles WHERE role_name = 'FIELD_ENGINEER')
+    WHERE id = 'a8888888-8888-8888-8888-888888888884'$,
+  'super-admin can change another users role'
 );
 
 SELECT lives_ok(
@@ -119,7 +135,7 @@ SELECT throws_ok(
     WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
   '42501',
   'LAST_SUPER_ADMIN_REQUIRED',
-  'trusted maintenance context cannot demote the final active super-admin by changing its role'
+  'trusted maintenance context cannot remove the final super-admin by changing its role'
 );
 
 -- non-super-admin cannot change protected privilege field on others.

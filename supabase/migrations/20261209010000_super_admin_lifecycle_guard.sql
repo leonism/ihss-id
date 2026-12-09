@@ -95,3 +95,60 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION private.guard_super_admin_flag() FROM PUBLIC;
+
+-- Role assignment is a separate privileged capability. RLS permits Platform
+-- Admin row updates for ordinary profile fields, so enforce role changes at
+-- the database trigger boundary as well as in the future service/API layer.
+CREATE OR REPLACE FUNCTION public.guard_user_role()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  target_role_name text;
+  actor_user_id uuid;
+BEGIN
+  SELECT r.role_name
+    INTO target_role_name
+    FROM public.roles r
+   WHERE r.id = NEW.role_id;
+
+  IF target_role_name IS NULL OR target_role_name NOT IN (
+    'FACILITY_ADMIN',
+    'FIELD_ENGINEER',
+    'PLATFORM_ADMIN',
+    'DINAS_KESEHATAN',
+    'KEMENKES'
+  ) THEN
+    RAISE EXCEPTION 'UNKNOWN_USER_ROLE'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF auth.uid() IS NOT NULL THEN
+    actor_user_id := private.current_app_user_id();
+
+    IF TG_OP = 'INSERT' AND target_role_name = 'PLATFORM_ADMIN'
+      AND NOT private.current_is_super_admin()
+    THEN
+      RAISE EXCEPTION 'SUPER_ADMIN_REQUIRED'
+        USING ERRCODE = '42501';
+    END IF;
+
+    IF TG_OP = 'UPDATE' AND NEW.role_id IS DISTINCT FROM OLD.role_id THEN
+      IF actor_user_id = OLD.id THEN
+        RAISE EXCEPTION 'USER_ROLE_SELF_CHANGE_FORBIDDEN'
+          USING ERRCODE = '42501';
+      END IF;
+
+      IF NOT private.current_is_super_admin() THEN
+        RAISE EXCEPTION 'SUPER_ADMIN_REQUIRED'
+          USING ERRCODE = '42501';
+      END IF;
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.guard_user_role() FROM PUBLIC, anon, authenticated;
