@@ -31,7 +31,7 @@ type AdminUser = {
   jurisdictions: Jurisdiction[]
   facility_assignments: FacilityAssignment[]
 }
-type Facility = { id: string; name: string; facility_code: string }
+type Facility = { id: string; name: string; facility_code: string; is_active: boolean }
 type Region = { id: string; province_code: string; province_name: string; city_name: string | null; district_name: string | null }
 type Paginated<T> = { data: T[]; meta: { pagination: { page: number; page_size: number; total: number; total_pages: number } } }
 
@@ -84,21 +84,28 @@ const lifecycleSaving = ref(false)
 const conflictPending = ref(false)
 
 const facilities = ref<Facility[]>([])
+const selectedFacilities = ref<Facility[]>([])
 const regions = ref<Region[]>([])
 const referencesReady = ref(false)
-const referenceError = ref(false)
+const facilityError = ref(false)
+const regionError = ref(false)
 const facilitySearch = ref('')
+const facilityPage = ref(1)
+const facilityTotalPages = ref(0)
+const facilityTotal = ref(0)
 let requestId = 0
 
 const scopeShape = computed(() => scopeShapeForRole(scopeForm.role_name || user.value?.role.name || ''))
 const provinces = computed(() => [...new Map(regions.value.map(region => [region.province_code, region.province_name])).entries()])
 const provinceNames = computed(() => new Map(provinces.value))
-const filteredFacilities = computed(() => {
-  const term = facilitySearch.value.trim().toLowerCase()
-  if (!term) return facilities.value
-  return facilities.value.filter(facility =>
-    facility.name.toLowerCase().includes(term) || facility.facility_code.toLowerCase().includes(term))
-})
+const facilitiesForPicker = computed(() => [...new Map([
+  ...selectedFacilities.value,
+  ...facilities.value,
+].map(item => [item.id, item])).values()])
+const scopeReferenceUnavailable = computed(() =>
+  ((scopeShape.value === 'FACILITY' || scopeShape.value === 'ASSIGNMENTS') && facilityError.value)
+  || (scopeShape.value === 'JURISDICTIONS' && regionError.value),
+)
 const roleLabel = computed(() => {
   const role = user.value?.role.name as keyof typeof ROLE_LABELS | undefined
   return role && ROLE_LABELS[role] ? `${ROLE_LABELS[role].id} / ${ROLE_LABELS[role].en}` : (user.value?.role.display_name || '')
@@ -123,7 +130,7 @@ const jurisdictionSummary = computed(() => {
 const assignmentSummary = computed(() => {
   const active = (user.value?.facility_assignments || []).filter(item => item.is_active)
   if (!active.length) return '—'
-  return active.map(item => facilities.value.find(facility => facility.id === item.facility_id)?.name || item.facility_id).join('; ')
+  return active.map(item => facilitiesForPicker.value.find(facility => facility.id === item.facility_id)?.name || item.facility_id).join('; ')
 })
 const roleChanged = computed(() => Boolean(user.value && scopeForm.role_name && scopeForm.role_name !== user.value.role.name))
 const scopeChanged = computed(() => {
@@ -142,7 +149,7 @@ const scopeChanged = computed(() => {
 })
 const administrationDisabledReason = computed(() => {
   if (isSelf.value) return 'Administrator tidak dapat mengubah peran, cakupan, atau status akunnya sendiri. / An administrator cannot change their own role, scope, or account status.'
-  if (referenceError.value) return ADMIN_STATE_MESSAGES.referenceUnavailable.id + ' / ' + ADMIN_STATE_MESSAGES.referenceUnavailable.en
+  if (scopeReferenceUnavailable.value) return ADMIN_STATE_MESSAGES.referenceUnavailable.id + ' / ' + ADMIN_STATE_MESSAGES.referenceUnavailable.en
   return ''
 })
 
@@ -286,10 +293,20 @@ async function reloadFromServer() {
   }
 }
 
-function toggleAssignment(id: string) {
-  scopeForm.assignment_facility_ids = scopeForm.assignment_facility_ids.includes(id)
-    ? scopeForm.assignment_facility_ids.filter(item => item !== id)
-    : [...scopeForm.assignment_facility_ids, id]
+function rememberFacility(id: string) {
+  const selected = facilitiesForPicker.value.find(item => item.id === id)
+  if (selected) selectedFacilities.value = [...new Map([...selectedFacilities.value, selected].map(item => [item.id, item])).values()]
+}
+
+function toggleAssignment(id: string, checked: boolean) {
+  const selected = facilitiesForPicker.value.find(item => item.id === id)
+  if (checked) {
+    if (!scopeForm.assignment_facility_ids.includes(id)) scopeForm.assignment_facility_ids.push(id)
+    if (selected) selectedFacilities.value = [...new Map([...selectedFacilities.value, selected].map(item => [item.id, item])).values()]
+  } else {
+    scopeForm.assignment_facility_ids = scopeForm.assignment_facility_ids.filter(item => item !== id)
+    selectedFacilities.value = selectedFacilities.value.filter(item => item.id !== id || item.id === scopeForm.facility_id)
+  }
 }
 
 function toggleJurisdiction(item: { level: 'PROVINCE' | 'CITY'; province_code: string; region_id: string | null }, checked: boolean) {
@@ -314,7 +331,7 @@ function resetScopeDraft() {
 }
 
 async function saveAdministration() {
-  if (!user.value || scopeSaving.value || !canEditAdministration.value || conflictPending.value || !referencesReady.value || referenceError.value) return
+  if (!user.value || scopeSaving.value || !canEditAdministration.value || conflictPending.value || !referencesReady.value || scopeReferenceUnavailable.value) return
   scopeErrors.value = {}
   scopeConflict.value = null
   const reasonError = validateAdministrativeReason(scopeForm.reason)
@@ -451,41 +468,82 @@ async function confirmLifecycle() {
   }
 }
 
-async function loadReferencePage<T>(url: string, page: number, extra: Record<string, string> = {}): Promise<Paginated<T>> {
-  return await $fetch<Paginated<T>>(url, { query: { page, page_size: 100, ...extra }, retry: 0 })
+async function loadReferencePage<T>(url: string, page: number, extra: Record<string, string | number> = {}, pageSize = 100): Promise<Paginated<T>> {
+  return await $fetch<Paginated<T>>(url, { query: { page, page_size: pageSize, ...extra }, retry: 0 })
 }
 
-async function loadAllReferencePages<T>(url: string, extra: Record<string, string> = {}): Promise<T[]> {
+async function loadAllReferencePages<T>(url: string): Promise<T[]> {
   const rows: T[] = []
   let page = 1
   let totalPages = 1
   do {
-    const response = await loadReferencePage<T>(url, page, extra)
+    const response = await loadReferencePage<T>(url, page, {}, 100)
     rows.push(...response.data)
     totalPages = response.meta.pagination.total_pages
-    page++
+    page += 1
   } while (page <= totalPages)
   return rows
 }
 
+async function loadFacilityPage(page = 1) {
+  facilityError.value = false
+  try {
+    const response = await loadReferencePage<Facility>('/api/v1/facilities', page, {
+      is_active: 'true',
+      ...(facilitySearch.value.trim() ? { q: facilitySearch.value.trim() } : {}),
+    }, 50)
+    facilities.value = response.data
+    facilityPage.value = response.meta.pagination.page
+    facilityTotalPages.value = response.meta.pagination.total_pages
+    facilityTotal.value = response.meta.pagination.total
+  } catch (error) {
+    facilityError.value = true
+    throw error
+  }
+}
+
+async function searchFacilities(page = 1) {
+  try {
+    await loadFacilityPage(page)
+  } catch {
+    facilityError.value = true
+  }
+}
+
+async function loadSelectedFacilities() {
+  const ids = [...new Set([
+    ...(user.value?.facility_id ? [user.value.facility_id] : []),
+    ...(user.value?.facility_assignments.map(item => item.facility_id) || []),
+  ])]
+  const rows: Facility[] = []
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const batch = ids.slice(offset, offset + 100)
+    const response = await loadReferencePage<Facility>('/api/v1/facilities', 1, { ids: batch.join(',') }, 100)
+    rows.push(...response.data)
+  }
+  selectedFacilities.value = rows
+}
+
 async function loadReferences() {
   if (!canRead.value) return
-  referenceError.value = false
-  const [facilityResult, regionResult] = await Promise.allSettled([
-    loadAllReferencePages<Facility>('/api/v1/facilities'),
+  facilityError.value = false
+  regionError.value = false
+  const [facilityResult, regionResult, selectedResult] = await Promise.allSettled([
+    loadFacilityPage(1),
     loadAllReferencePages<Region>('/api/v1/regions'),
+    loadSelectedFacilities(),
   ])
-  if (facilityResult.status === 'fulfilled') facilities.value = facilityResult.value
+  if (facilityResult.status === 'rejected' || selectedResult.status === 'rejected') facilityError.value = true
   if (regionResult.status === 'fulfilled') regions.value = regionResult.value
-  referenceError.value = facilityResult.status === 'rejected' || regionResult.status === 'rejected'
+  else regionError.value = true
   referencesReady.value = true
 }
 
-onMounted(() => {
+onMounted(async () => {
   if (typeof navigator !== 'undefined') offline.value = navigator.onLine === false
   if (!canRead.value) return
-  loadUser('initial')
-  loadReferences()
+  await loadUser('initial')
+  await loadReferences()
 })
 </script>
 
@@ -624,7 +682,7 @@ onMounted(() => {
           </p>
           <p v-if="administrationDisabledReason" role="status" class="mt-3 rounded-lg bg-muted/50 p-3 text-sm">{{ administrationDisabledReason }}</p>
 
-          <form v-if="canEditAdministration && !referenceError" class="mt-4 space-y-4" novalidate @submit.prevent="saveAdministration">
+          <form v-if="canEditAdministration && !scopeReferenceUnavailable" class="mt-4 space-y-4" novalidate @submit.prevent="saveAdministration">
             <div class="space-y-1">
               <label for="admin-role" class="text-sm font-medium">Peran / <span lang="en">Role</span></label>
               <select id="admin-role" v-model="scopeForm.role_name" :aria-invalid="!!scopeErrors.role_name" :aria-describedby="scopeErrors.role_name ? 'admin-role-error' : undefined" class="w-full rounded-md border bg-background px-3 py-2 text-sm">
@@ -639,25 +697,35 @@ onMounted(() => {
               </p>
             </div>
 
-            <div v-if="scopeShape === 'FACILITY'" class="space-y-1">
-              <label for="admin-facility" class="text-sm font-medium">Fasilitas / <span lang="en">Facility</span></label>
-              <select id="admin-facility" v-model="scopeForm.facility_id" class="w-full rounded-md border bg-background px-3 py-2 text-sm">
-                <option value="">Pilih fasilitas / <span lang="en">Select facility</span></option>
-                <option v-for="facility in facilities" :key="facility.id" :value="facility.id">{{ facility.name }} ({{ facility.facility_code }})</option>
-              </select>
-            </div>
-
-            <fieldset v-if="scopeShape === 'ASSIGNMENTS'" class="space-y-2">
-              <legend class="text-sm font-medium">Penugasan fasilitas / <span lang="en">Facility assignments</span></legend>
-              <label for="facility-search" class="text-sm">Cari fasilitas / <span lang="en">Search facilities</span></label>
-              <input id="facility-search" v-model="facilitySearch" type="search" class="w-full rounded-md border bg-background px-3 py-2 text-sm" />
-              <div class="max-h-64 space-y-1 overflow-auto rounded-md border p-3">
-                <label v-for="facility in filteredFacilities" :key="facility.id" class="flex items-center gap-2 text-sm">
-                  <input type="checkbox" :checked="scopeForm.assignment_facility_ids.includes(facility.id)" @change="toggleAssignment(facility.id)" />
-                  {{ facility.name }} ({{ facility.facility_code }})
-                </label>
+            <div v-if="scopeShape === 'FACILITY' || scopeShape === 'ASSIGNMENTS'" class="space-y-2 rounded-lg border bg-muted/20 p-3">
+              <label for="facility-search" class="text-sm font-medium">Cari fasilitas / <span lang="en">Search facilities</span></label>
+              <div class="flex flex-wrap gap-2">
+                <input id="facility-search" v-model="facilitySearch" type="search" maxlength="100" class="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm" @keydown.enter.prevent="searchFacilities(1)" />
+                <button id="detail-facility-search-button" type="button" class="rounded-md border px-3 py-2 text-sm" :disabled="scopeSaving" @click="searchFacilities(1)">Cari / <span lang="en">Search</span></button>
               </div>
-            </fieldset>
+              <p class="text-xs text-muted-foreground">{{ facilityTotal }} fasilitas / <span lang="en">facilities</span> · {{ facilityTotalPages ? facilityPage : 0 }} / {{ facilityTotalPages }}</p>
+              <div class="flex gap-2">
+                <button id="detail-facility-previous" type="button" class="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50" :disabled="facilityPage <= 1" @click="searchFacilities(facilityPage - 1)">Sebelumnya / <span lang="en">Previous</span></button>
+                <button id="detail-facility-next" type="button" class="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50" :disabled="facilityPage >= facilityTotalPages" @click="searchFacilities(facilityPage + 1)">Berikutnya / <span lang="en">Next</span></button>
+              </div>
+              <div v-if="scopeShape === 'FACILITY'" class="space-y-1">
+                <label for="admin-facility" class="text-sm font-medium">Fasilitas / <span lang="en">Facility</span></label>
+                <select id="admin-facility" v-model="scopeForm.facility_id" @change="rememberFacility(scopeForm.facility_id)" class="w-full rounded-md border bg-background px-3 py-2 text-sm">
+                  <option value="">Pilih fasilitas / <span lang="en">Select facility</span></option>
+                  <option v-for="facility in facilitiesForPicker" :key="facility.id" :value="facility.id">{{ facility.name }}<template v-if="!facility.is_active"> (Nonaktif / Inactive)</template></option>
+                </select>
+              </div>
+              <fieldset v-if="scopeShape === 'ASSIGNMENTS'" class="space-y-2">
+                <legend class="text-sm font-medium">Penugasan fasilitas / <span lang="en">Facility assignments</span></legend>
+                <div class="max-h-64 space-y-1 overflow-auto rounded-md border p-3">
+                  <p v-if="!facilitiesForPicker.length" class="text-sm text-muted-foreground">Tidak ada fasilitas aktif yang cocok. / <span lang="en">No active facilities match.</span></p>
+                  <label v-for="facility in facilitiesForPicker" :key="facility.id" class="flex items-center gap-2 text-sm">
+                    <input type="checkbox" :checked="scopeForm.assignment_facility_ids.includes(facility.id)" :disabled="!facility.is_active" @change="toggleAssignment(facility.id, ($event.target as HTMLInputElement).checked)" />
+                    {{ facility.name }} ({{ facility.facility_code }})<span v-if="!facility.is_active"> · Nonaktif / Inactive</span>
+                  </label>
+                </div>
+              </fieldset>
+            </div>
 
             <fieldset v-if="scopeShape === 'JURISDICTIONS'" class="space-y-2">
               <legend class="text-sm font-medium">Wilayah / <span lang="en">Jurisdictions</span></legend>
@@ -706,7 +774,7 @@ onMounted(() => {
             </p>
           </form>
 
-          <p v-else-if="referenceError" class="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p v-else-if="scopeReferenceUnavailable" class="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
             {{ ADMIN_STATE_MESSAGES.referenceUnavailable.id }} / <span lang="en">{{ ADMIN_STATE_MESSAGES.referenceUnavailable.en }}</span>
             <button type="button" class="ml-1 underline" @click="loadReferences">Coba lagi / <span lang="en">Retry</span></button>
           </p>
