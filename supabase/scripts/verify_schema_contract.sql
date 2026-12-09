@@ -426,7 +426,8 @@ BEGIN
   IF storage_insert_check IS NULL
      OR storage_insert_check NOT ILIKE '%owner_id%'
      OR storage_insert_check NOT ILIKE '%can_access_attachment%'
-     OR storage_insert_check NOT ILIKE '%storage_bucket_type_ok%' THEN
+     OR storage_insert_check NOT ILIKE '%storage_bucket_type_ok%'
+     OR storage_insert_check NOT ILIKE '%5242880%' THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_STORAGE_INSERT_OWNER_SCOPE';
   END IF;
 
@@ -437,7 +438,9 @@ BEGIN
      OR attachment_insert_check NOT ILIKE '%storage.objects%'
      OR attachment_insert_check NOT ILIKE '%owner_id%'
      OR attachment_insert_check NOT ILIKE '%storage_entity_type%'
-     OR attachment_insert_check NOT ILIKE '%storage_entity_id%' THEN
+     OR attachment_insert_check NOT ILIKE '%storage_entity_id%'
+     OR attachment_insert_check NOT ILIKE '%jsonb_build_object%'
+     OR attachment_insert_check NOT ILIKE '%5242880%' THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_FILE_ATTACHMENT_OBJECT_VERIFICATION';
   END IF;
 END $;

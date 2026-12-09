@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(23);
+SELECT plan(25);
 
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000005';
@@ -69,14 +69,23 @@ $sql$, '42501', NULL, 'receipt metadata cannot be registered without a real owne
 
 RESET ROLE;
 INSERT INTO storage.objects (id, bucket_id, name, owner, owner_id, metadata)
-VALUES (
-  'd1000000-0000-0000-0000-000000000003',
-  'distribution-receipts',
-  'DISTRIBUTION/d0000000-0000-0000-0000-000000000003/uat-receipt.pdf',
-  '90000000-0000-0000-0000-000000000001',
-  '90000000-0000-0000-0000-000000000001',
-  '{"mimetype":"application/pdf","size":1024}'::jsonb
-);
+VALUES
+  (
+    'd1000000-0000-0000-0000-000000000003',
+    'distribution-receipts',
+    'DISTRIBUTION/d0000000-0000-0000-0000-000000000003/uat-receipt.pdf',
+    '90000000-0000-0000-0000-000000000001',
+    '90000000-0000-0000-0000-000000000001',
+    '{"mimetype":"application/pdf","size":1024}'::jsonb
+  ),
+  (
+    'd1000000-0000-0000-0000-000000000004',
+    'distribution-receipts',
+    'DISTRIBUTION/d0000000-0000-0000-0000-000000000003/oversized-receipt.pdf',
+    '90000000-0000-0000-0000-000000000001',
+    '90000000-0000-0000-0000-000000000001',
+    '{"mimetype":"application/pdf","size":5242881}'::jsonb
+  );
 
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000002';
@@ -93,6 +102,32 @@ RESET ROLE;
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000001';
 SET LOCAL request.jwt.claim.role = 'authenticated';
+SELECT throws_ok($sql$
+  INSERT INTO public.file_attachments (
+    uploaded_by, bucket, object_path, file_name, mime_type, size_bytes,
+    entity_type, entity_id, checksum_sha256
+  ) VALUES (
+    'a1000000-0000-0000-0000-000000000001',
+    'distribution-receipts',
+    'DISTRIBUTION/d0000000-0000-0000-0000-000000000003/uat-receipt.pdf',
+    'claimed-smaller-than-object.pdf', 'application/pdf', 512, 'DISTRIBUTION',
+    'd0000000-0000-0000-0000-000000000003', repeat('c', 64)
+  )
+$sql$, '42501', NULL, 'receipt metadata cannot claim a size different from the Storage object');
+
+SELECT throws_ok($sql$
+  INSERT INTO public.file_attachments (
+    uploaded_by, bucket, object_path, file_name, mime_type, size_bytes,
+    entity_type, entity_id, checksum_sha256
+  ) VALUES (
+    'a1000000-0000-0000-0000-000000000001',
+    'distribution-receipts',
+    'DISTRIBUTION/d0000000-0000-0000-0000-000000000003/oversized-receipt.pdf',
+    'oversized-receipt.pdf', 'application/pdf', 5242881, 'DISTRIBUTION',
+    'd0000000-0000-0000-0000-000000000003', repeat('d', 64)
+  )
+$sql$, '42501', NULL, 'receipt metadata cannot exceed the 5 MiB application limit');
+
 SELECT lives_ok($sql$
   INSERT INTO public.file_attachments (
     uploaded_by, bucket, object_path, file_name, mime_type, size_bytes,
