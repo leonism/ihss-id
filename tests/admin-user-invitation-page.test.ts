@@ -31,7 +31,23 @@ beforeEach(async () => {
   root = document.createElement('div')
   document.body.append(root)
   fetchMock.mockReset()
-  fetchMock.mockImplementation(async (url: string) => ({ data: url.includes('facilities') ? [{ id: 'f1', name: 'Facility', facility_code: 'F1' }] : [], meta: { pagination: { total_pages: 1 } } }))
+  fetchMock.mockImplementation(async (url: string, init: any = {}) => {
+    const page = Number(init.query?.page || 1)
+    if (url === '/api/v1/facilities') {
+      return {
+        data: page === 2
+          ? [{ id: 'f2', name: 'Facility Page Two', facility_code: 'F2' }]
+          : [{ id: 'f1', name: 'Facility Page One', facility_code: 'F1' }],
+        meta: { pagination: { page, page_size: Number(init.query?.page_size || 50), total: 101, total_pages: 2 } },
+      }
+    }
+    return {
+      data: page === 2
+        ? [{ id: 'r2', province_code: '33', province_name: 'Jawa Tengah', city_name: 'Kota Semarang' }]
+        : [{ id: 'r1', province_code: '32', province_name: 'Jawa Barat', city_name: 'Kota Bandung' }],
+      meta: { pagination: { page, page_size: Number(init.query?.page_size || 100), total: 101, total_pages: 2 } },
+    }
+  })
   app = Vue.createApp(component)
   app.provide(Vue.ssrContextKey, { modules: new Set() })
   app.component('NuxtLink', { template: '<a><slot /></a>' })
@@ -59,13 +75,31 @@ async function fill() {
 }
 
 describe('invitation form behavior', () => {
-  it('loads one page of active facilities and validates fields before submission', async () => {
-    expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/facilities', { query: { page: 1, page_size: 100, is_active: 'true' }, retry: 0 })
+  it('loads the first facility page and every region page before validating the form', async () => {
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/facilities', { query: { page: 1, page_size: 50, is_active: 'true' }, retry: 0 })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/regions', { query: { page: 2, page_size: 100 }, retry: 0 })
     await submit()
     expect(root.textContent).toContain('Username harus')
     expect(root.textContent).toContain('Nama wajib')
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('allows selecting a facility from page two without dropping prior selections', async () => {
+    await fill()
+    const next = root.querySelector('#facility-next') as HTMLButtonElement
+    next.click()
+    await Vue.nextTick()
+    const pageTwoFacility = root.querySelector('input[type="checkbox"][value="f2"]') as HTMLInputElement
+    expect(pageTwoFacility).not.toBeNull()
+    pageTwoFacility.checked = true
+    pageTwoFacility.dispatchEvent(new Event('change', { bubbles: true }))
+    await Vue.nextTick()
+
+    fetchMock.mockResolvedValueOnce({ data: { id: 'new-user', full_name: 'Person' } })
+    await submit()
+    const invite = fetchMock.mock.calls.find(([url]) => url === '/api/v1/users')
+    expect(invite?.[1].body.assignment_facility_ids).toEqual(['f2'])
   })
   it('shows warnings and sends CSRF and idempotency headers without retries', async () => {
     await fill()
@@ -108,5 +142,7 @@ describe('invitation form behavior', () => {
     await Vue.nextTick()
     expect(root.textContent).toContain('Previous invitation status is uncertain')
     expect((root.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(true)
+    expect([...root.querySelectorAll('button')].some(button => button.textContent?.includes('Start a new request'))).toBe(false)
+    expect(root.querySelector('a[href="/admin/users/reconciliations"]')).not.toBeNull()
   })
 })
