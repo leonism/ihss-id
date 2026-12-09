@@ -30,7 +30,7 @@ type FetchCall = [string, any]
 function fetchMock(options: { users?: (url: string, init: any) => any; failUsers?: any } = {}) {
   return vi.fn(async (url: string, init?: any) => {
     if (url === '/api/v1/facilities') {
-      return { data: [facility], meta: { pagination: { page: 1, page_size: 100, total: 1, total_pages: 1 } } }
+      return { data: [facility], meta: { pagination: { page: 1, page_size: 50, total: 1, total_pages: 1 } } }
     }
     if (url === '/api/v1/regions') {
       return { data: [region], meta: { pagination: { page: 1, page_size: 100, total: 1, total_pages: 1 } } }
@@ -65,7 +65,7 @@ describe('user directory page', () => {
       query: { page: 1, page_size: 25, sort: '-created_at' },
       retry: 0,
     })
-    expect(calls.filter(([url]) => url === '/api/v1/facilities')[0][1]).toMatchObject({ query: { page: 1, page_size: 100 } })
+    expect(calls.filter(([url]) => url === '/api/v1/facilities')[0][1]).toMatchObject({ query: { page: 1, page_size: 50 } })
     expect(calls.filter(([url]) => url === '/api/v1/regions')[0][1]).toMatchObject({ query: { page: 1, page_size: 100 } })
 
     expect(root.textContent).toContain('Siti Aminah')
@@ -75,6 +75,42 @@ describe('user directory page', () => {
     expect(root.querySelector('a[href="/admin/users/u1"]')).not.toBeNull()
     expect(root.querySelector('a[href="/admin/users/new"]')).not.toBeNull()
     expect(root.querySelector('a[href="/admin/users/reconciliations"]')).not.toBeNull()
+  })
+
+  it('loads the complete region catalogue beyond twenty pages and searches facilities across pages', async () => {
+    const facilityTwo = { id: 'f2', name: 'Puskesmas Anggrek', facility_code: 'PKM-02' }
+    const fetch = vi.fn(async (url: string, init: any = {}) => {
+      if (url === '/api/v1/users') return usersResponse([userRow], 1, 1, 1)
+      if (url === '/api/v1/facilities') {
+        const page = Number(init.query?.page || 1)
+        return {
+          data: page === 2 ? [facilityTwo] : [facility],
+          meta: { pagination: { page, page_size: 50, total: 101, total_pages: 3 } },
+        }
+      }
+      if (url === '/api/v1/regions') {
+        const page = Number(init.query?.page || 1)
+        return {
+          data: [{ id: `r${page}`, province_code: String(page).padStart(2, '0'), province_name: `Provinsi ${page}`, city_name: `Kota ${page}` }],
+          meta: { pagination: { page, page_size: 100, total: 2100, total_pages: 21 } },
+        }
+      }
+      throw new Error(`unexpected fetch ${url}`)
+    })
+    const { root } = await mountDirectory(fetch)
+
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/v1/regions')).toHaveLength(21)
+    expect(root.querySelector('#user-region option[value="r21"]')).not.toBeNull()
+
+    await setValue(root, '#user-facility-search', 'PKM-02')
+    root.querySelector('#user-facility-next')?.dispatchEvent(new Event('click', { bubbles: true }))
+    await flush()
+
+    const facilitySelect = root.querySelector('#user-facility') as HTMLSelectElement
+    expect(facilitySelect.querySelector('option[value="f2"]')).not.toBeNull()
+    expect(facilitySelect.querySelector('option[value="f1"]')).not.toBeNull()
+    expect(fetch.mock.calls.some(([url, init]: [string, any]) =>
+      url === '/api/v1/facilities' && init?.query?.page === 2 && init?.query?.q === 'PKM-02')).toBe(true)
   })
 
   it('applies search, role, status, facility, region, sort, and page-size filters', async () => {
