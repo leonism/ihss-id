@@ -11,14 +11,16 @@ It is an engineering and operational programme, not a claim that the product's P
 
 ## 1.1 Current repository implementation status (2026-12-09)
 
-- **5A-01 to 5B-01:** merged in PR #45. The manual production guard is shell-safe and remains a no-op; deployment and backup/restore runbooks are published; `GET /api/ready` performs a non-leaking configuration check without probing dependencies.
-- **Exact-head acceptance:** Phase 5 PR #45 passed all six required CI jobs on `489bb244c4fdec8b64ba4a6d36e5d3021bf8427c` in [run #48226467639](https://github.com/leonism/ihss-id/actions/runs/48226467639). Merge commit: `61402cce45a5b8988fc945747a9768a0cff8438b`.
-- **5C-01 observability:** an allowlisted, request-correlated JSON logger is added for operational failures. Arbitrary attributes, user input, tokens, credentials, raw SQL and free-form error messages are excluded. Exact-head CI is pending.
-- **5C-02 incident operations:** incident response and escalation runbook added. On-call roster, paging integration, severity response SLA and provider escalation routes remain owner inputs.
-- **5D-01 security assurance:** security assurance framework added, linking current RLS/auth/storage controls, release protections and dependency findings. The full-tree dev-only `tar@7.5.24` high finding remains tracked in `DEPENDENCY_SECURITY.md`; it is not suppressed or force-overridden. Production-only npm audit remains a separate blocking gate.
-- **5F-01 performance/resilience:** performance and resilience test plan added. Throughput, latency, SLO, concurrency, capacity and RPO/RTO targets remain unapproved and therefore unset.
-- **5G-01 UAT/pilot:** Phase 5 UAT and controlled pilot template added. No participants, dates, pilot scope, sign-offs or national expansion have been approved.
+<badge color="success">Repository foundations merged; main CI green</badge>
 
+- **5A-01 to 5B-01:** merged in PR #45. The manual production workflow is shell-safe, least-privilege and remains a deliberate no-op. Deployment and backup/restore runbooks are published. `GET /api/ready` checks configuration presence without probing dependency reachability.
+- **5C-01 to 5G-01:** merged in PR #46. The repository now includes allowlisted structured logging, incident-response procedures, security assurance, performance/resilience validation and UAT/pilot acceptance templates.
+- **PR #45 verification:** all six exact-head CI jobs passed in [run #48226467639](https://github.com/leonism/ihss-id/actions/runs/48226467639). Merge commit: `61402cce45a5b8988fc945747a9768a0cff8438b`.
+- **PR #46 verification:** all six exact-head CI jobs passed in [run #48227665440](https://github.com/leonism/ihss-id/actions/runs/48227665440). Merge commit: `c42232efa5a561a09ce5602be6789cd8c8c4eca8`.
+- **Post-merge verification:** the final `main` commit `c42232efa5a561a09ce5602be6789cd8c8c4eca8` passed all six CI jobs in [run #48228134061](https://github.com/leonism/ihss-id/actions/runs/48228134061), including the clean-room PostgreSQL 17 reset, database lint, pgTAP, seed-repeatability and enforceable schema-contract checks.
+- **Release status: NOT READY / NO-GO.** These merges deliver repository safeguards and operational acceptance plans, not a production deployment or business rollout. Phase 4A-03–4F remain incomplete or require an explicit approved deferral; hosted Supabase reconciliation, real backup/recovery, production configuration, owner decisions, UAT and pilot sign-off remain open.
+- **Owner-controlled blockers:** tracked in [Issue #47: Phase 5 production-readiness blockers and owner approvals](https://github.com/leonism/ihss-id/issues/47).
+- **Dependency risk:** the full-tree high-severity build-time `tar@7.5.24` finding remains documented in `DEPENDENCY_SECURITY.md`. The production-only audit is a separate CI gate; do not suppress the full audit or force an unverified major override.
 ## 2. Current baseline and carry-over
 
 - Phase 4A-01 durable idempotency foundation is merged to `main` in PR #43 after six of six exact-head CI jobs passed.
