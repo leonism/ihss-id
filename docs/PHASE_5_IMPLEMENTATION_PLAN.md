@@ -21,6 +21,7 @@ It is an engineering and operational programme, not a claim that the product's P
 - **Release status: NOT READY / NO-GO.** These merges deliver repository safeguards and operational acceptance plans, not a production deployment or business rollout. Phase 4A-03–4F remain incomplete or require an explicit approved deferral; hosted Supabase reconciliation, real backup/recovery, production configuration, owner decisions, UAT and pilot sign-off remain open.
 - **Owner-controlled blockers:** tracked in [Issue #47: Phase 5 production-readiness blockers and owner approvals](https://github.com/leonism/ihss-id/issues/47).
 - **Dependency risk:** the full-tree high-severity build-time `tar@7.5.24` finding remains documented in `DEPENDENCY_SECURITY.md`. The production-only audit is a separate CI gate; do not suppress the full audit or force an unverified major override.
+
 ## 2. Current baseline and carry-over
 
 - Phase 4A-01 durable idempotency foundation is merged to `main` in PR #43 after six of six exact-head CI jobs passed.
