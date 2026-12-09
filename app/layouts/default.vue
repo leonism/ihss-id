@@ -11,6 +11,9 @@ const links = computed(() => {
   if (session.value?.permissions?.includes('reference.read')) {
     base.push({ to: '/reference-data', label: 'Data Referensi / Reference Data' })
   }
+  if (session.value?.permissions?.includes('equipment.read')) {
+    base.push({ to: '/equipment', label: 'Peralatan / Equipment' })
+  }
   return base
 })
 </script>
