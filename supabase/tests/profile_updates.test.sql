@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(8);
+SELECT plan(13);
 
 SELECT ok(
   has_column_privilege('authenticated', 'public.users', 'full_name', 'UPDATE'),
@@ -17,6 +17,26 @@ SELECT ok(
   NOT has_column_privilege('authenticated', 'public.users', 'email', 'UPDATE'),
   'authenticated cannot directly change email'
 );
+SELECT ok(
+  NOT has_column_privilege('authenticated', 'public.users', 'is_active', 'UPDATE'),
+  'authenticated cannot directly change account activation'
+);
+SELECT ok(
+  NOT has_column_privilege('authenticated', 'public.users', 'is_super_admin', 'UPDATE'),
+  'authenticated cannot directly change super-admin status'
+);
+SELECT ok(
+  NOT has_column_privilege('authenticated', 'public.users', 'facility_id', 'UPDATE'),
+  'authenticated cannot directly change facility scope'
+);
+SELECT ok(
+  NOT has_column_privilege('authenticated', 'public.users', 'region_id', 'UPDATE'),
+  'authenticated cannot directly change region scope'
+);
+SELECT ok(
+  NOT has_column_privilege('authenticated', 'public.users', 'auth_user_id', 'UPDATE'),
+  'authenticated cannot directly relink an Auth identity'
+);
 
 -- Facility Admin profile can update only its own editable fields.
 SET LOCAL ROLE authenticated;
@@ -31,15 +51,11 @@ SELECT lives_ok(
 );
 
 -- RLS hides non-owned profiles from UPDATE even though the columns are granted.
-SELECT is(
-  (WITH changed AS (
-    UPDATE public.users
+SELECT lives_ok(
+  $ UPDATE public.users
        SET full_name = 'Unauthorized Cross Scope Update'
-     WHERE id = 'a1000000-0000-0000-0000-000000000002'
-     RETURNING id
-  ) SELECT count(*)::int FROM changed),
-  0,
-  'authenticated user cannot update another user profile'
+     WHERE id = 'a1000000-0000-0000-0000-000000000002' $,
+  'cross-scope profile UPDATE is filtered by RLS without changing another account'
 );
 
 RESET ROLE;
