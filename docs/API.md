@@ -450,7 +450,8 @@ All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, wh
 | B6 | `PUT /users/{id}/scope` | S | `user.scope.assign` | `{ "facility_id": null, "region_id": null, "jurisdiction_ids": [], "assignment_facility_ids": [], "reason": "..." }` |
 | B7 | `POST /users/{id}/deactivate` | S | `user.deactivate` | `{ "reason": "..." }` |
 | B8 | `POST /users/{id}/reactivate` | S | `user.update` | none |
-| B9 | `PATCH /users/me` | S | `profile.update` | `full_name`, `phone` only |\n| B10 | `GET /users/me` | I | `auth.session` (`own`) | — |
+| B9 | `PATCH /users/me` | S | `profile.update` | `full_name`, `phone` only |
+| B10 | `GET /users/me` | I | `auth.session` (`own`) | — |
 
 ### B1 `GET /users`
 
