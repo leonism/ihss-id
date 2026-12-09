@@ -2,30 +2,35 @@
 definePageMeta({ layout: false })
 
 const route = useRoute()
-const { $supabase } = useNuxtApp()
+const router = useRouter()
 const status = ref('Memverifikasi undangan...')
 const errorMessage = ref('')
 const processing = ref(true)
 
 onMounted(async () => {
-  try {
-    const code = typeof route.query.code === 'string' ? route.query.code : ''
-    const tokenHash = typeof route.query.token_hash === 'string' ? route.query.token_hash : ''
-    const tokenType = typeof route.query.type === 'string' ? route.query.type : ''
+  const code = typeof route.query.code === 'string' ? route.query.code : ''
+  const tokenHash = typeof route.query.token_hash === 'string' ? route.query.token_hash : ''
+  const tokenType = typeof route.query.type === 'string' ? route.query.type : ''
 
-    if (code) {
-      const { error } = await $supabase.auth.exchangeCodeForSession(code)
-      if (error) throw error
-    } else if (tokenHash && tokenType === 'invite') {
-      const { error } = await $supabase.auth.verifyOtp({
-        token_hash: tokenHash,
-        type: 'invite',
-      })
-      if (error) throw error
+  // Remove one-time proof from the visible URL and browser history before
+  // sending it in a same-origin POST body.
+  await router.replace('/auth/callback')
+
+  try {
+    if (tokenHash && tokenType !== 'invite') {
+      throw new Error('Invitation token type is invalid.')
+    }
+    if (!code && !tokenHash) {
+      throw new Error('Invitation proof is missing.')
     }
 
+    await $fetch('/api/v1/auth/invite/accept', {
+      method: 'POST',
+      body: tokenHash ? { token_hash: tokenHash } : { code },
+    })
+
     const session = await fetchCurrentUser()
-    if (!session) throw new Error('Sesi undangan tidak dapat diverifikasi.')
+    if (!session) throw new Error('The invitation session could not be verified.')
 
     if (session.is_first_login) {
       await navigateTo('/change-password', { replace: true })
@@ -36,10 +41,9 @@ onMounted(async () => {
       return
     }
 
-    const requestedNext = typeof route.query.next === 'string' ? route.query.next : ''
-    await navigateTo(requestedNext === '/dashboard' ? '/dashboard' : '/dashboard', { replace: true })
+    await navigateTo('/dashboard', { replace: true })
   } catch {
-    errorMessage.value = 'Undangan tidak dapat diverifikasi atau sudah tidak berlaku. Minta admin mengirim ulang setelah memeriksa status akun.'
+    errorMessage.value = 'Undangan tidak dapat diverifikasi atau sudah tidak berlaku. Minta admin memeriksa status akun sebelum mengirim undangan baru.'
     status.value = ''
   } finally {
     processing.value = false
