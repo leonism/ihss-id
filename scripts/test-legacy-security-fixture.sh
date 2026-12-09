@@ -64,16 +64,23 @@ docker run --detach \
   "$POSTGRES_IMAGE" >/dev/null
 
 ready=0
-for _ in $(seq 1 45); do
-  if docker exec "$CONTAINER_NAME" pg_isready -U postgres -d "$DATABASE_NAME" >/dev/null 2>&1; then
+actual_database=""
+for _ in $(seq 1 60); do
+  # pg_isready only confirms the server accepts connections. During first-time
+  # image initialization it may do so before POSTGRES_DB has been created.
+  # Require a successful SQL connection to the exact target database instead.
+  candidate_database="$(
+    docker exec "$CONTAINER_NAME" psql -X -w -qAt -U postgres -d "$DATABASE_NAME" \
+      -c 'SELECT current_database();' 2>/dev/null
+  )" || candidate_database=""
+  if legacy_security_database_connection_is_ready "$candidate_database"; then
+    actual_database="$candidate_database"
     ready=1
     break
   fi
   sleep 1
 done
-[[ "$ready" -eq 1 ]] || fail "Disposable PostgreSQL did not become ready."
-
-actual_database="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -Atqc 'SELECT current_database();')"
+[[ "$ready" -eq 1 ]] || fail "Disposable PostgreSQL fixture database did not become queryable within 60 seconds."
 legacy_security_database_identity_is_valid "$actual_database" || fail "Unexpected database name; refusing fixture execution."
 
 server_version_num="$(docker exec "$CONTAINER_NAME" psql -U postgres -d "$DATABASE_NAME" -Atqc 'SHOW server_version_num;')"
