@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3'
+import { meta } from './auth-contract'
 import type { AppIdentity } from './identity'
 import { claimIdempotency, releaseIdempotency } from './idempotency'
 import type { UserProvisioningPayload } from './user-provisioning'
@@ -98,7 +99,9 @@ export async function provisionUserAccount(
 
   if (decision.status === 'REPLAY') {
     setResponseStatus(event, decision.responseStatus)
-    const response = decision.responseBody as Record<string, unknown>
+    const response = decision.responseBody && typeof decision.responseBody === 'object' && !Array.isArray(decision.responseBody)
+      ? decision.responseBody as unknown as Record<string, unknown>
+      : {}
     const userId = response && typeof response === 'object'
       ? ((response.data as Record<string, unknown> | undefined)?.id)
       : undefined
@@ -169,7 +172,7 @@ export async function provisionUserAccount(
 
   const { data: completed, error: completeError } = await service.rpc('complete_user_provisioning', {
     p_saga_id: sagaId,
-    p_response_meta: metaForProvisioning(event),
+    p_response_meta: meta(event),
   })
   if (completeError || !completed || typeof completed !== 'object') {
     await requireReconciliation(event, service, sagaId, invitedUser.id, 'PROFILE_COMMIT_FAILED')
@@ -196,10 +199,3 @@ export async function provisionUserAccount(
   return completed
 }
 
-function metaForProvisioning(event: H3Event) {
-  const requestId = String((event.context as any).requestId || '')
-  return {
-    request_id: requestId,
-    timestamp: new Date().toISOString(),
-  }
-}
