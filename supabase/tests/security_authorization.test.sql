@@ -2,7 +2,7 @@
 -- Run with: supabase test db
 
 BEGIN;
-SELECT plan(30);
+SELECT plan(34);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -67,15 +67,27 @@ SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999991'; -- super-admin
 
 SELECT lives_ok(
-  $$UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$$,
+  $UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888882'$,
   'super-admin can grant super-admin to another platform admin'
 );
 
+SELECT lives_ok(
+  $UPDATE public.users SET is_active = false WHERE id = 'a8888888-8888-8888-8888-888888888882'$,
+  'super-admin can deactivate another super-admin when one active super-admin remains'
+);
+
 SELECT throws_ok(
-  $$UPDATE public.users SET is_super_admin = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$$,
+  $UPDATE public.users SET is_super_admin = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
   '42501',
   'SUPER_ADMIN_SELF_REVOKE_FORBIDDEN',
   'super-admin cannot revoke own super-admin flag'
+);
+
+SELECT throws_ok(
+  $UPDATE public.users SET is_active = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
+  '42501',
+  'SUPER_ADMIN_SELF_REVOKE_FORBIDDEN',
+  'super-admin cannot deactivate their own account'
 );
 
 SELECT lives_ok(
@@ -87,10 +99,27 @@ SELECT lives_ok(
 SET LOCAL request.jwt.claim.sub = '';
 RESET ROLE;
 SELECT throws_ok(
-  $$UPDATE public.users SET is_super_admin = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$$,
+  $UPDATE public.users SET is_super_admin = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
   '42501',
   'LAST_SUPER_ADMIN_REQUIRED',
   'bootstrap context cannot demote the final remaining super-admin'
+);
+
+SELECT throws_ok(
+  $UPDATE public.users SET is_active = false WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
+  '42501',
+  'LAST_SUPER_ADMIN_REQUIRED',
+  'trusted maintenance context cannot deactivate the final active super-admin'
+);
+
+SELECT throws_ok(
+  $UPDATE public.users
+      SET is_super_admin = false,
+          role_id = (SELECT id FROM public.roles WHERE role_name = 'FACILITY_ADMIN')
+    WHERE id = 'a8888888-8888-8888-8888-888888888881'$,
+  '42501',
+  'LAST_SUPER_ADMIN_REQUIRED',
+  'trusted maintenance context cannot demote the final active super-admin by changing its role'
 );
 
 -- non-super-admin cannot change protected privilege field on others.
