@@ -8,6 +8,7 @@ type Equipment = {
   category_id: string
   facility_id: string | null
   status: string
+  aspak_registered: boolean
   manufacturer: string | null
   manufacture_date: string | null
   warranty_expiry: string | null
