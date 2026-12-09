@@ -1,6 +1,6 @@
 # Release Candidate Checklist
 
-> Latest merged main baseline: commit `3170dee46a5a7cc21b48114113cb6f79fc81efa3` (PR #44) passed all six CI jobs in [run #48225653896](https://github.com/leonism/ihss-id/actions/runs/48225653896) on 2026-12-09. This validates the repository baseline in disposable CI only. Production approval gates below intentionally remain unchecked.
+> Latest merged main baseline: commit `c42232efa5a561a09ce5602be6789cd8c8c4eca8` (Phase 5 PR #46) passed all six CI jobs on `main` in [run #48228134061](https://github.com/leonism/ihss-id/actions/runs/48228134061) on 2026-12-09. This validates the repository baseline in disposable CI only. It does not verify or authorize changes to the hosted Supabase project or production Cloudflare resources. Production approval gates remain unchecked.
 
 ## Automated (CI)
 - [x] typecheck pass
@@ -32,13 +32,26 @@
 
 No remote deploy/migration without all gates.
 
-## Phase 5 release-control checks (current PR)
-- [ ] Exact-head CI validates the manual deployment guard and its shell-injection regression tests.
-- [ ] Exact-head CI validates the runtime-readiness helper and `GET /api/ready` route.
-- [ ] Staging connectivity smoke tests separately verify Supabase and rate-limiter availability; configuration readiness alone is insufficient.
-- [ ] Manual production workflow dispatch-input regression test passes on the exact Phase 5 PR head.
-- [ ] Deployment and backup/restore runbooks reviewed by named owners.
-- [ ] Staging deployment path and protected environment approvals verified.
-- [ ] Production deployment authority, backup evidence and rollback authority approved.
+## Phase 5 repository verification (merged)
 
-The current production workflow is a guarded no-op. Its confirmation inputs are not deployment authorization. Do not check the production approval gates merely because CI is green.
+- [x] Manual deployment guard shell-injection regression tests passed in PR #45.
+- [x] Runtime-readiness helper and `GET /api/ready` tests passed in PR #45.
+- [x] Structured-log allowlist and sensitive-value redaction tests passed in PR #46.
+- [x] Incident, security, performance/resilience and UAT/pilot assurance plans merged in PR #46.
+- [x] Post-merge `main` CI passed all six jobs on commit `c42232efa5a561a09ce5602be6789cd8c8c4eca8` in [run #48228134061](https://github.com/leonism/ihss-id/actions/runs/48228134061).
+
+## Phase 5 production approval gates (still open)
+
+- [ ] Phase 4A-03–4F accepted or explicitly deferred in writing by the product owner.
+- [ ] Hosted Supabase migration reconciliation and exact change set approved under OD-01/OD-14.
+- [ ] Owner signing-key trust anchor and custody process verified under OD-15.
+- [ ] Production backup set, isolated restore, RPO/RTO and recovery authority approved under OD-16.
+- [ ] Retention/legal-hold and deletion rules approved under OD-08.
+- [ ] Background job owner/runtime and email capacity/provider approved under OD-06/OD-09.
+- [ ] Protected staging/production environments, deploy identity and rollback authority verified.
+- [ ] UAT participants, dates, environment and sign-off authority approved under OD-10.
+- [ ] Pilot scope, performance targets and security acceptance approved by named owners.
+
+Track owner decisions and evidence in [Issue #47](https://github.com/leonism/ihss-id/issues/47).
+
+The current production workflow is a guarded no-op. Its confirmation inputs are not deployment authorization. Production remains **NO-GO** until every applicable gate is evidenced and approved.
