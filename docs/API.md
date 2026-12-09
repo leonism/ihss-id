@@ -495,13 +495,16 @@ All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, wh
 
 - **Purpose:** create an Auth identity and its `users` profile in one command.
 - **Headers:** CSRF; `Idempotency-Key` **required**.
-- **Body:** `{ "username", "full_name", "email", "phone", "role_name", "facility_id", "region_id", "jurisdiction_ids": [], "assignment_facility_ids": [] }`.
+- **Body:** `{ "username", "full_name", "email", "phone", "role_name", "facility_id", "region_id", "jurisdictions": [], "assignment_facility_ids": [] }`.
 - **Validation:** username and email unique; email format; role one of the five; `FACILITY_ADMIN` requires `facility_id`; `DINAS_KESEHATAN` requires at least one jurisdiction; `FIELD_ENGINEER` is expected to have at least one active assignment, and PRD N.2 permits none only with a warning.
-- **Success:** `201` + `Location` + the user object.
-- **Errors:** `409 DUPLICATE_RECORD`, `403 FORBIDDEN` (non-super-admin targeting `PLATFORM_ADMIN`), `422 BUSINESS_RULE_VIOLATION`.
+- **Success:** `201` + `Location` + the safe user profile DTO. A Field Engineer created with no active facility assignments receives a `NO_ACTIVE_ASSIGNMENTS` warning.
+- **Errors:** `400 VALIDATION_ERROR` (strict allowlist/payload), `409 DUPLICATE_RECORD`, `409 IN_PROGRESS`, `409 RECONCILIATION_REQUIRED` (an uncertain Auth side effect is quarantined and must not be re-invited), `403 FORBIDDEN` (non-super-admin targeting `PLATFORM_ADMIN`), `422 BUSINESS_RULE_VIOLATION`.
 - **Audit:** one `CREATE` on `users` by trigger. `USER_CREATED`, `ROLE_ASSIGNED`, and `SUPER_ADMIN_GRANTED` are labels for that row, not extra rows.
 - **Side effects:** Supabase invite email; no password is stored in the app schema.
 - **Acceptance:** the invite arrives; a duplicate username or email is rejected; the role takes effect on the next request; one audit row per change.
+- **Saga:** the idempotency claim and saga are created before the Auth Admin invitation. A successful invitation is recorded before profile/scope creation. The profile, scope rows, audit triggers and idempotency response complete in one Postgres transaction. An unknown Auth outcome or uncertain profile commit is marked `RECONCILIATION_REQUIRED`; the same key is not allowed to send a second invitation until an authorized operator resolves it.
+- **Activation:** the invite redirect uses `/auth/callback`; verified sessions for `is_first_login` users are sent to `/change-password`. Passwords remain exclusively in Supabase Auth.
+- **Reconciliation:** `GET /users/provisioning-reconciliations` is limited to active Platform Admins. It only lists quarantined or expired pending operations; it does not silently retry, delete Auth users, or modify profile state.
 
 ### B5 `PUT /users/{id}/role`
 
