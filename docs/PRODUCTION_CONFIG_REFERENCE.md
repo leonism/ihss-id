@@ -62,3 +62,7 @@ Do not configure artificial short refresh-cookie expiries.
 - Controlled deployment preconditions and rollback: [`DEPLOYMENT_RUNBOOK.md`](DEPLOYMENT_RUNBOOK.md).
 - Backup/recovery approvals, evidence and isolated restore: [`BACKUP_RESTORE_RUNBOOK.md`](BACKUP_RESTORE_RUNBOOK.md) and [`REMOTE_BACKUP_RESTORE_PLAN.md`](REMOTE_BACKUP_RESTORE_PLAN.md).
 - Phase 5 execution and release gates: [`PHASE_5_IMPLEMENTATION_PLAN.md`](PHASE_5_IMPLEMENTATION_PLAN.md).
+- Incident escalation and operational response: [`INCIDENT_RESPONSE_RUNBOOK.md`](INCIDENT_RESPONSE_RUNBOOK.md).
+- Security assurance and dependency finding treatment: [`PHASE_5_SECURITY_ASSURANCE.md`](PHASE_5_SECURITY_ASSURANCE.md) and [`DEPENDENCY_SECURITY.md`](DEPENDENCY_SECURITY.md).
+- Performance/resilience test plan: [`PERFORMANCE_AND_RESILIENCE_PLAN.md`](PERFORMANCE_AND_RESILIENCE_PLAN.md).
+- UAT and controlled pilot approval: [`PHASE_5_UAT_PILOT_PLAN.md`](PHASE_5_UAT_PILOT_PLAN.md).
