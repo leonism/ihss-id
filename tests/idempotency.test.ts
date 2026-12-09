@@ -61,6 +61,11 @@ describe('canonical request fingerprinting', () => {
       .toBe('{"a":{"b":2,"y":true},"items":[3,1],"z":1}')
   })
 
+  it('preserves __proto__ as an ordinary JSON key when canonicalizing', () => {
+    const payload = JSON.parse('{"__proto__":{"role":"admin"},"name":"asset"}')
+    expect(canonicalizeJson(payload)).toBe('{"__proto__":{"role":"admin"},"name":"asset"}')
+  })
+
   it('produces the same SHA-256 for semantically equal JSON objects', async () => {
     const first = await hashIdempotencyPayload({ name: 'asset', detail: { region: 'west', code: 'A1' } })
     const second = await hashIdempotencyPayload({ detail: { code: 'A1', region: 'west' }, name: 'asset' })
