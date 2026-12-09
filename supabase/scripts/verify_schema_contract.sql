@@ -305,7 +305,7 @@ BEGIN
 END $$;
 
 \echo 'Schema contract: equipment write-column boundaries'
-DO $
+DO $$
 DECLARE
   transition_oid oid;
 BEGIN
@@ -340,6 +340,6 @@ BEGIN
      OR has_function_privilege('anon', transition_oid, 'EXECUTE') THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_EQUIPMENT_TRANSITION_RPC_PRIVILEGE';
   END IF;
-END $;
+END $$;
 
 \echo 'Schema contract: PASS'
