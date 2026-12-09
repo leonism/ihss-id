@@ -29,12 +29,15 @@ type HistoryRow = {
   reference_id?: string | null
 }
 type PageResponse<T> = { data: T[]; meta: { pagination: { page: number; page_size: number; total: number; total_pages: number } } }
+type EquipmentCategory = { id: string; category_name: string }
 const route = useRoute()
 const session = useAuthSession()
 const canUpdate = computed(() => session.value?.permissions?.includes('equipment.update') === true)
 const canTransition = computed(() => session.value?.permissions?.includes('equipment.status.transition') === true)
 const csrf = useCookie<string | null>('ihss_csrf')
 const equipment = ref<Equipment | null>(null)
+const categories = ref<EquipmentCategory[]>([])
+const categoriesUnavailable = ref(false)
 const history = ref<HistoryRow[]>([])
 const historyPage = ref(1)
 const historyPages = ref(0)
@@ -61,6 +64,30 @@ function syncEdit(item: Equipment) {
   edit.notes = item.notes || ''
 }
 
+async function loadCategories() {
+  if (!canUpdate.value) return
+  categoriesUnavailable.value = false
+  try {
+    const response = await $fetch<{ data: EquipmentCategory[] }>('/api/v1/equipment-categories', {
+      query: { page: 1, page_size: 100 },
+      retry: 0,
+    })
+    categories.value = response.data
+    if (equipment.value?.category && !categories.value.some(item => item.id === equipment.value?.category_id)) {
+      categories.value.unshift({
+        id: equipment.value.category_id,
+        category_name: equipment.value.category.category_name,
+      })
+    }
+    categoriesUnavailable.value = categories.value.length === 0
+  } catch {
+    categoriesUnavailable.value = true
+    categories.value = equipment.value?.category
+      ? [{ id: equipment.value.category_id, category_name: equipment.value.category.category_name }]
+      : []
+  }
+}
+
 async function load() {
   loading.value = true
   errorState.value = null
@@ -71,6 +98,7 @@ async function load() {
     const response = await $fetch<{ data: Equipment }>('/api/v1/equipment/' + id, { retry: 0 })
     equipment.value = response.data
     syncEdit(response.data)
+    await loadCategories()
     await loadHistory()
   } catch (cause) {
     const item = (cause || {}) as { statusCode?: number; status?: number; data?: { meta?: { request_id?: string } } }
@@ -218,7 +246,12 @@ onMounted(load)
           <div class="grid gap-4 sm:grid-cols-2">
             <label class="space-y-1 text-sm font-medium">Nama peralatan / <span lang="en">Equipment name</span><input v-model="edit.product_name" required maxlength="200" class="w-full rounded-md border bg-background px-3 py-2"></label>
             <label class="space-y-1 text-sm font-medium">Produsen / <span lang="en">Manufacturer</span><input v-model="edit.manufacturer" maxlength="100" class="w-full rounded-md border bg-background px-3 py-2"></label>
-            <label class="space-y-1 text-sm font-medium">Kategori ID / <span lang="en">Category ID</span><input v-model="edit.category_id" required class="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs"></label>
+            <label class="space-y-1 text-sm font-medium" for="equipment-category">Kategori / <span lang="en">Category</span>
+              <select id="equipment-category" v-model="edit.category_id" required :disabled="categoriesUnavailable || categories.length === 0" class="w-full rounded-md border bg-background px-3 py-2">
+                <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.category_name }}</option>
+              </select>
+              <span v-if="categoriesUnavailable" class="text-xs text-muted-foreground">Kategori tidak dapat dimuat. Pilihan kategori dinonaktifkan. / <span lang="en">Category options are unavailable. Category editing is disabled.</span></span>
+            </label>
             <label class="space-y-1 text-sm font-medium">Tanggal produksi / <span lang="en">Manufacture date</span><input v-model="edit.manufacture_date" type="date" class="w-full rounded-md border bg-background px-3 py-2"></label>
             <label class="space-y-1 text-sm font-medium">Garansi berakhir / <span lang="en">Warranty expiry</span><input v-model="edit.warranty_expiry" type="date" class="w-full rounded-md border bg-background px-3 py-2"></label>
           </div>
