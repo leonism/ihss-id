@@ -77,7 +77,7 @@ describe('reference data read-only screen', () => {
 
     await clickText(root, 'Equipment Categories')
     expect(root.textContent).toContain('Diagnostik')
-    expect(root.textContent).toContain('180 days')
+    expect(root.textContent).toContain('180 hari / days')
     expect(fetch).toHaveBeenCalledWith('/api/v1/equipment-categories', { query: { page: 1, page_size: 25 }, retry: 0 })
   })
 

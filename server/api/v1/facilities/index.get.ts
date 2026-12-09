@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
   if (!['name', '-name', 'facility_code', '-facility_code'].includes(sort)) invalid('sort')
   const from = (page - 1) * pageSize
   let request = createSupabaseServerClient(event).from('facilities')
-    .select('id, facility_code, name, facility_type, region_id, is_active, region:regions!facilities_region_id_fkey(province_name, province_code, city_name, city_code, district_name, district_code)', { count: 'exact' })
+    .select('id, facility_code, name, facility_type, region_id, is_active', { count: 'exact' })
     .order(sort.startsWith('-') ? sort.slice(1) : sort, { ascending: !sort.startsWith('-') })
     .order('id', { ascending: true })
     .range(from, from + pageSize - 1)

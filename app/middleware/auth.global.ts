@@ -21,11 +21,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (session.value.is_first_login) return navigateTo('/change-password')
     return navigateTo('/dashboard')
   }
-  // Page guards improve navigation UX; API permission checks and database RLS remain authoritative.
-  if ((to.path === '/reference-data' || to.path.startsWith('/reference-data/'))
-    && !session.value.permissions.includes('reference.read')) {
-    return navigateTo('/dashboard')
-  }
   // The API enforces user.read on every call; this guard stops an unauthorized
   // user from rendering the administration shell during server-side navigation.
   if ((to.path === '/admin' || to.path.startsWith('/admin/'))
