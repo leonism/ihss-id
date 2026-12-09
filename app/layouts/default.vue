@@ -3,7 +3,10 @@ const session = useAuthSession()
 const user = computed(() => session.value?.user)
 const links = computed(() => {
   const role = user.value?.role_name
-  const base = [{ to: '/dashboard', label: 'Dashboard' }]
+  const base = [
+    { to: '/dashboard', label: 'Dashboard' },
+    { to: '/profile', label: 'Profil Saya / My Profile' },
+  ]
   if (role === 'PLATFORM_ADMIN') base.push({ to: '/admin/users', label: 'Users (planned)' })
   return base
 })
