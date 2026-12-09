@@ -178,6 +178,13 @@ def eval_findings(data, mode):
     privileged_memberships = [
         membership for membership in (role_memberships or [])
         if str(membership.get('member','')).lower() in ('anon','authenticated')
+        and any(bool(membership.get(flag)) for flag in (
+            'granted_role_superuser',
+            'granted_role_bypassrls',
+            'granted_role_createrole',
+            'granted_role_createdb',
+            'granted_role_replication'
+        ))
     ]
     # The repository has no owner-approved effective-grant matrix yet.
     approved_acl_matrix = bool(data.get('approved_acl_matrix', False))
@@ -199,7 +206,11 @@ def eval_findings(data, mode):
             mode,
             baseline_exposed=len(dangerous)>0 or len(privileged_memberships)>0,
             remediated_ok=complete and approved_acl_matrix and len(dangerous)==0 and len(privileged_memberships)==0,
-            not_verified=(not complete or not approved_acl_matrix)
+            not_verified=(
+                not complete
+                or (mode == 'remediated' and not approved_acl_matrix)
+                or (mode == 'baseline' and not approved_acl_matrix and not dangerous and not privileged_memberships)
+            )
         ),
         'limitations':'Explicit relation, sequence, schema, routine, database and default-privilege ACLs are inventoried. An owner-approved effective-grant matrix is not present, and transitive role inheritance/behavioral authorization are not certified.',
         'manual_required':(not complete or not approved_acl_matrix)

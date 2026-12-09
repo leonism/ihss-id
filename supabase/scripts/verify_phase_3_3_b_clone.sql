@@ -195,7 +195,12 @@ role_memberships AS (
     'granted_role', g.rolname,
     'inherit_option', am.inherit_option,
     'set_option', am.set_option,
-    'admin_option', am.admin_option
+    'admin_option', am.admin_option,
+    'granted_role_superuser', g.rolsuper,
+    'granted_role_bypassrls', g.rolbypassrls,
+    'granted_role_createrole', g.rolcreaterole,
+    'granted_role_createdb', g.rolcreatedb,
+    'granted_role_replication', g.rolreplication
   ) ORDER BY m.rolname,g.rolname), '[]'::jsonb) AS j
   FROM pg_auth_members am
   JOIN pg_roles m ON m.oid=am.member
