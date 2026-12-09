@@ -25,6 +25,32 @@ def has_policy(policies, schema, table, name=None, cmd=None, permissive=None):
 def pols_for(policies, schema, table):
     return [p for p in policies if p['schema']==schema and p['table']==table]
 
+def policy_applies(policy, role):
+    roles = {str(r).strip('{}"').lower() for r in (policy.get('roles') or [])}
+    return role.lower() in roles or 'public' in roles
+
+def table_security_for(items, schema, table):
+    for item in items:
+        if item.get('schema') == schema and item.get('table') == table:
+            return item
+    return None
+
+def effective_read_exposure(data, schema, table, role):
+    security = table_security_for(data.get('table_security', []), schema, table)
+    if security is None:
+        return None
+    if not security.get(f'{role}_select', False):
+        return False
+    if not security.get('rls_enabled', False):
+        return True
+    applicable = [
+        p for p in pols_for(data.get('policies', []), schema, table)
+        if p.get('cmd') in ('SELECT', 'ALL') and policy_applies(p, role)
+    ]
+    if any(str(p.get('permissive', '')).upper() == 'RESTRICTIVE' for p in applicable):
+        return None
+    return any(str(p.get('permissive', '')).upper() == 'PERMISSIVE' for p in applicable)
+
 def view_opt(views, schema, name, key):
     for v in views:
         if v['schema']==schema and v['view']==name:
@@ -52,29 +78,28 @@ def eval_findings(data, mode):
     views = data.get('views',[])
     out = []
 
-    # F-01
-    anon_read = has_grant(grants,'public','system_settings','anon','SELECT') or any(p['table']=='system_settings' and p['schema']=='public' and p['cmd'] in ('SELECT','ALL') and 'anon' in (p.get('roles') or []) for p in policies)
-    out.append({
-        'id':'F-01','title':'Anonymous access to public.system_settings',
-        'expected_baseline':'anonymous SELECT/grant or permissive anon policy may exist (historical exposure)',
-        'expected_remediated':'no anon SELECT, no anon/public permissive read policy',
-        'observed':{'anon_select_grant': has_grant(grants,'public','system_settings','anon','SELECT'), 'policies': pols_for(policies,'public','system_settings')},
-        'status': status_for(mode, baseline_exposed=anon_read, remediated_ok=not anon_read),
-        'limitations':'Catalog/RLS metadata only; no setting values read.',
-        'manual_required':False
-    })
-
-    # F-02
-    anon_read_p = has_grant(grants,'public','products','anon','SELECT') or any(p['table']=='products' and p['schema']=='public' and p['cmd'] in ('SELECT','ALL') and 'anon' in (p.get('roles') or []) for p in policies)
-    out.append({
-        'id':'F-02','title':'Anonymous access to public.products',
-        'expected_baseline':'anonymous product read exposure may exist',
-        'expected_remediated':'no anon SELECT/policy unless explicitly approved (default deny)',
-        'observed':{'anon_select_grant': has_grant(grants,'public','products','anon','SELECT'), 'policies': pols_for(policies,'public','products')},
-        'status': status_for(mode, baseline_exposed=anon_read_p, remediated_ok=not anon_read_p),
-        'limitations':'Catalog/RLS metadata only; no product rows read.',
-        'manual_required':False
-    })
+    # F-01/F-02: effective anonymous read estimate combines the SQL ACL,
+    # PUBLIC inheritance, RLS state, and role-applicable permissive policies.
+    for finding_id, table, title in (
+        ('F-01','system_settings','Anonymous access to public.system_settings'),
+        ('F-02','products','Anonymous access to public.products'),
+    ):
+        exposed = effective_read_exposure(data, 'public', table, 'anon')
+        security = table_security_for(data.get('table_security', []), 'public', table)
+        out.append({
+            'id':finding_id,'title':title,
+            'expected_baseline':'historical anonymous effective read exposure may be present',
+            'expected_remediated':'no effective anonymous read access',
+            'observed':{
+                'table_security':security,
+                'anon_select_explicit_grant':has_grant(grants,'public',table,'anon','SELECT'),
+                'public_select_grant':has_grant(grants,'public',table,'PUBLIC','SELECT') or has_grant(grants,'public',table,'public','SELECT'),
+                'policies':pols_for(policies,'public',table)
+            },
+            'status':status_for(mode, baseline_exposed=exposed is True, remediated_ok=exposed is False, not_verified=exposed is None),
+            'limitations':'Catalog-only effective-read estimate. Restrictive policy expressions are not evaluated against row data. No settings or product rows are returned.',
+            'manual_required':exposed is None
+        })
 
     # F-03
     auth_write = any(has_grant(grants,'public','products','authenticated',priv) for priv in ('INSERT','UPDATE','DELETE'))
@@ -118,20 +143,42 @@ def eval_findings(data, mode):
         'manual_required':True
     })
 
-    # F-05
-    # check dangerous privs on public tables for anon/authenticated
+    # F-05: require relation/sequence/schema/function and default ACL snapshots.
+    object_privileges = data.get('object_privileges')
+    default_privileges = data.get('default_privileges')
     dangerous = []
-    for g in grants:
-        if g['schema']=='public' and g['grantee'] in ('anon','authenticated') and g['privilege'] in ('TRUNCATE','TRIGGER','REFERENCES','DELETE','UPDATE','INSERT'):
-            dangerous.append(g)
+    risk_privileges = {'INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','CREATE'}
+    if isinstance(object_privileges, list):
+        for item in object_privileges:
+            grantee = str(item.get('grantee','')).lower()
+            privilege = str(item.get('privilege','')).upper()
+            obj_type = str(item.get('object_type','')).lower()
+            untrusted = grantee in ('anon','authenticated','public')
+            risky = (
+                (obj_type in ('table','partitioned table','view','materialized view','sequence','relation') and privilege in risk_privileges - {'CREATE'})
+                or (obj_type == 'schema' and privilege == 'CREATE')
+                or (obj_type == 'function' and privilege == 'EXECUTE' and bool(item.get('security_definer')) and untrusted)
+            )
+            if untrusted and risky:
+                dangerous.append(item)
+    if isinstance(default_privileges, list):
+        for item in default_privileges:
+            if str(item.get('grantee','')).lower() in ('anon','authenticated','public') and str(item.get('privilege','')).upper() in risk_privileges:
+                dangerous.append(item)
+    complete = isinstance(object_privileges, list) and isinstance(default_privileges, list)
     out.append({
         'id':'F-05','title':'Excessive grants and privileges',
-        'expected_baseline':'broad grants may exist',
-        'expected_remediated':'least-privilege grants only; no unnecessary dangerous privileges',
-        'observed':{'dangerous_grant_count':len(dangerous),'dangerous_grants_sample':dangerous[:25]},
-        'status': status_for(mode, baseline_exposed=len(dangerous)>0, remediated_ok=len(dangerous)==0),
-        'limitations':'Sampled in report; full grant matrix in evidence JSON fields. Default privileges not fully enumerated unless present in grants snapshot.',
-        'manual_required':False
+        'expected_baseline':'excessive grants to anon/authenticated/PUBLIC may exist across object types',
+        'expected_remediated':'no unnecessary write, schema CREATE, or untrusted SECURITY DEFINER EXECUTE grants',
+        'observed':{
+            'object_privilege_count':len(object_privileges or []),
+            'default_privilege_count':len(default_privileges or []),
+            'dangerous_grant_count':len(dangerous),
+            'dangerous_grants_sample':dangerous[:40]
+        },
+        'status':status_for(mode, baseline_exposed=len(dangerous)>0, remediated_ok=complete and len(dangerous)==0, not_verified=not complete),
+        'limitations':'Explicit ACL and default-privilege evidence is inventoried. Role membership inheritance and behavioral authorization are not executed; function trust is also assessed under F-07/F-08.',
+        'manual_required':not complete
     })
 
     # F-06

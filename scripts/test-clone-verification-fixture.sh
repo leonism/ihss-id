@@ -140,13 +140,15 @@ REVOKE INSERT, UPDATE, DELETE ON public.products FROM authenticated;
 REVOKE ALL ON public.audit_logs FROM anon;
 REVOKE INSERT, UPDATE, DELETE ON public.audit_logs FROM authenticated;
 DROP POLICY IF EXISTS audit_logs_read_all ON public.audit_logs;
--- F-05 dangerous grants cleanup (synthetic scope)
+-- F-05 synthetic least-privilege cleanup for untrusted and PUBLIC roles.
 DO $$ DECLARE r record; BEGIN
-  FOR r IN SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'
+  FOR r IN SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema IN ('public','audit') AND table_type='BASE TABLE'
   LOOP
-    EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON %I.%I FROM anon, authenticated', r.table_schema, r.table_name);
+    EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON %I.%I FROM PUBLIC, anon, authenticated', r.table_schema, r.table_name);
   END LOOP;
 END $$;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC, anon, authenticated;
+REVOKE CREATE ON SCHEMA audit FROM PUBLIC, anon, authenticated;
 -- F-06 partition hardening
 DO $$ DECLARE r record; BEGIN
   FOR r IN SELECT c.relname child FROM pg_inherits i JOIN pg_class p ON p.oid=i.inhparent JOIN pg_class c ON c.oid=i.inhrelid JOIN pg_namespace n ON n.oid=p.relnamespace WHERE n.nspname='audit' AND p.relname='logs'

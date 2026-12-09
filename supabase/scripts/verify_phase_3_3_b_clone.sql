@@ -51,6 +51,20 @@ inventory AS (
     'fks_public_audit', (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace in (SELECT oid FROM pg_namespace WHERE nspname in ('public','audit')))
   ) AS j
 ),
+-- F-01/F-02/F-04 effective table ACL and RLS metadata.
+table_security AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'schema', n.nspname,
+    'table', c.relname,
+    'rls_enabled', c.relrowsecurity,
+    'force_rls', c.relforcerowsecurity,
+    'anon_select', has_table_privilege('anon', c.oid, 'SELECT'),
+    'authenticated_select', has_table_privilege('authenticated', c.oid, 'SELECT')
+  ) ORDER BY n.nspname,c.relname), '[]'::jsonb) AS j
+  FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+  WHERE (n.nspname='public' AND c.relname IN ('system_settings','products','audit_logs'))
+     OR (n.nspname='audit' AND c.relname='logs')
+),
 -- F-06 partition inventory
 partitions AS (
   SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -102,6 +116,55 @@ grants AS (
   ) ORDER BY table_schema,table_name,grantee,privilege_type), '[]'::jsonb) AS j
   FROM information_schema.role_table_grants
   WHERE table_schema in ('public','audit') AND grantee in ('anon','authenticated','service_role','PUBLIC')
+),
+-- Explicit ACL inventory for relations, sequences, schemas, routines and defaults.
+object_privileges AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'schema', o.schema_name,
+    'object_type', o.object_type,
+    'object_name', o.object_name,
+    'grantee', coalesce(gr.rolname,'PUBLIC'),
+    'privilege', acl.privilege_type,
+    'is_grantable', acl.is_grantable,
+    'security_definer', o.security_definer
+  ) ORDER BY o.schema_name,o.object_type,o.object_name,coalesce(gr.rolname,'PUBLIC'),acl.privilege_type), '[]'::jsonb) AS j
+  FROM (
+    SELECT n.nspname AS schema_name, c.relname AS object_name,
+      CASE c.relkind WHEN 'S' THEN 'sequence' WHEN 'v' THEN 'view'
+        WHEN 'm' THEN 'materialized view' WHEN 'p' THEN 'partitioned table'
+        WHEN 'r' THEN 'table' ELSE 'relation' END AS object_type,
+      c.relowner AS owner_oid, c.relacl AS acl,
+      CASE WHEN c.relkind='S' THEN 'S' ELSE 'r' END AS acl_type,
+      false AS security_definer
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname IN ('public','audit')
+    UNION ALL
+    SELECT n.nspname, '<schema>', 'schema', n.nspowner, n.nspacl, 'n', false
+    FROM pg_namespace n WHERE n.nspname IN ('public','audit')
+    UNION ALL
+    SELECT n.nspname, p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
+      'function', p.proowner, p.proacl, 'f', p.prosecdef
+    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname IN ('public','audit')
+  ) o
+  CROSS JOIN LATERAL aclexplode(coalesce(o.acl, acldefault(o.acl_type, o.owner_oid))) acl
+  LEFT JOIN pg_roles gr ON gr.oid=acl.grantee
+  WHERE acl.grantee=0 OR gr.rolname IN ('anon','authenticated','service_role')
+),
+default_privileges AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'schema', coalesce(n.nspname,'<all schemas>'),
+    'object_type', d.defaclobjtype,
+    'grantee', coalesce(gr.rolname,'PUBLIC'),
+    'privilege', acl.privilege_type,
+    'is_grantable', acl.is_grantable
+  ) ORDER BY coalesce(n.nspname,'<all schemas>'),d.defaclobjtype,coalesce(gr.rolname,'PUBLIC'),acl.privilege_type), '[]'::jsonb) AS j
+  FROM pg_default_acl d
+  LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace
+  CROSS JOIN LATERAL aclexplode(d.defaclacl) acl
+  LEFT JOIN pg_roles gr ON gr.oid=acl.grantee
+  WHERE (n.nspname IN ('public','audit') OR d.defaclnamespace=0)
+    AND (acl.grantee=0 OR gr.rolname IN ('anon','authenticated','service_role'))
 ),
 -- triggers
 trigs AS (
@@ -155,11 +218,14 @@ SELECT jsonb_build_object(
   'verified_port', (SELECT verified_port FROM params),
   'identity', (SELECT j FROM identity),
   'inventory', (SELECT j FROM inventory),
+  'table_security', (SELECT j FROM table_security),
   'partitions', (SELECT j FROM partitions),
   'partitions_count', (SELECT n FROM partitions),
   'functions_f08', (SELECT j FROM f08),
   'policies', (SELECT j FROM pols),
   'grants', (SELECT j FROM grants),
+  'object_privileges', (SELECT j FROM object_privileges),
+  'default_privileges', (SELECT j FROM default_privileges),
   'triggers', (SELECT j FROM trigs),
   'views', (SELECT j FROM views),
   'schema_privs', (SELECT j FROM schema_privs),
