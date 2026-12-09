@@ -14,6 +14,9 @@ const links = computed(() => {
   if (session.value?.permissions?.includes('equipment.read')) {
     base.push({ to: '/equipment', label: 'Peralatan / Equipment' })
   }
+  if (session.value?.permissions?.includes('distribution.read')) {
+    base.push({ to: '/distributions', label: 'Distribusi / Distribution' })
+  }
   return base
 })
 </script>
