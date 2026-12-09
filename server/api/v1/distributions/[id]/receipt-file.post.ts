@@ -28,7 +28,9 @@ function matchesSignature(bytes: Uint8Array, mime: string): boolean {
 }
 
 function checksum(bytes: Uint8Array): Promise<string> {
-  return crypto.subtle.digest('SHA-256', bytes).then((digest) =>
+  const input = new ArrayBuffer(bytes.byteLength)
+  new Uint8Array(input).set(bytes)
+  return crypto.subtle.digest('SHA-256', input).then((digest) =>
     Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join(''),
   )
 }
@@ -87,7 +89,7 @@ export default defineEventHandler(async (event) => {
   }
   if (decision.status === 'CONFLICT') fail(event, 409, 'CONFLICT', 'Idempotency-Key digunakan untuk berkas yang berbeda.')
   if (decision.status === 'IN_PROGRESS') {
-    setHeader(event, 'Retry-After', String(decision.retryAfterSeconds))
+    setHeader(event, 'Retry-After', decision.retryAfterSeconds)
     fail(event, 409, 'IN_PROGRESS', 'Unggahan tanda terima masih diproses.')
   }
   if (decision.status === 'RECONCILIATION_REQUIRED') {

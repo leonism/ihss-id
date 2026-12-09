@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
   }
   if (decision.status === 'CONFLICT') fail(event, 409, 'CONFLICT', 'Idempotency-Key digunakan untuk permintaan yang berbeda.')
   if (decision.status === 'IN_PROGRESS') {
-    setHeader(event, 'Retry-After', String(decision.retryAfterSeconds))
+    setHeader(event, 'Retry-After', decision.retryAfterSeconds)
     fail(event, 409, 'IN_PROGRESS', 'Pembuatan distribusi masih diproses.')
   }
   if (decision.status === 'RECONCILIATION_REQUIRED') {

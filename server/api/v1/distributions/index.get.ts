@@ -2,7 +2,12 @@ import { fail, meta } from '../../../utils/auth-contract'
 import { requireIdentity } from '../../../utils/identity'
 import { requirePermission } from '../../../utils/rbac'
 import { createSupabaseServerClient } from '../../../utils/supabase'
-import { DistributionValidationError, DISTRIBUTION_STATUSES, parseDistributionPage } from '../../../utils/distributions'
+import {
+  DistributionValidationError,
+  DISTRIBUTION_STATUSES,
+  parseDistributionDate,
+  parseDistributionPage,
+} from '../../../utils/distributions'
 
 export default defineEventHandler(async (event) => {
   const identity = await requireIdentity(event)
@@ -15,6 +20,13 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const status = typeof params.status === 'string' ? params.status : undefined
+  const facilityId = typeof params.facility_id === 'string' ? params.facility_id : undefined
+  const fromValue = typeof params.from === 'string' ? params.from : undefined
+  const toValue = typeof params.to === 'string' ? params.to : undefined
+  const q = typeof params.q === 'string' ? params.q.trim() : ''
+  const sort = typeof params.sort === 'string' ? params.sort : '-dispatch_date'
+
   let page: number
   let pageSize: number
   try {
@@ -25,19 +37,25 @@ export default defineEventHandler(async (event) => {
     throw error
   }
 
-  if (params.status && !DISTRIBUTION_STATUSES.includes(params.status as typeof DISTRIBUTION_STATUSES[number])) {
+  if (status && !DISTRIBUTION_STATUSES.includes(status as typeof DISTRIBUTION_STATUSES[number])) {
     fail(event, 400, 'VALIDATION_ERROR', 'Status distribusi tidak valid.')
   }
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-  if (params.facility_id && !uuid.test(params.facility_id)) fail(event, 400, 'VALIDATION_ERROR', 'Fasilitas tidak valid.')
-  if (params.from && !/^\d{4}-\d{2}-\d{2}$/.test(params.from)) fail(event, 400, 'VALIDATION_ERROR', 'Tanggal awal tidak valid.')
-  if (params.to && !/^\d{4}-\d{2}-\d{2}$/.test(params.to)) fail(event, 400, 'VALIDATION_ERROR', 'Tanggal akhir tidak valid.')
-  if (params.from && params.to && params.from > params.to) fail(event, 400, 'VALIDATION_ERROR', 'Rentang tanggal tidak valid.')
-  const q = typeof params.q === 'string' ? params.q.trim() : ''
+  if (facilityId && !uuid.test(facilityId)) fail(event, 400, 'VALIDATION_ERROR', 'Fasilitas tidak valid.')
+  let from: string | undefined
+  let to: string | undefined
+  try {
+    if (fromValue) from = parseDistributionDate(fromValue, 'from')
+    if (toValue) to = parseDistributionDate(toValue, 'to')
+  } catch (error) {
+    if (error instanceof DistributionValidationError) fail(event, 400, 'VALIDATION_ERROR', 'Rentang tanggal tidak valid.')
+    throw error
+  }
+  if (from && to && from > to) fail(event, 400, 'VALIDATION_ERROR', 'Rentang tanggal tidak valid.')
   if (q.length > 100 || (q && !/^[\p{L}\p{N} .+_/-]+$/u.test(q))) {
     fail(event, 400, 'VALIDATION_ERROR', 'Kata pencarian tidak valid.')
   }
-  const sort = typeof params.sort === 'string' ? params.sort : '-dispatch_date'
+
   const sortField = sort.startsWith('-') ? sort.slice(1) : sort
   if (!['dispatch_date', 'created_at'].includes(sortField)) fail(event, 400, 'VALIDATION_ERROR', 'Pengurutan tidak valid.')
 
@@ -46,10 +64,10 @@ export default defineEventHandler(async (event) => {
     .order(sortField, { ascending: !sort.startsWith('-'), nullsFirst: false })
     .order('id', { ascending: true })
     .range((page - 1) * pageSize, page * pageSize - 1)
-  if (params.status) request = request.eq('status', params.status)
-  if (params.facility_id) request = request.eq('facility_id', params.facility_id)
-  if (params.from) request = request.gte('dispatch_date', params.from)
-  if (params.to) request = request.lte('dispatch_date', params.to)
+  if (status) request = request.eq('status', status)
+  if (facilityId) request = request.eq('facility_id', facilityId)
+  if (from) request = request.gte('dispatch_date', from)
+  if (to) request = request.lte('dispatch_date', to)
   if (q) request = request.or('batch_code.ilike.%' + q + '%,resi_number.ilike.%' + q + '%')
 
   const { data, error, count } = await request
