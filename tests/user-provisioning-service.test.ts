@@ -104,6 +104,7 @@ describe('provisionUserAccount', () => {
     vi.stubGlobal('createError', (input: any) => Object.assign(new Error(input.statusMessage), input))
     vi.stubGlobal('setResponseStatus', mocks.setResponseStatus)
     vi.stubGlobal('setHeader', mocks.setHeader)
+    vi.stubGlobal('useRuntimeConfig', () => ({ public: { appUrl: 'https://ihss.example.test' } }))
     mocks.claimIdempotency.mockResolvedValue(claim)
     mocks.releaseIdempotency.mockResolvedValue('RETRYABLE')
     mocks.meta.mockReturnValue({
@@ -133,6 +134,7 @@ describe('provisionUserAccount', () => {
       'complete_user_provisioning',
     ])
     expect(client.inviteUserByEmail).toHaveBeenCalledWith(payload.email, {
+      redirectTo: 'https://ihss.example.test/auth/callback?next=%2Fchange-password',
       data: { username: payload.username, full_name: payload.full_name },
     })
     expect(client.rpc).toHaveBeenCalledWith('complete_user_provisioning', {
