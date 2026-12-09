@@ -544,3 +544,11 @@ stateDiagram-v2
 
 The database enforces actor + stable operation identifier + client key uniqueness, request-hash conflict detection, a fencing token and a bounded lease. Expired in-progress claims are not automatically reclaimed. Database-only domain mutations must share one transaction with claim/completion; Supabase Auth Admin workflows require a separate saga and reconciliation path. The foundation does not yet make any business endpoint idempotent, and the purge RPC has no scheduled runtime.
 
+
+## Structured Operational Logging (Phase 5C)
+
+The server provides an allowlisted JSON logger in `server/utils/structured-log.ts`. Entries carry a validated request correlation ID, environment, severity, event name and bounded operational metadata. Only approved fields such as module, operation, actor type, status, duration and error code are emitted. Arbitrary attributes, request bodies, headers, email addresses, access tokens, secrets, raw SQL, storage paths and free-form error messages are not copied into the structured record.
+
+Authentication audit-persistence failures use this logger. This is not a claim that every application log has already migrated to the structured logger or that a monitoring/SIEM backend is configured. Remaining log call sites, retention, access, alert routing and telemetry export require the Phase 5C observability workstream and named platform ownership.
+
+Operational references: [Incident Response Runbook](INCIDENT_RESPONSE_RUNBOOK.md), [Phase 5 Implementation Plan](PHASE_5_IMPLEMENTATION_PLAN.md).
