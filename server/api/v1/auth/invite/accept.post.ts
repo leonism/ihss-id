@@ -7,6 +7,13 @@ export default defineEventHandler(async (event) => {
   const tokenHash = typeof body?.token_hash === 'string' ? body.token_hash.trim() : ''
   const accessToken = typeof body?.access_token === 'string' ? body.access_token.trim() : ''
   const refreshToken = typeof body?.refresh_token === 'string' ? body.refresh_token.trim() : ''
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    const allowedFields = new Set(['token_hash', 'access_token', 'refresh_token'])
+    if (Object.keys(body).some(key => !allowedFields.has(key))) {
+      fail(event, 400, 'VALIDATION_ERROR', 'Tautan undangan tidak valid atau sudah kedaluwarsa.')
+    }
+  }
+
   const hasTokenHash = tokenHash.length > 0
   const hasTokenPair = accessToken.length > 0 && refreshToken.length > 0
   const hasPartialTokenPair = Boolean(accessToken) !== Boolean(refreshToken)
