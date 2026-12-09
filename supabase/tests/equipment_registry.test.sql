@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(12);
+SELECT plan(13);
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000005';
 SET LOCAL request.jwt.claim.role = 'authenticated';
@@ -110,6 +110,23 @@ SELECT is(
   1,
   'Facility Admin can read status history only within its facility scope'
 );
+
+RESET ROLE;
+UPDATE public.users SET is_active = false
+ WHERE auth_user_id = '90000000-0000-0000-0000-000000000006';
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000006';
+SET LOCAL request.jwt.claim.role = 'authenticated';
+
+SELECT throws_ok($sql$
+  INSERT INTO public.equipment (
+    product_code, serial_number, product_name, category_id, facility_id
+  ) VALUES (
+    'MON-UAT-002', 'SN-UAT-MON-002', 'Inactive Admin Monitor',
+    '30000000-0000-0000-0000-000000000001',
+    '20000000-0000-0000-0000-000000000001'
+  )
+$sql$, '42501', NULL, 'inactive Platform Admin cannot create equipment with a surviving JWT');
 
 SELECT * FROM finish();
 ROLLBACK;

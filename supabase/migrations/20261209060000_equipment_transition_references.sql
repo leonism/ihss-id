@@ -2,6 +2,13 @@
 -- status change. The caller cannot write history directly; the existing
 -- lifecycle trigger remains the sole history and audit writer.
 
+-- Equipment writes remain limited to active Platform Admin sessions even
+-- when an older Supabase Auth JWT has not yet expired after deactivation.
+DROP POLICY IF EXISTS equipment_write ON public.equipment;
+CREATE POLICY equipment_write ON public.equipment FOR ALL TO authenticated
+  USING (private.is_active_app_user() AND private.is_platform_admin())
+  WITH CHECK (private.is_active_app_user() AND private.is_platform_admin());
+
 CREATE OR REPLACE FUNCTION public.validate_equipment_transition()
 RETURNS TRIGGER
 LANGUAGE plpgsql
