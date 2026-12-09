@@ -36,7 +36,7 @@ Manifest type: `ihss-clone-provenance/v1`.
 
 Required fields include `source_project_ref`, `clone_project_ref`, `approved_clone_project_ref`, `owner_approval_reference`, `clone_created_at`, `region`, `region_evidence_reference`, `backup_manifest_sha256`, `backup_provenance_reference`, `restore_rehearsal_reference`, `responsible_operator`, and `result=completed`.
 
-Legacy alias fields remain present to preserve compatibility with the Phase 3.3-C structural validator. The backup digest aliases must match. Structural provenance without a detached valid signature is not owner-attested evidence.
+Legacy alias fields remain present to preserve compatibility with the Phase 3.3-C structural validator. The backup digest aliases must match. The `owner_approval_reference` must equal the `approval_id` in the verified pre-operation approval, and the verifier checks both detached signatures under the same trusted key. Structural provenance without a detached valid signature is not owner-attested evidence.
 
 ## Trusted-key status
 
