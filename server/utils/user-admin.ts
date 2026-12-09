@@ -185,12 +185,14 @@ function mapRpcError(event: H3Event, error: { code?: string; message?: string })
   if (code === '23505') {
     fail(event, 409, 'CONFLICT', 'Perubahan pengguna bertentangan dengan data yang sudah ada.')
   }
+  if (message.includes('LAST_SUPER_ADMIN_REQUIRED')) {
+    fail(event, 422, 'BUSINESS_RULE_VIOLATION', 'Peran, cakupan, atau status pengguna tidak memenuhi aturan.')
+  }
   if (code === '42501') {
     fail(event, 403, 'FORBIDDEN', 'Perubahan pengguna tidak diizinkan.')
   }
   if (code === '22023' || code === '23503' || code === '23514'
     || message.includes('USER_ROLE_SCOPE_INCOMPATIBLE')
-    || message.includes('LAST_SUPER_ADMIN_REQUIRED')
   ) {
     fail(event, 422, 'BUSINESS_RULE_VIOLATION', 'Peran, cakupan, atau status pengguna tidak memenuhi aturan.')
   }
