@@ -91,7 +91,7 @@ if sslmode != "verify-full":
 sslrootcert = query.get("sslrootcert", [""])[0]
 if not sslrootcert or not sslrootcert.startswith("/"):
     sys.exit(22)
-if any(ch in sslrootcert for ch in "\\r\\n\\x00"):
+if "|" in sslrootcert or any(ord(ch) < 32 or ord(ch) == 127 for ch in sslrootcert):
     sys.exit(24)
 print(f"{host}|{port}|{dbname}|{username}|{sslmode}|{sslrootcert}")
 ' "$ref"
