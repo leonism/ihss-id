@@ -1,74 +1,182 @@
 \set ON_ERROR_STOP on
-\echo '# Phase 3.3-C Clone Verification'
-\echo ''
-\echo '- mode:' :mode
-\echo '- expected_clone_ref (caller-supplied):' :expected_ref
-\echo '- rollback_probes:' :rollback_probes
-\echo ''
+\pset tuples_only on
+\pset format unaligned
+\pset pager off
 
--- Identity (no secrets)
-select '## Connection identity' as section;
-select current_database() as database, current_setting('server_version') as server_version, now()::timestamptz as verified_at;
+BEGIN READ ONLY;
 
-select '## Inventory' as section;
-select 'migrations' as item, count(*)::text as value from supabase_migrations.schema_migrations;
-select 'public_tables' as item, count(*)::text as value from information_schema.tables where table_schema='public' and table_type='BASE TABLE';
-select 'public_views' as item, count(*)::text as value from information_schema.views where table_schema='public';
-select 'public_enums' as item, count(*)::text as value from pg_type t join pg_namespace n on n.oid=t.typnamespace where n.nspname='public' and t.typtype='e';
-select 'functions_public_audit' as item, count(*)::text as value from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','audit') and p.prokind='f';
-select 'triggers_public' as item, count(*)::text as value from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where not t.tgisinternal and n.nspname='public';
-select 'triggers_audit' as item, count(*)::text as value from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where not t.tgisinternal and n.nspname='audit';
-select 'fks_public_audit' as item, count(*)::text as value from pg_constraint where contype='f' and connamespace in (select oid from pg_namespace where nspname in ('public','audit'));
-select 'auth_users' as item, count(*)::text as value from auth.users;
-select 'storage_bucket_ihss' as item, coalesce((select count(*)::text from storage.buckets where id='ihss'),'0') as value;
-select 'storage_objects_ihss' as item, coalesce((select count(*)::text from storage.objects where bucket_id='ihss'),'0') as value;
+-- Statement/lock timeouts (safe defaults for inventory reads)
+SET LOCAL statement_timeout = '30s';
+SET LOCAL lock_timeout = '5s';
+SET LOCAL idle_in_transaction_session_timeout = '30s';
+SET LOCAL client_min_messages = warning;
 
-select '## F-06/F-11/F-12 partition and trigger inventory' as section;
-select c.relname as child, c.relrowsecurity as rls_enabled,
-  pg_get_expr(c.relpartbound, c.oid) as bound
-from pg_inherits i
-join pg_class p on p.oid=i.inhparent
-join pg_class c on c.oid=i.inhrelid
-join pg_namespace n on n.oid=p.relnamespace
-where n.nspname='audit' and p.relname='logs'
-order by c.relname;
+-- Connection identity inside same read-only tx
+DO $$
+DECLARE
+  db text := current_database();
+  ver int := current_setting('server_version_num')::int;
+BEGIN
+  IF db IS DISTINCT FROM current_setting('app.settings.verified_db', true) THEN
+    -- app.settings not used; verify via passed psql context by returning in payload
+    NULL;
+  END IF;
+  IF ver / 10000 <> 17 THEN
+    RAISE EXCEPTION 'PostgreSQL 17 required, got %', ver;
+  END IF;
+END $$;
 
-select n.nspname as schema, c.relname as table_name, t.tgname, pg_get_functiondef(t.tgfoid) is not null as fn_def_present
-from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
-where not t.tgisinternal and n.nspname in ('public','audit')
-order by 1,2,3;
+-- Build structured report as one JSON object.
+WITH
+params AS (
+  SELECT
+    :'mode'::text AS mode,
+    :'expected_ref'::text AS expected_ref,
+    :'provenance_sha256'::text AS provenance_sha256,
+    :'verified_host'::text AS verified_host,
+    :'verified_db'::text AS verified_db,
+    :'verified_port'::text AS verified_port
+),
+identity AS (
+  SELECT jsonb_build_object(
+    'database', current_database(),
+    'server_version', current_setting('server_version'),
+    'server_version_num', current_setting('server_version_num')::int,
+    'current_user', current_user,
+    'verified_at_utc', now()::timestamptz
+  ) AS j
+),
+inventory AS (
+  SELECT jsonb_build_object(
+    'migrations', (SELECT CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NULL THEN -1 ELSE (SELECT count(*) FROM supabase_migrations.schema_migrations) END),
+    'public_tables', (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'),
+    'public_views', (SELECT count(*) FROM information_schema.views WHERE table_schema='public'),
+    'public_enums', (SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public' AND t.typtype='e'),
+    'functions_public_audit', (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname in ('public','audit') AND p.prokind='f'),
+    'triggers_public_non_internal', (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE not t.tgisinternal AND n.nspname='public'),
+    'triggers_audit_non_internal', (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE not t.tgisinternal AND n.nspname='audit'),
+    'fks_public_audit', (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace in (SELECT oid FROM pg_namespace WHERE nspname in ('public','audit')))
+  ) AS j
+),
+-- F-06 partition inventory
+partitions AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'child', c.relname,
+    'rls_enabled', c.relrowsecurity,
+    'force_rls', c.relforcerowsecurity,
+    'bound', pg_get_expr(c.relpartbound, c.oid),
+    'owner', pg_get_userbyid(c.relowner),
+    'anon_select', has_table_privilege('anon', c.oid, 'SELECT'),
+    'authenticated_select', has_table_privilege('authenticated', c.oid, 'SELECT')
+  ) ORDER BY c.relname), '[]'::jsonb) AS j,
+  count(*) AS n
+  FROM pg_inherits i
+  JOIN pg_class p ON p.oid=i.inhparent
+  JOIN pg_class c ON c.oid=i.inhrelid
+  JOIN pg_namespace n ON n.oid=p.relnamespace
+  WHERE n.nspname='audit' AND p.relname='logs'
+),
+-- F-08 functions
+f08 AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'schema', n.nspname,
+    'name', p.proname,
+    'args', pg_get_function_identity_arguments(p.oid),
+    'security_definer', p.prosecdef,
+    'owner', pg_get_userbyid(p.proowner),
+    'proconfig', p.proconfig,
+    'def_md5', md5(pg_get_functiondef(p.oid)),
+    'anon_execute', has_function_privilege('anon', p.oid, 'EXECUTE'),
+    'authenticated_execute', has_function_privilege('authenticated', p.oid, 'EXECUTE'),
+    'service_role_execute', has_function_privilege('service_role', p.oid, 'EXECUTE')
+  ) ORDER BY n.nspname,p.proname,pg_get_function_identity_arguments(p.oid)), '[]'::jsonb) AS j
+  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  WHERE (n.nspname='public' AND p.proname IN ('get_auth_role','get_auth_vendor_id','get_user_facility_id','set_audit_context','generate_facility_code','set_updated_at','update_products_updated_at','update_updated_at_column'))
+     OR (n.nspname='audit' AND p.proname='create_monthly_partition')
+),
+-- policies
+pols AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'schema', schemaname,'table', tablename,'policy', policyname,'permissive', permissive,
+    'roles', roles,'cmd', cmd,'qual', qual,'with_check', with_check
+  ) ORDER BY schemaname,tablename,policyname), '[]'::jsonb) AS j
+  FROM pg_policies WHERE schemaname in ('public','audit')
+),
+-- grants snapshot
+grants AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'schema', table_schema,'table', table_name,'privilege', privilege_type,'grantee', grantee
+  ) ORDER BY table_schema,table_name,grantee,privilege_type), '[]'::jsonb) AS j
+  FROM information_schema.role_table_grants
+  WHERE table_schema in ('public','audit') AND grantee in ('anon','authenticated','service_role','PUBLIC')
+),
+-- triggers
+trigs AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'schema', n.nspname,'table', c.relname,'trigger', t.tgname,'enabled', t.tgenabled
+  ) ORDER BY n.nspname,c.relname,t.tgname), '[]'::jsonb) AS j
+  FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+  WHERE not t.tgisinternal AND n.nspname in ('public','audit')
+),
+-- view options
+views AS (
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'schema', n.nspname,'view', c.relname,'reloptions', c.reloptions
+  ) ORDER BY n.nspname,c.relname), '[]'::jsonb) AS j
+  FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+  WHERE n.nspname='public' AND c.relname in ('v_audit_logs','v_dashboard_stats')
+),
+schema_privs AS (
+  SELECT jsonb_build_object(
+    'audit', jsonb_build_object(
+      'anon_usage', has_schema_privilege('anon','audit','USAGE'),
+      'authenticated_usage', has_schema_privilege('authenticated','audit','USAGE'),
+      'service_role_usage', has_schema_privilege('service_role','audit','USAGE')
+    )
+  ) AS j
+),
+fk_index_evidence AS (
+  SELECT jsonb_build_object(
+    'fk_count', (SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace in (SELECT oid FROM pg_namespace WHERE nspname in ('public','audit'))),
+    'index_count', (SELECT count(*) FROM pg_indexes WHERE schemaname in ('public','audit'))
+  ) AS j
+)
+SELECT jsonb_build_object(
+  'schema_version', '3.3-c.v1',
+  'mode', (SELECT mode FROM params),
+  'expected_clone_ref', (SELECT expected_ref FROM params),
+  'provenance_sha256', (SELECT provenance_sha256 FROM params),
+  'verified_host', (SELECT verified_host FROM params),
+  'verified_db', (SELECT verified_db FROM params),
+  'verified_port', (SELECT verified_port FROM params),
+  'identity', (SELECT j FROM identity),
+  'inventory', (SELECT j FROM inventory),
+  'partitions', (SELECT j FROM partitions),
+  'partitions_count', (SELECT n FROM partitions),
+  'functions_f08', (SELECT j FROM f08),
+  'policies', (SELECT j FROM pols),
+  'grants', (SELECT j FROM grants),
+  'triggers', (SELECT j FROM trigs),
+  'views', (SELECT j FROM views),
+  'schema_privs', (SELECT j FROM schema_privs),
+  'fk_index_evidence', (SELECT j FROM fk_index_evidence),
+  -- finding statuses are evaluated client-side from this evidence for transparency
+  'findings', jsonb_build_array(
+    jsonb_build_object('id','F-01','title','Anonymous access to public.system_settings','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-02','title','Anonymous access to public.products','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-03','title','Authenticated catalog write access','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-04','title','public.audit_logs access','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-05','title','Excessive privileges/defaults','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-06','title','audit.logs partition RLS/grants','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-07','title','set_audit_context trust boundary','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-08','title','Mutable search_path functions (9)','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-09','title','audit schema access','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-10','title','Auth leaked-password protection','status','MANUAL_REQUIRED','manual',true),
+    jsonb_build_object('id','F-11','title','Index/partition hygiene','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-12','title','Duplicate audit trigger families','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-13','title','Security-invoker views','status','EVIDENCE_COLLECTED','manual',false),
+    jsonb_build_object('id','F-14','title','Permissive audit.logs parent policy','status','EVIDENCE_COLLECTED','manual',false)
+  )
+);
 
-select '## F-08 mutable search_path functions' as section;
-select n.nspname as schema, p.proname, pg_get_function_identity_arguments(p.oid) as args,
-  p.prosecdef as security_definer,
-  pg_get_userbyid(p.proowner) as owner,
-  p.proconfig as config,
-  md5(pg_get_functiondef(p.oid)) as def_md5
-from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-where (n.nspname='public' and p.proname in ('get_auth_role','get_auth_vendor_id','get_user_facility_id','set_audit_context','generate_facility_code','set_updated_at','update_products_updated_at','update_updated_at_column'))
-   or (n.nspname='audit' and p.proname='create_monthly_partition')
-order by 1,2,3;
-
-select '## F-01/F-02/F-03/F-04/F-05/F-14 ACL & policy snapshot' as section;
-select table_schema, table_name, privilege_type, grantee
-from information_schema.role_table_grants
-where table_schema in ('public','audit')
-  and grantee in ('anon','authenticated','service_role')
-order by 1,2,4,3;
-
-select schemaname, tablename, policyname, permissive, roles, cmd, qual, with_check
-from pg_policies
-where schemaname in ('public','audit')
-order by 1,2,3;
-
-select '## F-13 views' as section;
-select n.nspname, c.relname, c.reloptions
-from pg_class c join pg_namespace n on n.oid=c.relnamespace
-where n.nspname='public' and c.relname in ('v_audit_logs','v_dashboard_stats');
-
-select '## Manual required' as section;
-select 'F-10' as finding, 'MANUAL_REQUIRED' as status, 'Verify leaked-password protection in Supabase Auth dashboard/Management API' as note;
-
-select '## Rollback probes' as section;
-select CASE WHEN :'rollback_probes' = '1' THEN 'requested_but_not_auto_executed' ELSE 'disabled' END as probe_status,
-  'Use approved manual SQL probes in a BEGIN...ROLLBACK session on the verified disposable clone only' as note;
+COMMIT;

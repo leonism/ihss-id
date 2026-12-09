@@ -231,5 +231,8 @@ No dashboard may render an unavailable KPI as zero.
 When all hold, verdict can move to READY for scoped release. Until then: **NOT READY / READY WITH CONDITIONS (docs only)**.
 
 
-## Phase 3.3-C (harness only)
-- Clone-verification harness/guards/synthetic fixture added. No real clone created, no hosted SQL executed, no backup/export performed. F-10 remains MANUAL_REQUIRED.
+## Phase 3.3-C (clone verification harness, not executed against real clone)
+- Fail-closed runner + guards + read-only SQL evidence collector + JSON/Markdown renderer implemented.
+- Synthetic disposable-PG17 fixture tests baseline + remediated states in CI.
+- No real clone created/accessed. No hosted SQL. No backup/export/restore. No production remediation.
+- F-10 MANUAL_REQUIRED. F-11 NOT_VERIFIED (DBA/perf review). F-12 row correlation unresolved.

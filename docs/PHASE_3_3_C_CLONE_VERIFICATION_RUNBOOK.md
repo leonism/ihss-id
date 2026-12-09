@@ -3,44 +3,52 @@
 Status: harness/build-only. **No real clone created. No hosted SQL executed. No production access.**
 
 ## Purpose
-Verify an explicitly approved disposable Supabase clone against Phase 3.3-B findings (F-01..F-14) with fail-closed target checks and sanitized evidence.
+Read-only verification of an explicitly approved disposable Supabase clone against Phase 3.3-B findings (F-01..F-14). Produces sanitized JSON+Markdown evidence.
 
 ## Hard rules
 - Never target production ref `uitozuuuvypkqdnslsij`.
 - Never run `db push`, `db reset --linked`, `migration repair`, or remote DDL/DML.
-- Rollback probes only in explicit `BEGIN...ROLLBACK` session on approved disposable clone.
+- Default and only execution path: read-only SQL transaction (`BEGIN READ ONLY`).
+- No rollback-mutation probes in this phase.
 - No credentials in logs/artifacts.
 
-## Inputs (future approved session only)
+## Required inputs (future approved session only)
 - `IHSS_RUN_CLONE_VERIFICATION=1`
-- `IHSS_EXPECTED_CLONE_PROJECT_REF=<approved 20-char ref>`
-- `IHSS_CLONE_DATABASE_URL=<connection url for that ref only>` (not printed)
+- `IHSS_EXPECTED_CLONE_PROJECT_REF=<approved 20-char lowercase alnum ref>`
+- `IHSS_CLONE_DATABASE_URL=postgresql://<user>@db.<ref>.supabase.co:5432/postgres?sslmode=verify-full&sslrootcert=<path>` (no password)
+- `IHSS_CLONE_DB_PASSWORD_FILE=<chmod 0600 file containing password only>`
+- `IHSS_CLONE_SSLROOTCERT=<trusted CA file path>`
+- `IHSS_CLONE_PROVENANCE_FILE=<owner-attested provenance manifest path>`
 - `IHSS_CLONE_VERIFICATION_MODE=baseline|remediated`
-- `IHSS_CLONE_ROLLBACK_PROBES=0|1` (default 0)
 
 ## Runner
 ```bash
 IHSS_RUN_CLONE_VERIFICATION=1 \
 IHSS_EXPECTED_CLONE_PROJECT_REF=<approved-ref> \
-IHSS_CLONE_DATABASE_URL='postgresql://...' \
+IHSS_CLONE_DATABASE_URL='postgresql://postgres@db.<ref>.supabase.co:5432/postgres?sslmode=verify-full&sslrootcert=/path/ca.crt' \
+IHSS_CLONE_DB_PASSWORD_FILE=/path/pgpass-secret \
+IHSS_CLONE_SSLROOTCERT=/path/ca.crt \
+IHSS_CLONE_PROVENANCE_FILE=/path/provenance.json \
 IHSS_CLONE_VERIFICATION_MODE=baseline \
 bash scripts/run-phase-3-3-b-clone-verification.sh
 ```
 
-Preflight refuses: missing opt-in/ref, production ref, host/ref mismatch, bad mode, malformed URL, missing psql, non-PG17, unexpected DB identity.
+Preflight refuses: missing opt-in/ref/provenance/password/CA, production ref, invalid ref, host/ref mismatch, pooler/ambiguous host, URL password, non-verify-full TLS, missing sslrootcert, bad mode, generic PG env vars, bad password-file perms, non-PG17, unexpected DB identity, connect failure.
+
+## Evidence outputs
+- `artifacts/phase-3-3-c/phase-3-3-c-verification-<timestamp>.json`
+- `artifacts/phase-3-3-c/phase-3-3-c-verification-<timestamp>.md`
+
+Report contains F-01..F-14 statuses (`PASS|FAIL|BASELINE_EXPOSURE|MANUAL_REQUIRED|NOT_APPLICABLE|NOT_VERIFIED`), summary, limitations. No secrets/PII/row contents.
 
 ## Local synthetic fixture (no hosted target)
 ```bash
-IHSS_RUN_CLONE_VERIFICATION_FIXTURE=1 bash scripts/test-clone-verification-fixture.sh
 bash scripts/test-clone-verification-runner.sh
+IHSS_RUN_CLONE_VERIFICATION_FIXTURE=1 bash scripts/test-clone-verification-fixture.sh
 ```
 
-## Evidence
-- SQL inventory/probes: `supabase/scripts/verify_phase_3_3_b_clone.sql`
-- Runner: `scripts/run-phase-3-3-b-clone-verification.sh`
-- Guards: `scripts/lib/clone-verification-guards.sh`
-- Report output (sanitized): `artifacts/phase-3-3-c-clone-verification-<timestamp>.md/.json`
-
-## Manual-required gates
-- F-10 leaked-password protection (Supabase Auth dashboard/Management API evidence).
-- Any real clone existence/identity/backup/restore evidence (owner-approved future session).
+## Limitations
+- Project ref/host identity is technical; clone lineage requires owner-attested provenance.
+- F-10 manual (hosted Auth setting). F-11 requires DBA/perf review. F-12 row-level correlation unresolved.
+- Catalog inspection only; no behavioral mutation probes.
+- No real clone created/accessed in this phase. Backup/recovery remains Designed only.

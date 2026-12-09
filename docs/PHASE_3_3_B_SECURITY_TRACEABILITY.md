@@ -30,7 +30,10 @@ Status: design/verification artifact. No production remediation applied.
 - No test claims production state or authorizes a hosted change.
 
 
-## Phase 3.3-C harness
-- `supabase/scripts/verify_phase_3_3_b_clone.sql` provides read-only inventory snapshot for approved disposable clone (not executed against real target).
-- `scripts/run-phase-3-3-b-clone-verification.sh` fail-closed (opt-in, expected ref, host/ref match, no prod ref, PG17 check, no creds output).
-- Synthetic local fixture: `scripts/test-clone-verification-fixture.sh` (disposable PG17). Real clone: NOT VERIFIED.
+## Phase 3.3-C harness (synthetic-verified; no real clone)
+- `supabase/scripts/verify_phase_3_3_b_clone.sql`: READ ONLY transaction; catalog evidence for F-01..F-09/F-11..F-14; F-10 manual.
+- `scripts/render-clone-verification-report.py`: evaluates baseline/remediated statuses; emits sanitized JSON+MD.
+- `scripts/run-phase-3-3-b-clone-verification.sh`: fail-closed (opt-in, alnum ref, no prod ref, direct host only, sslmode=verify-full+root CA, no URL password, pgpass 0600 temp file, no generic PG env, PG17/identity preflight, read-only SQL).
+- `scripts/test-clone-verification-runner.sh`: guard negative tests pass locally.
+- `scripts/test-clone-verification-fixture.sh`: disposable PG17 synthetic baseline+remediated fixture (CI).
+- Real clone: NOT VERIFIED. Backup/restore: NOT VERIFIED. F-10: MANUAL_REQUIRED.

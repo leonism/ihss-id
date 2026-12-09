@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, codex/ihss-specification-completion]
+    branches: [main, codex/ihss-specification-completion, codex/ihss-phase-3-3-c-clone-verification]
 
 concurrency:
   group: ci-${{ github.ref }}

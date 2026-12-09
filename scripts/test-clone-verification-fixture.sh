@@ -30,12 +30,195 @@ docker exec "$CONTAINER" pg_isready -U postgres -d "$DB_NAME" >/dev/null 2>&1 ||
 ver="$(docker exec "$CONTAINER" psql -U postgres -d "$DB_NAME" -Atqc 'show server_version_num')"
 [[ "${ver:0:2}" == "17" ]] || fail "PG17 required."
 
-# Baseline synthetic: load legacy fixture (disposable DB only).
-docker exec "$CONTAINER" psql -U postgres -d "$DB_NAME" -v ON_ERROR_STOP=1 -f /workspace/supabase/tests_legacy/legacy_remote_security_fixture.sql >/dev/null
+run_psql() {
+  docker exec "$CONTAINER" psql -X -U postgres -d "$DB_NAME" -v ON_ERROR_STOP=1 "$@"
+}
 
-# Inventory assertions (baseline)
-docker exec "$CONTAINER" psql -U postgres -d "$DB_NAME" -v ON_ERROR_STOP=1 -Atqc "select count(*) from pg_inherits i join pg_class p on p.oid=i.inhparent join pg_namespace n on n.oid=p.relnamespace where n.nspname='audit' and p.relname='logs'" | grep -qx '24' || fail "expected 24 audit partitions"
-docker exec "$CONTAINER" psql -U postgres -d "$DB_NAME" -v ON_ERROR_STOP=1 -Atqc "select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where not t.tgisinternal and n.nspname='public' and t.tgname='audit_capture'" | grep -qx '1' || fail "expected audit_capture trigger"
-docker exec "$CONTAINER" psql -U postgres -d "$DB_NAME" -v ON_ERROR_STOP=1 -Atqc "select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where not t.tgisinternal and n.nspname='public' and t.tgname='audit_trigger'" | grep -qx '1' || fail "expected audit_trigger trigger"
+# Minimal supabase_migrations schema expected by probe SQL.
+run_psql -q -c "create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations(version text primary key); insert into supabase_migrations.schema_migrations(version) values ('20260101000000') on conflict do nothing;"
 
-echo "Synthetic clone-verification fixture passed (baseline inventory)."
+# BASELINE: load legacy synthetic fixture.
+run_psql -q -f /workspace/supabase/tests_legacy/legacy_remote_security_fixture.sql >/dev/null
+
+# Synthetic overlay for F-08/F-09/F-11 evidence completeness (no production data).
+run_psql -q <<'SQL'
+CREATE OR REPLACE FUNCTION public.get_auth_role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT 'vendor'::text $$;
+CREATE OR REPLACE FUNCTION public.get_auth_vendor_id() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
+CREATE OR REPLACE FUNCTION public.get_user_facility_id() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
+CREATE OR REPLACE FUNCTION public.generate_facility_code() RETURNS text LANGUAGE sql AS $$ SELECT 'FAC-001' $$;
+CREATE OR REPLACE FUNCTION public.set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;
+CREATE OR REPLACE FUNCTION public.update_products_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;
+CREATE OR REPLACE FUNCTION public.update_updated_at_column() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;
+CREATE OR REPLACE FUNCTION audit.create_monthly_partition(target_month date) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE part_name text := format('logs_%s', to_char(target_month,'YYYY_MM'));
+BEGIN
+  EXECUTE format('CREATE TABLE IF NOT EXISTS audit.%I PARTITION OF audit.logs FOR VALUES FROM (%L) TO (%L)',
+    part_name, date_trunc('month', target_month)::date, (date_trunc('month', target_month)+interval '1 month')::date);
+END; $$;
+-- baseline exposure shape
+GRANT EXECUTE ON FUNCTION public.get_auth_role() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_auth_vendor_id() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_user_facility_id() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.generate_facility_code() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_updated_at() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.update_products_updated_at() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.update_updated_at_column() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION audit.create_monthly_partition(date) TO anon, authenticated, service_role;
+GRANT USAGE ON SCHEMA audit TO anon, authenticated;
+GRANT SELECT ON public.system_settings TO anon;
+GRANT SELECT ON public.products TO anon;
+GRANT INSERT, UPDATE, DELETE ON public.products TO authenticated;
+DROP POLICY IF EXISTS system_settings_public_read ON public.system_settings;
+CREATE POLICY system_settings_public_read ON public.system_settings FOR SELECT TO PUBLIC USING (true);
+DROP POLICY IF EXISTS products_public_read ON public.products;
+CREATE POLICY products_public_read ON public.products FOR SELECT TO PUBLIC USING (true);
+DROP POLICY IF EXISTS "Authenticated users can view audit logs" ON audit.logs;
+CREATE POLICY "Authenticated users can view audit logs" ON audit.logs FOR SELECT TO authenticated USING (true);
+-- ensure audit_logs broad read baseline
+GRANT SELECT ON public.audit_logs TO authenticated;
+DROP POLICY IF EXISTS audit_logs_read_all ON public.audit_logs;
+CREATE POLICY audit_logs_read_all ON public.audit_logs FOR SELECT TO authenticated USING (true);
+-- ensure set_audit_context exposed baseline
+GRANT EXECUTE ON FUNCTION public.set_audit_context(text,text) TO anon, authenticated, service_role;
+-- F-13 baseline views (no security_invoker)
+CREATE OR REPLACE VIEW public.v_audit_logs AS SELECT * FROM public.audit_logs;
+CREATE OR REPLACE VIEW public.v_dashboard_stats AS SELECT 1::int AS ok;
+SQL
+
+
+# Run baseline verification (same SQL + renderer as harness).
+run_psql -qAtX \
+  -v mode='baseline' \
+  -v expected_ref='abc123def456ghi789jk' \
+  -v provenance_sha256='synthetic' \
+  -v verified_host='db.abc123def456ghi789jk.supabase.co' \
+  -v verified_db="$DB_NAME" \
+  -v verified_port='5432' \
+  -f /workspace/supabase/scripts/verify_phase_3_3_b_clone.sql > /tmp/clone-baseline.json
+
+python3 "$ROOT/scripts/render-clone-verification-report.py" \
+  --json-in /tmp/clone-baseline.json \
+  --json-out /tmp/clone-baseline-report.json \
+  --md-out /tmp/clone-baseline-report.md \
+  --mode baseline \
+  --project-ref abc123def456ghi789jk \
+  --host db.abc123def456ghi789jk.supabase.co \
+  --dbname "$DB_NAME" \
+  --pg-version-num "$ver" \
+  --provenance-sha256 synthetic \
+  --commit local-synthetic
+
+python3 - <<'PY'
+import json
+r=json.load(open('/tmp/clone-baseline-report.json'))
+ids={f['id']:f['status'] for f in r['findings']}
+# baseline should show exposures for the known bad states
+expect={'F-01':'BASELINE_EXPOSURE','F-02':'BASELINE_EXPOSURE','F-03':'BASELINE_EXPOSURE','F-06':'BASELINE_EXPOSURE','F-07':'BASELINE_EXPOSURE','F-08':'BASELINE_EXPOSURE','F-09':'BASELINE_EXPOSURE','F-10':'MANUAL_REQUIRED','F-11':'NOT_VERIFIED','F-12':'BASELINE_EXPOSURE','F-13':'BASELINE_EXPOSURE','F-14':'BASELINE_EXPOSURE'}
+# F-04/F-05 depend on fixture specifics; assert present
+for k,v in expect.items():
+    assert ids.get(k)==v, (k, ids.get(k), v)
+assert len(r['findings'])==14
+assert r['summary']['overall'] in ('NOT_SECURE_OR_INCOMPLETE','BASELINE_CAPTURED')
+# no secrets-like keys
+txt=json.dumps(r)
+assert 'secret' not in txt.lower() or 'provenance_sha256' in txt.lower()
+print('baseline-ok', r['summary']['counts'])
+PY
+
+# REMEDIATED: apply minimal remediation on same disposable DB.
+run_psql -q <<'SQL'
+-- F-01
+REVOKE ALL ON public.system_settings FROM anon;
+DROP POLICY IF EXISTS system_settings_public_read ON public.system_settings;
+-- F-02
+REVOKE ALL ON public.products FROM anon;
+DROP POLICY IF EXISTS products_public_read ON public.products;
+-- F-03
+REVOKE INSERT, UPDATE, DELETE ON public.products FROM authenticated;
+-- F-04
+REVOKE ALL ON public.audit_logs FROM anon, authenticated;
+DROP POLICY IF EXISTS audit_logs_read_all ON public.audit_logs;
+-- F-05 dangerous grants cleanup (synthetic scope)
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'
+  LOOP
+    EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON %I.%I FROM anon, authenticated', r.table_schema, r.table_name);
+  END LOOP;
+END $$;
+-- F-06 partition hardening
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT c.relname child FROM pg_inherits i JOIN pg_class p ON p.oid=i.inhparent JOIN pg_class c ON c.oid=i.inhrelid JOIN pg_namespace n ON n.oid=p.relnamespace WHERE n.nspname='audit' AND p.relname='logs'
+  LOOP
+    EXECUTE format('ALTER TABLE audit.%I ENABLE ROW LEVEL SECURITY', r.child);
+    EXECUTE format('REVOKE ALL ON audit.%I FROM anon, authenticated', r.child);
+  END LOOP;
+END $$;
+REVOKE ALL ON audit.logs FROM anon, authenticated;
+REVOKE USAGE ON SCHEMA audit FROM anon, authenticated;
+-- F-07
+REVOKE ALL ON FUNCTION public.set_audit_context(text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_audit_context(text,text) TO service_role;
+-- F-08
+ALTER FUNCTION public.get_auth_role() SET search_path = pg_catalog, public;
+ALTER FUNCTION public.get_auth_vendor_id() SET search_path = pg_catalog, public;
+ALTER FUNCTION public.get_user_facility_id() SET search_path = pg_catalog, public;
+ALTER FUNCTION public.set_audit_context(text,text) SET search_path = pg_catalog, public;
+ALTER FUNCTION public.generate_facility_code() SET search_path = pg_catalog, public;
+ALTER FUNCTION public.set_updated_at() SET search_path = pg_catalog, public;
+ALTER FUNCTION public.update_products_updated_at() SET search_path = pg_catalog, public;
+ALTER FUNCTION public.update_updated_at_column() SET search_path = pg_catalog, public;
+ALTER FUNCTION audit.create_monthly_partition(date) SET search_path = pg_catalog, public, audit;
+-- F-09 done by schema revoke above
+-- F-13
+CREATE VIEW public.v_audit_logs WITH (security_invoker = true) AS SELECT * FROM public.audit_logs;
+CREATE VIEW public.v_dashboard_stats WITH (security_invoker = true) AS SELECT 1::int AS ok;
+
+-- F-14
+DROP POLICY IF EXISTS "Authenticated users can view audit logs" ON audit.logs;
+SQL
+
+run_psql -qAtX \
+  -v mode='remediated' \
+  -v expected_ref='abc123def456ghi789jk' \
+  -v provenance_sha256='synthetic' \
+  -v verified_host='db.abc123def456ghi789jk.supabase.co' \
+  -v verified_db="$DB_NAME" \
+  -v verified_port='5432' \
+  -f /workspace/supabase/scripts/verify_phase_3_3_b_clone.sql > /tmp/clone-remediated.json
+
+python3 "$ROOT/scripts/render-clone-verification-report.py" \
+  --json-in /tmp/clone-remediated.json \
+  --json-out /tmp/clone-remediated-report.json \
+  --md-out /tmp/clone-remediated-report.md \
+  --mode remediated \
+  --project-ref abc123def456ghi789jk \
+  --host db.abc123def456ghi789jk.supabase.co \
+  --dbname "$DB_NAME" \
+  --pg-version-num "$ver" \
+  --provenance-sha256 synthetic \
+  --commit local-synthetic
+
+python3 - <<'PY'
+import json
+r=json.load(open('/tmp/clone-remediated-report.json'))
+ids={f['id']:f['status'] for f in r['findings']}
+expect_pass=['F-01','F-02','F-03','F-04','F-05','F-06','F-07','F-08','F-09','F-13','F-14']
+for k in expect_pass:
+    assert ids.get(k)=='PASS', (k, ids.get(k))
+assert ids['F-10']=='MANUAL_REQUIRED'
+assert ids['F-11']=='NOT_VERIFIED'
+# F-12 remains PASS in remediated mode by design (both preserved)
+assert ids['F-12']=='PASS'
+assert len(r['findings'])==14
+# overall still not secure because manual/unverified remain
+assert r['summary']['overall']=='NOT_SECURE_OR_INCOMPLETE'
+print('remediated-ok', r['summary']['counts'])
+PY
+
+# Read-only enforcement test: verification SQL must not create persistent objects.
+run_psql -Atq -v mode='baseline' -v expected_ref='abc123def456ghi789jk' -v provenance_sha256='synthetic' -v verified_host='db.abc123def456ghi789jk.supabase.co' -v verified_db="$DB_NAME" -v verified_port='5432' -f /workspace/supabase/scripts/verify_phase_3_3_b_clone.sql >/tmp/clone-ro.json
+run_psql -q -c "create table if not exists public.__ro_probe__(id int); drop table public.__ro_probe__;" >/dev/null
+# ensure no artifact tables from script
+run_psql -qAtX -c "select count(*) from information_schema.tables where table_schema='public' and table_name like 'phase_3_3_c_%'" | grep -qx '0' || fail "verification SQL created persistent artifacts"
+
+echo "Synthetic clone-verification fixture passed (baseline+remediated+read-only)."

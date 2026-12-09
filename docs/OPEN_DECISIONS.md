@@ -265,5 +265,5 @@ See [`adr/`](adr/README.md). Do not move OD-01..OD-14 to closed without required
 
 
 ## OD-3.3C — Disposable clone verification evidence
-- Status: harness only; no real clone created/verified.
-- Required before Phase 3.3-D: owner-approved disposable clone ref, verified backup/restore evidence, F-10 Auth config evidence, rollback-only probe session report.
+- Status: harness implemented and synthetic-tested in CI; no real clone created/verified.
+- Required before Phase 3.3-D: owner-approved disposable clone ref + provenance manifest, verified backup/restore evidence, F-10 Auth config evidence, approved read-only clone verification report, separately approved behavioral probe plan.

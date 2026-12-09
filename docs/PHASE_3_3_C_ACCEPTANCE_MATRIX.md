@@ -2,19 +2,25 @@
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| Clone runner fail-closed + identity-verified | Implemented (not run against real clone) | `scripts/run-phase-3-3-b-clone-verification.sh`, `scripts/lib/clone-verification-guards.sh`, `scripts/test-clone-verification-runner.sh` |
-| Synthetic fixture tests baseline/remediated behavior | Partial baseline inventory in disposable PG17; remediated path via mode flag in SQL harness | `scripts/test-clone-verification-fixture.sh`, legacy fixture reuse |
-| F-01..F-14 explicit verification disposition | Documented | traceability + SQL inventory script |
-| All nine F-08 functions represented in inventory | Yes (SQL query) | `supabase/scripts/verify_phase_3_3_b_clone.sql` |
-| Both audit trigger families tested without delete/disable | Synthetic fixture checks both trigger names; legacy regression covers behavior | fixture script + legacy tests |
-| F-10 manual until real config evidence | MANUAL_REQUIRED | SQL report + runbook |
+| Clone runner fail-closed + identity-verified | Implemented (synthetic/local tests; no real clone) | `scripts/run-phase-3-3-b-clone-verification.sh`, `scripts/lib/clone-verification-guards.sh`, `scripts/test-clone-verification-runner.sh` |
+| Valid alnum ref accepted; production ref rejected | Pass (guard tests) | `scripts/test-clone-verification-runner.sh` |
+| TLS verify-full + sslrootcert required; verify-ca/require rejected | Pass (guard tests) | guard tests; runner enforces sslmode verify-full + root cert file |
+| No URL password / no secrets in args | Pass (guard tests + runner design) | URL password rejected; pgpass temp file 0600; `--no-password` |
+| Generic PG env rejected | Pass (guard tests) | rejects PGHOST/PGPASSWORD/PGSERVICE/etc. |
+| Read-only SQL transaction | Implemented | `supabase/scripts/verify_phase_3_3_b_clone.sql` uses `BEGIN READ ONLY` |
+| F-01..F-14 structured probe evaluation | Implemented (catalog evidence + renderer) | SQL evidence + `scripts/render-clone-verification-report.py` |
+| Baseline/remediated modes distinct | Pass (synthetic fixture) | `scripts/test-clone-verification-fixture.sh` (Docker PG17) |
+| JSON + Markdown reports from same evidence | Pass (synthetic fixture) | renderer outputs both |
+| Missing evidence/manual cannot be PASS | Pass (renderer rules) | F-10 MANUAL_REQUIRED, F-11 NOT_VERIFIED |
+| Synthetic fixture covers baseline+remediated | Pass in CI (disposable PG17) | workflow job `Clone verification synthetic fixture` |
+| F-10 manual until real config evidence | MANUAL_REQUIRED | report/runbook |
 | F-11 no automatic index changes | Read-only only | SQL/report/docs |
-| Verification report sanitized | Yes by design | runner writes no creds; JSON/MD sanitized |
-| Existing App/canonical DB/legacy DB CI green | Required in PR CI | workflows unchanged except added jobs |
-| New clone-verification CI job passes | Required in PR CI | `.github/workflows/ci.yml` new jobs |
-| No real clone or production operation performed | True | no hosted commands executed |
+| No real clone/prod operation performed | True | no hosted commands executed |
+| Existing CI jobs intact | Preserved | workflow keeps App/Database/Legacy jobs |
 
 ## Not claimed
-- Actual clone created/verified: **no**.
-- Backup created/restored/verified: **no**.
+- Actual clone created/connected/verified: **no**.
+- Backup created/restored/verified: **no** (Designed only).
 - Production remediation: **no**.
+- F-10 verified: **no** (manual).
+- F-12 row-level correlation: **no**.

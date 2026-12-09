@@ -10,29 +10,39 @@ fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
 assert_ok() { local label="$1"; shift; if "$@"; then pass "$label"; else fail "$label"; fi; }
 assert_no() { local label="$1"; shift; if "$@"; then fail "$label"; else pass "$label"; fi; }
 
-REF="abcdefghijklmnopqrst"
+REF="abc123def456ghi789jk" # 20 lowercase alnum
 HOST="db.${REF}.supabase.co"
-GOOD_URL="postgresql://postgres@${HOST}/postgres?sslmode=verify-full&sslhost=${HOST}"
+GOOD_URL="postgresql://postgres@${HOST}:5432/postgres?sslmode=verify-full&sslrootcert=/tmp/fake-ca.crt"
 
 assert_ok "opt-in 1 accepted" clone_verification_opt_in_is_valid "1"
 assert_no "missing opt-in rejected" clone_verification_opt_in_is_valid ""
-assert_ok "valid ref accepted" clone_verification_expected_ref_is_valid "$REF"
-assert_no "bad ref rejected" clone_verification_expected_ref_is_valid "ABC"
+assert_ok "valid alnum ref accepted" clone_verification_expected_ref_is_valid "$REF"
+assert_no "invalid ref rejected" clone_verification_expected_ref_is_valid "ABC"
 assert_no "production ref rejected" clone_verification_ref_is_not_production "uitozuuuvypkqdnslsij"
 assert_ok "non-production ref ok" clone_verification_ref_is_not_production "$REF"
 assert_ok "host matches ref" clone_verification_host_matches_ref "$HOST" "$REF"
 assert_no "host mismatch rejected" clone_verification_host_matches_ref "db.other.supabase.co" "$REF"
 assert_ok "direct host supported" clone_verification_host_is_supported_direct "$HOST"
 assert_no "pooler host rejected" clone_verification_host_is_supported_direct "aws-0-ap-northeast-1.pooler.supabase.com"
+assert_ok "port 5432 ok" clone_verification_port_is_supported 5432
+assert_no "port 6543 rejected" clone_verification_port_is_supported 6543
+assert_no "bad port rejected" clone_verification_port_is_supported 99999
+assert_ok "dbname postgres ok" clone_verification_dbname_is_supported postgres
+assert_no "dbname other rejected" clone_verification_dbname_is_supported mydb
 assert_ok "mode baseline ok" clone_verification_mode_is_valid "baseline"
 assert_ok "mode remediated ok" clone_verification_mode_is_valid "remediated"
 assert_no "mode bad rejected" clone_verification_mode_is_valid "prod"
 assert_ok "safe url accepted" clone_verification_url_is_safe "$GOOD_URL" "$REF"
-assert_no "mismatched url host rejected" clone_verification_url_is_safe "postgresql://postgres@db.other.supabase.co/postgres?sslmode=verify-full&sslhost=db.other.supabase.co" "$REF"
-assert_no "missing sslmode rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres" "$REF"
-assert_no "wrong sslhost rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres?sslmode=verify-full&sslhost=evil.example" "$REF"
+assert_no "mismatched url host rejected" clone_verification_url_is_safe "postgresql://postgres@db.otherprojectrefabcd.supabase.co/postgres?sslmode=verify-full&sslrootcert=/tmp/fake-ca.crt" "$REF"
+assert_no "missing sslmode rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres?sslrootcert=/tmp/fake-ca.crt" "$REF"
+assert_no "verify-ca rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres?sslmode=verify-ca&sslrootcert=/tmp/fake-ca.crt" "$REF"
+assert_no "require rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres?sslmode=require&sslrootcert=/tmp/fake-ca.crt" "$REF"
+assert_no "disable rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres?sslmode=disable&sslrootcert=/tmp/fake-ca.crt" "$REF"
+assert_no "password in URL rejected" clone_verification_url_is_safe "postgresql://postgres:secret@${HOST}/postgres?sslmode=verify-full&sslrootcert=/tmp/fake-ca.crt" "$REF"
+assert_no "pooler rejected" clone_verification_url_is_safe "postgresql://postgres@aws-0-ap-northeast-1.pooler.supabase.com/postgres?sslmode=verify-full&sslrootcert=/tmp/fake-ca.crt" "$REF"
+assert_no "missing sslrootcert rejected" clone_verification_url_is_safe "postgresql://postgres@${HOST}/postgres?sslmode=verify-full" "$REF"
 assert_no "generic env vars present rejected" env DATABASE_URL=x bash --noprofile --norc -c 'source scripts/lib/clone-verification-guards.sh; clone_verification_no_generic_db_env'
-assert_ok "generic env vars absent ok" env -u DATABASE_URL -u SUPABASE_DB_URL -u POSTGRES_URL -u PGHOST -u PGPASSWORD bash --noprofile --norc -c 'source scripts/lib/clone-verification-guards.sh; clone_verification_no_generic_db_env'
+assert_ok "generic env vars absent ok" env -u DATABASE_URL -u SUPABASE_DB_URL -u POSTGRES_URL -u PGHOST -u PGHOSTADDR -u PGPORT -u PGUSER -u PGDATABASE -u PGSERVICE -u PGSERVICEFILE -u PGPASSWORD -u PGOPTIONS -u PGSSLMODE -u PGSSLROOTCERT -u PGSSLCERT -u PGSSLKEY bash --noprofile --norc -c 'source scripts/lib/clone-verification-guards.sh; clone_verification_no_generic_db_env'
 
 assert_rejected() {
   local label="$1"; shift
@@ -44,16 +54,26 @@ assert_rejected() {
   pass "$label"
 }
 
-CLEAN_ENV=(env -u IHSS_RUN_CLONE_VERIFICATION -u IHSS_EXPECTED_CLONE_PROJECT_REF -u IHSS_CLONE_DATABASE_URL -u IHSS_CLONE_VERIFICATION_MODE -u IHSS_CLONE_ROLLBACK_PROBES -u DATABASE_URL -u SUPABASE_DB_URL -u POSTGRES_URL -u PGHOST -u PGPASSWORD)
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+CA="$TMP/ca.crt"; echo "fake" > "$CA"
+PROV="$TMP/prov.json"; echo '{"ok":true}' > "$PROV"
+PASS="$TMP/pass"; printf 'secretpw' > "$PASS"; chmod 600 "$PASS"
+
+CLEAN_ENV=(env -u IHSS_RUN_CLONE_VERIFICATION -u IHSS_EXPECTED_CLONE_PROJECT_REF -u IHSS_CLONE_DATABASE_URL -u IHSS_CLONE_VERIFICATION_MODE -u IHSS_CLONE_SSLROOTCERT -u IHSS_CLONE_DB_PASSWORD_FILE -u IHSS_CLONE_PROVENANCE_FILE -u IHSS_CLONE_REPORT_DIR -u DATABASE_URL -u SUPABASE_DB_URL -u POSTGRES_URL -u PGHOST -u PGHOSTADDR -u PGPORT -u PGUSER -u PGDATABASE -u PGSERVICE -u PGSERVICEFILE -u PGPASSWORD -u PGOPTIONS -u PGSSLMODE -u PGSSLROOTCERT -u PGSSLCERT -u PGSSLKEY)
 
 assert_rejected "missing opt-in" "${CLEAN_ENV[@]}" "$RUNNER"
-assert_rejected "missing expected ref" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_CLONE_DATABASE_URL="$GOOD_URL" "$RUNNER"
-assert_rejected "production ref rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF=uitozuuuvypkqdnslsij IHSS_CLONE_DATABASE_URL="postgresql://postgres@db.uitozuuuvypkqdnslsij.supabase.co/postgres?sslmode=verify-full&sslhost=db.uitozuuuvypkqdnslsij.supabase.co" "$RUNNER"
-assert_rejected "host/ref mismatch rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="postgresql://postgres@db.otherprojectrefabcd.supabase.co/postgres?sslmode=verify-full&sslhost=db.otherprojectrefabcd.supabase.co" "$RUNNER"
-assert_rejected "missing db url rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" "$RUNNER"
-assert_rejected "bad mode rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_CLONE_VERIFICATION_MODE=prod IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" "$RUNNER"
-assert_rejected "positional arg rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" "$RUNNER" foo
-assert_rejected "generic DATABASE_URL rejected" "${CLEAN_ENV[@]}" DATABASE_URL=postgres://x IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" "$RUNNER"
-assert_rejected "pooler/ambiguous host rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="postgresql://postgres@aws-0-ap-northeast-1.pooler.supabase.com/postgres?sslmode=require" "$RUNNER"
+assert_rejected "missing expected ref" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_CLONE_DATABASE_URL="$GOOD_URL" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
+assert_rejected "production ref rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF=uitozuuuvypkqdnslsij IHSS_CLONE_DATABASE_URL="postgresql://postgres@db.uitozuuuvypkqdnslsij.supabase.co/postgres?sslmode=verify-full&sslrootcert=$CA" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
+assert_rejected "host/ref mismatch rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="postgresql://postgres@db.otherprojectrefabcd.supabase.co/postgres?sslmode=verify-full&sslrootcert=$CA" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
+assert_rejected "missing db url rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
+assert_rejected "bad mode rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_CLONE_VERIFICATION_MODE=prod IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
+assert_rejected "positional arg rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER" foo
+assert_rejected "generic DATABASE_URL rejected" "${CLEAN_ENV[@]}" DATABASE_URL=postgres://x IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
+assert_rejected "pooler/ambiguous host rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="postgresql://postgres@aws-0-ap-northeast-1.pooler.supabase.com/postgres?sslmode=verify-full&sslrootcert=$CA" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
+assert_rejected "password in URL rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="postgresql://postgres:secret@${HOST}/postgres?sslmode=verify-full&sslrootcert=$CA" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
+assert_rejected "missing sslrootcert rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
+assert_rejected "missing provenance rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
+assert_rejected "bad pass file perms rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$CA" "$RUNNER"
 
 printf 'All clone-verification runner guard tests passed.\n'
