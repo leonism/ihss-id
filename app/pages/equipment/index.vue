@@ -147,7 +147,7 @@ onMounted(() => load())
       <div v-if="loading && !loaded" role="status" aria-busy="true" class="rounded-xl border bg-background p-6">
         Memuat registri peralatan… / <span lang="en">Loading equipment registry…</span>
       </div>
-      <div v-else-if="errorState" class="space-y-3 rounded-xl border bg-background p-6">
+      <div v-else-if="errorState && rows.length === 0" class="space-y-3 rounded-xl border bg-background p-6">
         <p v-if="errorState === 'FORBIDDEN'" role="alert">Anda tidak memiliki akses ke registri ini. / <span lang="en">You do not have access to this registry.</span></p>
         <p v-else-if="errorState === 'OFFLINE'" role="alert">Anda sedang offline. Periksa koneksi lalu coba lagi. / <span lang="en">You are offline. Check your connection and retry.</span></p>
         <p v-else role="alert">Registri peralatan tidak dapat dimuat. / <span lang="en">The equipment registry could not be loaded.</span></p>

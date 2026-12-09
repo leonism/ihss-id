@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
     throw error
   }
 
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   if (query.facility_id !== undefined && !uuid.test(query.facility_id as string)) invalid('facility_id')
   if (query.category_id !== undefined && !uuid.test(query.category_id as string)) invalid('category_id')
   if (query.status !== undefined && !EQUIPMENT_STATUSES.includes(query.status as typeof EQUIPMENT_STATUSES[number])) invalid('status')
