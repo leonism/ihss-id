@@ -82,14 +82,14 @@ AS $function$
         )
       WHEN 'FIELD_ENGINEER' THEN
         u.facility_id IS NULL
-        AND u.region_id IS NULL
+        -- region_id is retained as home-region metadata; facility assignments govern access.
         AND NOT EXISTS (
           SELECT 1 FROM public.user_jurisdictions j
           WHERE j.user_id = u.id AND j.is_active
         )
       WHEN 'DINAS_KESEHATAN' THEN
         u.facility_id IS NULL
-        AND u.region_id IS NULL
+        -- region_id is descriptive only; active jurisdiction rows govern access.
         AND EXISTS (
           SELECT 1 FROM public.user_jurisdictions j
           WHERE j.user_id = u.id AND j.is_active
@@ -332,11 +332,11 @@ BEGIN
       RAISE EXCEPTION 'USER_SCOPE_FACILITY_ADMIN_INVALID' USING ERRCODE = '22023';
     END IF;
   ELSIF v_role_name = 'FIELD_ENGINEER' THEN
-    IF v_facility_id IS NOT NULL OR p_region_id IS NOT NULL OR v_jurisdiction_count <> 0 THEN
+    IF v_facility_id IS NOT NULL OR v_jurisdiction_count <> 0 THEN
       RAISE EXCEPTION 'USER_SCOPE_ENGINEER_INVALID' USING ERRCODE = '22023';
     END IF;
   ELSIF v_role_name = 'DINAS_KESEHATAN' THEN
-    IF v_facility_id IS NOT NULL OR p_region_id IS NOT NULL OR v_jurisdiction_count = 0 OR v_assignment_count <> 0 THEN
+    IF v_facility_id IS NOT NULL OR v_jurisdiction_count = 0 OR v_assignment_count <> 0 THEN
       RAISE EXCEPTION 'USER_SCOPE_DINAS_INVALID' USING ERRCODE = '22023';
     END IF;
   ELSE
