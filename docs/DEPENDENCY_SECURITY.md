@@ -71,6 +71,12 @@ Reviewed upstream source:
 - [node-pre-gyp command registration](https://github.com/mapbox/node-pre-gyp/blob/v2.0.3/lib/node-pre-gyp.js)
 - [node-pre-gyp install implementation](https://github.com/mapbox/node-pre-gyp/blob/v2.0.3/lib/install.js)
 
+## Phase 5 release treatment
+
+- The full-tree high severity `tar@7.5.24` finding remains visible as a build-time/transitive risk; the production-only audit is a separate zero-finding gate.
+- Do not suppress the finding, lower audit severity, remove the full audit artifact, or force a major `tar` override without verified `@mapbox/node-pre-gyp` and Nitro/Cloudflare build compatibility.
+- Phase 5 security assurance and release exit requirements are recorded in [`PHASE_5_SECURITY_ASSURANCE.md`](PHASE_5_SECURITY_ASSURANCE.md).
+
 ## Follow-up required
 
 1. Track upstream tar 7-compatible fix or compatible `@mapbox/node-pre-gyp` update.

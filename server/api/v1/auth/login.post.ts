@@ -1,7 +1,9 @@
+import type { H3Event } from 'h3'
 import { ok, fail } from '../../../utils/auth-contract'
 import { reserveAuthenticationAttempts } from '../../../utils/rate-limit'
 import { requireIdentity, toSessionSummary, type AppIdentity } from '../../../utils/identity'
 import { writeAuthAuditEvent, writeLoginFailureAuditEvent } from '../../../utils/audit'
+import { logStructuredEvent } from '../../../utils/structured-log'
 
 function looksLikeEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
@@ -11,10 +13,10 @@ function normalizeIdentifier(value: string) {
   return value.trim().toLowerCase()
 }
 
-async function safeRelease(lease: { release: () => Promise<void> } | null) {
+async function safeRelease(event: H3Event, lease: { release: () => Promise<void> } | null) {
   if (!lease) return
   try { await lease.release() } catch {
-    console.error('[auth] rate-limit lease release failed')
+    logStructuredEvent(event, 'error', 'auth.rate_limit_lease_release_failed', { module: 'auth', operation: 'rate_limit_release', error_code: 'RATE_LIMIT_RELEASE_FAILED', actor_type: 'SYSTEM' })
   }
 }
 
@@ -43,7 +45,7 @@ export default defineEventHandler(async (event) => {
       .maybeSingle()
 
     if (lookupError) {
-      await safeRelease(attemptLease)
+      await safeRelease(event, attemptLease)
       fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
     }
     if (!data?.email || !data.is_active) {
@@ -59,14 +61,14 @@ export default defineEventHandler(async (event) => {
   try {
     signInResult = await supabase.auth.signInWithPassword({ email, password })
   } catch {
-    await safeRelease(attemptLease)
+    await safeRelease(event, attemptLease)
     fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
   }
 
   if (signInResult.error) {
     const status = signInResult.error.status || 0
     if (status >= 500 || status === 429) {
-      await safeRelease(attemptLease)
+      await safeRelease(event, attemptLease)
       fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Layanan autentikasi tidak tersedia.')
     }
     await writeLoginFailureAuditEvent(event, identifier, 'invalid_credentials')
@@ -90,7 +92,7 @@ export default defineEventHandler(async (event) => {
   } catch (identityError) {
     // Preserve local sign-out/session cleanup before mandatory audit.
     try { await supabase.auth.signOut({ scope: 'local' }) } catch (cleanupError) {
-      console.error('[auth] local sign-out cleanup failed during identity resolution failure')
+      logStructuredEvent(event, 'error', 'auth.local_session_cleanup_failed', { module: 'auth', operation: 'local_sign_out', error_code: 'SESSION_CLEANUP_FAILED', actor_type: 'SYSTEM' })
     }
     await writeLoginFailureAuditEvent(event, identifier, 'identity_unresolved')
     fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
@@ -100,13 +102,13 @@ export default defineEventHandler(async (event) => {
     await writeAuthAuditEvent(event, identity, 'LOGIN')
   } catch (auditError) {
     try { await supabase.auth.signOut({ scope: 'local' }) } catch (cleanupError) {
-      console.error('[auth] local sign-out cleanup failed after login audit failure')
+      logStructuredEvent(event, 'error', 'auth.local_session_cleanup_failed', { module: 'auth', operation: 'local_sign_out_after_audit_failure', error_code: 'SESSION_CLEANUP_FAILED', actor_type: 'SYSTEM' })
     }
-    await safeRelease(attemptLease)
+    await safeRelease(event, attemptLease)
     throw auditError
   }
 
-  await safeRelease(attemptLease)
+  await safeRelease(event, attemptLease)
 
   if (identity.is_super_admin) {
     const { data: aal, error: aalErr } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()

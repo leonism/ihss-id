@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { getRequestId, isValidRequestId } from './auth-contract'
 import { getTrustedClientIp, hashRateLimitKey } from './rate-limit'
 import { getRateLimitHmacSecret } from './cloudflare-env'
+import { logStructuredEvent } from './structured-log'
 
 export type AuthAuditEvent = 'LOGIN' | 'LOGOUT' | 'PASSWORD_CHANGE' | 'MFA_ENROLLED' | 'LOGIN_FAILURE'
 export type LoginFailureReason = 'unknown_identifier' | 'inactive_account' | 'invalid_credentials' | 'identity_unresolved'
@@ -87,7 +88,7 @@ export async function writeAuthAuditEvent(
   )
 
   if (error) {
-    console.error('[audit] auth event persistence failed', { event: auditEvent, requestId: getRequestId(event) })
+    logStructuredEvent(event, 'error', 'auth.audit_write_failed', { module: 'auth', operation: 'auth_audit_write', error_code: 'DEPENDENCY_UNAVAILABLE', actor_type: 'USER' })
     throw createError({
       statusCode: 503,
       statusMessage: 'Authentication audit service is unavailable',
@@ -101,7 +102,7 @@ export async function writeLoginFailureAuditEvent(event: H3Event, identifier: st
   const admin = createSupabaseServiceClient(event)
   const { error } = await admin.from('audit_log').insert(row)
   if (error) {
-    console.error('[audit] login failure persistence failed', { reason, requestId: row.request_id })
+    logStructuredEvent(event, 'error', 'auth.login_failure_audit_write_failed', { module: 'auth', operation: 'login_failure_audit_write', error_code: 'DEPENDENCY_UNAVAILABLE', actor_type: 'SYSTEM' })
     throw createError({
       statusCode: 503,
       statusMessage: 'Authentication audit service is unavailable',
