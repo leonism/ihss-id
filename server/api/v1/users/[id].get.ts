@@ -2,6 +2,7 @@ import { fail, ok } from '../../../utils/auth-contract'
 import { requireIdentity } from '../../../utils/identity'
 import { requirePermission } from '../../../utils/rbac'
 import { createSupabaseServerClient } from '../../../utils/supabase'
+import { profileEtag } from '../../../utils/profile-update'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -49,6 +50,7 @@ export default defineEventHandler(async (event) => {
     facility_assignments: assignments || [],
   }
 
-  setHeader(event, 'ETag', `W/"${new Date(row.updated_at).getTime()}"`)
+  setHeader(event, 'ETag', profileEtag(String(row.updated_at)))
+  setHeader(event, 'Cache-Control', 'private, no-store, max-age=0')
   return ok(event, user)
 })
