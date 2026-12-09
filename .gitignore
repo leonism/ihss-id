@@ -1,5 +1,11 @@
 # Dependencies
-node_modules/
+node_modules
+
+# Wrangler local state
+.wrangler/
+
+# Playwright MCP artifacts
+.playwright-mcp/
 
 # Nuxt
 .nuxt/
