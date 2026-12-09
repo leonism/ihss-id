@@ -190,7 +190,7 @@ RESET ROLE;
 SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999991'; -- super-admin (DB owner context to reach the trigger)
 
 SELECT throws_ok(
-  $UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888883'$,
+  $sql$UPDATE public.users SET is_super_admin = true WHERE id = 'a8888888-8888-8888-8888-888888888883'$sql$,
   '42501',
   'SUPER_ADMIN_ROLE_REQUIRED',
   'super-admin cannot grant super-admin to non-PLATFORM_ADMIN role'
