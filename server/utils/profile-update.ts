@@ -44,7 +44,7 @@ export function parseEditableUserProfile(value: unknown): EditableUserProfile {
     if (body.phone !== null && typeof body.phone !== 'string') {
       throw new ProfileUpdateValidationError('phone', 'must be a string or null')
     }
-    const phone = typeof body.phone === 'string' ? body.phone.trim() : null
+    const phone = typeof body.phone === 'string' ? (body.phone.trim() || null) : null
     if (phone !== null && (phone.length > 20 || !/^[+0-9().\s-]{6,20}$/.test(phone))) {
       throw new ProfileUpdateValidationError('phone', 'must be a valid phone number of at most 20 characters')
     }
@@ -90,7 +90,6 @@ export async function updateUserProfile(
     fail(event, 403, 'FORBIDDEN', 'Anda tidak memiliki akses untuk memperbarui profil pengguna lain.')
   }
 
-  const supabase = createSupabaseServerClient(event)
   let payload: EditableUserProfile
   try {
     payload = parseEditableUserProfile(rawBody)
@@ -110,6 +109,7 @@ export async function updateUserProfile(
     ])
   }
 
+  const supabase = createSupabaseServerClient(event)
   const { data: current, error: currentError } = await supabase
     .from('users')
     .select('id, updated_at')
