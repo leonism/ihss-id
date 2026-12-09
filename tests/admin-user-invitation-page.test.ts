@@ -133,7 +133,7 @@ describe('invitation form behavior', () => {
     await submit()
     expect(root.textContent).toContain('Invitation status is uncertain')
     await submit()
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock).toHaveBeenCalledTimes(4)
     app.unmount()
     app = Vue.createApp(component)
     app.provide(Vue.ssrContextKey, { modules: new Set() })
