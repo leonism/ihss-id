@@ -208,11 +208,11 @@ python3 - <<'PY'
 import json
 r=json.load(open('/tmp/clone-remediated-report.json'))
 ids={f['id']:f['status'] for f in r['findings']}
-expect_pass=['F-01','F-02','F-03','F-04','F-05','F-06','F-07','F-08','F-09','F-13','F-14']
+expect_pass=['F-01','F-02','F-05','F-06','F-09','F-14']
 for k in expect_pass:
     assert ids.get(k)=='PASS', (k, ids.get(k))
-assert ids['F-10']=='MANUAL_REQUIRED'
-assert ids['F-11']=='NOT_VERIFIED'
+for unresolved_id in ('F-03','F-04','F-07','F-08','F-10','F-11','F-12','F-13'):
+    assert ids[unresolved_id] in ('NOT_VERIFIED','MANUAL_REQUIRED'), (unresolved_id, ids[unresolved_id])
 # F-12 remains unresolved pending real event-level correlation.
 assert ids['F-12']=='NOT_VERIFIED'
 assert len(r['findings'])==14

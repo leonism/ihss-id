@@ -101,18 +101,18 @@ def eval_findings(data, mode):
             'manual_required':exposed is None
         })
 
-    # F-03
+    # F-03: this collector only inventories the products table. It does not
+    # prove the complete catalog set or administrator CRUD path. Never mark
+    # the remediated state as a full pass on this evidence alone.
     auth_write = any(has_grant(grants,'public','products','authenticated',priv) for priv in ('INSERT','UPDATE','DELETE'))
-    # remediated expects no broad authenticated table write grants; RLS policy may exist but grant gate matters
-    rem_ok = not auth_write
     out.append({
         'id':'F-03','title':'Authenticated catalog write access',
         'expected_baseline':'authenticated may have broad catalog write grants',
-        'expected_remediated':'authenticated lacks broad catalog write grants; admin-only path enforced by approved design',
+        'expected_remediated':'all catalog writes are gated to approved administrators',
         'observed':{'authenticated_insert':has_grant(grants,'public','products','authenticated','INSERT'),'authenticated_update':has_grant(grants,'public','products','authenticated','UPDATE'),'authenticated_delete':has_grant(grants,'public','products','authenticated','DELETE'),'policies':pols_for(policies,'public','products')},
-        'status': status_for(mode, baseline_exposed=auth_write, remediated_ok=rem_ok),
-        'limitations':'ACL/policy inspection only; no behavioral CRUD mutation executed.',
-        'manual_required':False
+        'status':status_for(mode, baseline_exposed=auth_write, remediated_ok=False, not_verified=(mode=='remediated')),
+        'limitations':'Only products is currently included in the synthetic catalogue. This read-only inspection does not prove the full catalog table set or administrator CRUD behavior.',
+        'manual_required':True
     })
 
     # F-04
@@ -138,8 +138,8 @@ def eval_findings(data, mode):
         'expected_baseline':'broad authenticated read may exist',
         'expected_remediated':'authenticated SELECT remains gated by a scoped administrator policy',
         'observed':{'authenticated_select_grant':auth_read_audit,'broad_permissive_read':broad,'scoped_admin_policy_detected':scoped_admin,'policies':audit_policies},
-        'status':status_for(mode, baseline_exposed=(auth_read_audit and broad) or broad, remediated_ok=(auth_read_audit and not broad and scoped_admin), not_verified=(mode=='remediated' and not (auth_read_audit and not broad and scoped_admin))),
-        'limitations':'Policy metadata only. JWT claim evaluation and administrator positive/negative reads are not behaviorally exercised.',
+        'status':status_for(mode, baseline_exposed=(auth_read_audit and broad) or broad, remediated_ok=False, not_verified=(mode=='remediated')),
+        'limitations':'A scoped administrator policy shape is inventoried, but JWT claim evaluation and administrator positive/negative reads are not behaviorally exercised; remediated state therefore remains unverified.',
         'manual_required':True
     })
 
@@ -208,9 +208,9 @@ def eval_findings(data, mode):
         'expected_baseline':'function may be executable by untrusted roles',
         'expected_remediated':'anon/authenticated cannot execute; service_role can execute; definer/search_path reviewed',
         'observed':{'function':f},
-        'status': status_for(mode, baseline_exposed=exposed, remediated_ok=rem_ok, not_verified=(f is None)),
-        'limitations':'Catalog inspection only. Metadata spoofing behavior and trigger-path integrity not behaviorally proven.',
-        'manual_required':False
+        'status':status_for(mode, baseline_exposed=exposed, remediated_ok=False, not_verified=(mode=='remediated' or f is None)),
+        'limitations':'Catalog inspection only. Metadata spoofing resistance, actor attribution, and trigger-path integrity require separate behavioral evidence.',
+        'manual_required':True
     })
 
     # F-08
@@ -243,9 +243,9 @@ def eval_findings(data, mode):
         'expected_baseline':'one or more target functions missing pinned search_path',
         'expected_remediated':'all 9 present with pinned search_path and reviewed definitions',
         'observed':{'missing':missing,'mutable_or_missing':bad,'functions':f08},
-        'status': status_for(mode, baseline_exposed=baseline_exposed, remediated_ok=rem_ok),
-        'limitations':'Presence/config inspected. Definition-body safety review and dependency impact require manual SQL review.',
-        'manual_required':False
+        'status':status_for(mode, baseline_exposed=baseline_exposed, remediated_ok=False, not_verified=(mode=='remediated')),
+        'limitations':'Pinned search_path metadata is inventoried. Function-body schema qualification, trusted schema ownership, and dependency impact still require manual review.',
+        'manual_required':True
     })
 
     # F-09
@@ -335,15 +335,15 @@ def eval_findings(data, mode):
     if not (exists_a and exists_d):
         status='NOT_VERIFIED'
     else:
-        status=status_for(mode, baseline_exposed=not both, remediated_ok=both)
+        status=status_for(mode, baseline_exposed=not both, remediated_ok=False, not_verified=(mode=='remediated'))
     out.append({
         'id':'F-13','title':'Security-invoker views',
         'expected_baseline':'views may lack security_invoker',
         'expected_remediated':'both views have security_invoker enabled',
         'observed':{'v_audit_logs_security_invoker':v_a,'v_dashboard_stats_security_invoker':v_d,'views':views},
         'status': status,
-        'limitations':'reloptions inspected; effective underlying grants/RLS still matter. Missing views => NOT_VERIFIED.',
-        'manual_required':False
+        'limitations':'reloptions inspected; dependency privileges and effective underlying grants/RLS are not fully evaluated. Missing views => NOT_VERIFIED.',
+        'manual_required':True
     })
 
     # F-14

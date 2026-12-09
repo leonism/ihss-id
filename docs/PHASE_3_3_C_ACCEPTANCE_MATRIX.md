@@ -8,7 +8,7 @@
 | No URL password / no secrets in args | Pass (guard tests + runner design) | URL password rejected; pgpass temp file 0600; `--no-password` |
 | Generic PG env rejected | Pass (guard tests) | rejects PGHOST/PGPASSWORD/PGSERVICE/etc. |
 | Read-only SQL transaction | Implemented | `supabase/scripts/verify_phase_3_3_b_clone.sql` uses `BEGIN READ ONLY` |
-| F-01..F-14 structured probe evaluation | Implemented (catalog evidence + renderer) | SQL evidence + `scripts/render-clone-verification-report.py` |
+| F-01..F-14 structured probe evaluation | Implemented catalog probes; several findings intentionally remain unverified | SQL evidence + renderer; read-only metadata is not behavioral authorization proof |
 | Baseline/remediated modes distinct | Pass (synthetic fixture) | `scripts/test-clone-verification-fixture.sh` (Docker PG17) |
 | JSON + Markdown reports from same evidence | Pass (synthetic fixture) | renderer outputs both |
 | Missing evidence/manual cannot be PASS | Pass (renderer rules) | F-10 MANUAL_REQUIRED, F-11 NOT_VERIFIED |
@@ -32,3 +32,8 @@
 - F-08 accepts only an explicit `search_path=pg_catalog` setting for this automated check. A non-empty search path is not sufficient.
 - F-12 remains `NOT_VERIFIED` in both modes until row-level correlation is supplied.
 - An exact-head CI run must pass before any acceptance status is changed to complete.
+
+
+## Findings intentionally unresolved by read-only evidence
+
+F-03, F-04, F-07, F-08, F-10, F-11, F-12 and F-13 must not be reported as fully remediated based only on catalog inspection. The synthetic remediated scenario expects these items to remain `NOT_VERIFIED` or `MANUAL_REQUIRED`, while confirming that the available ACL/RLS and view metadata is collected.

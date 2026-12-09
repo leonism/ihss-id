@@ -52,3 +52,8 @@ IHSS_RUN_CLONE_VERIFICATION_FIXTURE=1 bash scripts/test-clone-verification-fixtu
 - F-10 manual (hosted Auth setting). F-11 requires DBA/perf review. F-12 row-level correlation unresolved.
 - Catalog inspection only; no behavioral mutation probes.
 - No real clone created/accessed in this phase. Backup/recovery remains Designed only.
+
+
+## Read-only evidence limitations
+
+The remediated synthetic fixture intentionally keeps F-03, F-04, F-07, F-08, F-10, F-11, F-12 and F-13 unresolved where row-level behavior, complete catalog scope, function-body review, hosted Auth settings, DBA review, audit event correlation or view dependency checks are not established. Do not treat a synthetic report's partial metadata checks as production remediation evidence.
