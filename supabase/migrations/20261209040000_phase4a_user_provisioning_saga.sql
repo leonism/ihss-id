@@ -592,7 +592,7 @@ BEGIN
   SELECT COALESCE(
     pg_catalog.jsonb_agg(
       pg_catalog.jsonb_build_object(
-        'id', s.id, 'email', s.email, 'username', s.username,
+        'id', s.id, 'email', s.email, 'username', s.username, 'state', s.state,
         'auth_user_id', s.auth_user_id, 'failure_code', s.failure_code,
         'created_at', s.created_at, 'updated_at', s.updated_at
       ) ORDER BY s.created_at ASC
@@ -605,7 +605,10 @@ BEGIN
          AND EXISTS (
            SELECT 1 FROM private.api_idempotency_records i
             WHERE i.id = s.idempotency_record_id
-              AND i.state = 'RECONCILIATION_REQUIRED'
+              AND (
+                i.state = 'RECONCILIATION_REQUIRED'
+                OR (i.state = 'IN_PROGRESS' AND i.lease_expires_at <= pg_catalog.clock_timestamp())
+              )
          ));
   RETURN v_result;
 END;
