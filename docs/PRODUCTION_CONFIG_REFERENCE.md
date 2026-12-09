@@ -11,7 +11,8 @@ Only public Supabase URL and publishable/anon keys may be exposed to browser cod
 
 ## Server-only secrets
 
-- `NUXT_SUPABASE_SERVICE_ROLE_KEY`: server-only runtime-config option for Node-compatible hosting.\n- `NUXT_IHSS_RATE_LIMIT_HMAC_SECRET`: private runtime-config secret for local Node development only (minimum 32 random characters); it is ignored outside `development` and never substitutes for the request-scoped Cloudflare Worker secret.
+- `NUXT_SUPABASE_SERVICE_ROLE_KEY`: server-only runtime-config option for Node-compatible hosting.
+- `NUXT_IHSS_RATE_LIMIT_HMAC_SECRET`: private runtime-config secret for local Node development only (minimum 32 random characters); it is ignored outside `development` and never substitutes for the request-scoped Cloudflare Worker secret.
 - `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY`: Cloudflare Worker secret binding exposed through the request-scoped Worker environment.
 - `SUPABASE_DB_URL`: operations/migration use only; never a runtime client secret.
 
@@ -55,3 +56,9 @@ Do not configure artificial short refresh-cookie expiries.
 - Super-admin access requires AAL2. First-login users are restricted to the password-change flow.
 - The bootstrap script is offline/manual. It is never invoked by app startup, CI, or production deployment workflows.
 - No remote Supabase configuration, Auth, Storage, database, or application deployment was changed as part of repository remediation.
+
+## Phase 5 operational references
+
+- Controlled deployment preconditions and rollback: [`DEPLOYMENT_RUNBOOK.md`](DEPLOYMENT_RUNBOOK.md).
+- Backup/recovery approvals, evidence and isolated restore: [`BACKUP_RESTORE_RUNBOOK.md`](BACKUP_RESTORE_RUNBOOK.md) and [`REMOTE_BACKUP_RESTORE_PLAN.md`](REMOTE_BACKUP_RESTORE_PLAN.md).
+- Phase 5 execution and release gates: [`PHASE_5_IMPLEMENTATION_PLAN.md`](PHASE_5_IMPLEMENTATION_PLAN.md).
