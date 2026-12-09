@@ -55,3 +55,9 @@ Do not configure artificial short refresh-cookie expiries.
 - Super-admin access requires AAL2. First-login users are restricted to the password-change flow.
 - The bootstrap script is offline/manual. It is never invoked by app startup, CI, or production deployment workflows.
 - No remote Supabase configuration, Auth, Storage, database, or application deployment was changed as part of repository remediation.
+
+## Phase 5 operational references
+
+- Controlled deployment preconditions and rollback: [`DEPLOYMENT_RUNBOOK.md`](DEPLOYMENT_RUNBOOK.md).
+- Backup/recovery approvals, evidence and isolated restore: [`BACKUP_RESTORE_RUNBOOK.md`](BACKUP_RESTORE_RUNBOOK.md) and [`REMOTE_BACKUP_RESTORE_PLAN.md`](REMOTE_BACKUP_RESTORE_PLAN.md).
+- Phase 5 execution and release gates: [`PHASE_5_IMPLEMENTATION_PLAN.md`](PHASE_5_IMPLEMENTATION_PLAN.md).
