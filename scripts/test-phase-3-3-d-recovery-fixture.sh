@@ -76,8 +76,8 @@ docker exec -i "$DST" psql -X -U postgres -d "$DB" -v ON_ERROR_STOP=1 <"$ART/rol
 ACTUAL="$(docker exec "$DST" psql -X -U postgres -d "$DB" -Atqc "select count(*)||':'||md5(string_agg(asset_code||'|'||lifecycle_status,',' order by asset_code)) from ihss_recovery_fixture.asset_records")"
 [[ "$ACTUAL" == "$EXPECTED" ]]||fail "Restored data fingerprint mismatch."
 docker exec "$DST" pg_dump --schema-only --no-owner --no-acl --dbname="$DB" >"$TMP/restored-schema.sql"
-sed '/^\\\\restrict /d; /^\\\\unrestrict /d' "$ART/database/schema-only.sql" >"$TMP/source-schema.normalized.sql"
-sed '/^\\\\restrict /d; /^\\\\unrestrict /d' "$TMP/restored-schema.sql" >"$TMP/restored-schema.normalized.sql"
+sed '/^\\restrict /d; /^\\unrestrict /d' "$ART/database/schema-only.sql" >"$TMP/source-schema.normalized.sql"
+sed '/^\\restrict /d; /^\\unrestrict /d' "$TMP/restored-schema.sql" >"$TMP/restored-schema.normalized.sql"
 cmp -s "$TMP/source-schema.normalized.sql" "$TMP/restored-schema.normalized.sql"||fail "Restored schema snapshot mismatch."
 ROWS="${ACTUAL%%:*}";[[ "$ROWS" == 3 ]]||fail "Restored row count mismatch."
 assert_count(){ [[ "$1" == "$2" ]]; }
@@ -85,7 +85,7 @@ assert_count "$ROWS" 3||fail "Expected row count assertion failed."
 if assert_count "$ROWS" 4;then fail "Wrong row-count guard unexpectedly passed.";else pass "Wrong expected row count rejected.";fi
 docker exec "$DST" psql -X -U postgres -d "$DB" -c 'CREATE TABLE ihss_recovery_fixture.schema_drift(id integer)' >/dev/null
 docker exec "$DST" pg_dump --schema-only --no-owner --no-acl --dbname="$DB" >"$TMP/drift-schema.sql"
-sed '/^\\\\restrict /d; /^\\\\unrestrict /d' "$TMP/drift-schema.sql" >"$TMP/drift-schema.normalized.sql"
+sed '/^\\restrict /d; /^\\unrestrict /d' "$TMP/drift-schema.sql" >"$TMP/drift-schema.normalized.sql"
 cmp -s "$TMP/source-schema.normalized.sql" "$TMP/drift-schema.normalized.sql"&&fail "Schema drift was not detected."||pass "Schema drift detected."
 docker exec "$DST" psql -X -U postgres -d "$DB" -c 'DROP TABLE ihss_recovery_fixture.schema_drift' >/dev/null
 node "$TOOL" verify-backup-manifest --directory "$ART" --manifest "$MAN" --expected-target wrong-target --expected-postgres-major 17 --signature "$SIG" --trusted-public-key "$PUB" --trusted-fingerprint "$FP" >/dev/null 2>&1&&fail "Wrong target accepted."||true

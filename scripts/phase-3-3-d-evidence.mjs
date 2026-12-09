@@ -109,7 +109,7 @@ export async function verifyManifest(dir,m,{targetId,postgresMajor}){
  const root=path.resolve(dir),rs=await lstat(root).catch(()=>null);need(rs&&rs.isDirectory()&&!rs.isSymbolicLink(),'backup root must be a real directory');
  const seen=new Set(),counts=Object.fromEntries(CATEGORIES.map(c=>[c,0]));let total=0;
  for(const a of m.assets){need(a&&typeof a==='object'&&typeof a.path==='string'&&!seen.has(a.path),'duplicate or invalid asset path');
-  const normalized=path.posix.normalize(a.path);need(normalized===a.path&&!a.path.startsWith('/')&&normalized!=='..'&&!normalized.startsWith('../')&&!a.path.includes('\\\\'),'backup path traversal rejected');
+  const normalized=path.posix.normalize(a.path);need(normalized===a.path&&!a.path.startsWith('/')&&normalized!=='..'&&!normalized.startsWith('../')&&!a.path.includes('\\'),'backup path traversal rejected');
   need(!/@|(?:^|[^0-9])[0-9]{10,}(?:$|[^0-9])/.test(a.path)&&!/(password|secret|token|credential|private.?key|\.env(?:$|\.)|\.pem$|\.key$)/i.test(a.path),'unsafe asset path');
   seen.add(a.path);const c=category(a.path);need(a.category===c,'asset category mismatch');need(Number.isSafeInteger(a.size_bytes)&&a.size_bytes>=0&&HASH.test(a.sha256),'invalid asset size/checksum');
   const f=await assetPath(root,a.path),s=await lstat(f);need(s.size===a.size_bytes,'backup asset size mismatch');need(sha256(await readFile(f))===a.sha256,'backup checksum mismatch');counts[c]++;total+=s.size;}
