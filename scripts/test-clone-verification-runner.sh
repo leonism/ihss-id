@@ -76,4 +76,43 @@ assert_rejected "missing sslrootcert rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_
 assert_rejected "missing provenance rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_DB_PASSWORD_FILE="$PASS" "$RUNNER"
 assert_rejected "bad pass file perms rejected" "${CLEAN_ENV[@]}" IHSS_RUN_CLONE_VERIFICATION=1 IHSS_EXPECTED_CLONE_PROJECT_REF="$REF" IHSS_CLONE_DATABASE_URL="$GOOD_URL" IHSS_CLONE_SSLROOTCERT="$CA" IHSS_CLONE_PROVENANCE_FILE="$PROV" IHSS_CLONE_DB_PASSWORD_FILE="$CA" "$RUNNER"
 
+# Validate the synthetic owner-attested manifest. This manifest is test data, not approval.
+cat >"$TMP/provenance-valid.json" <<EOF
+{
+  "approved_clone_project_ref":"$REF",
+  "source_project_ref":"uitozuuuvypkqdnslsij",
+  "owner_approval_reference":"synthetic-test-only",
+  "clone_created_at":"2026-12-09T00:00:00Z",
+  "region":"synthetic-local",
+  "backup_provenance_reference":"synthetic-backup-only",
+  "restore_rehearsal_reference":"synthetic-restore-only",
+  "responsible_operator":"synthetic-ci"
+}
+EOF
+python3 "$ROOT/scripts/validate-clone-provenance.py" --manifest "$TMP/provenance-valid.json" --expected-clone-ref "$REF" --source-project-ref "uitozuuuvypkqdnslsij" >/dev/null || fail "valid synthetic provenance rejected"
+if python3 "$ROOT/scripts/validate-clone-provenance.py" --manifest "$TMP/provenance-valid.json" --expected-clone-ref "$REF" --source-project-ref "aaaaaaaaaaaaaaaaaaaa" >/dev/null 2>&1; then fail "mismatched source ref accepted"; fi
+python3 - <<'PY' "$TMP/provenance-valid.json" "$TMP/provenance-secret.json"
+import json,sys
+doc=json.load(open(sys.argv[1]))
+doc['metadata']={'api_token':'DO_NOT_LOG_THIS_TOKEN'}
+json.dump(doc,open(sys.argv[2],'w'))
+PY
+if python3 "$ROOT/scripts/validate-clone-provenance.py" --manifest "$TMP/provenance-secret.json" --expected-clone-ref "$REF" --source-project-ref "uitozuuuvypkqdnslsij" >/dev/null 2>&1; then fail "secret-like nested manifest key accepted"; fi
+
+# Password sentinel is read by helper from a 0600 file, never passed as argv.
+printf '%s' 'IHSS_SYNTHETIC_PASSWORD_SENTINEL_7f1c8e' >"$TMP/password-source"
+chmod 600 "$TMP/password-source"
+python3 - <<'PY' "$ROOT/scripts/write-clone-pgpass.py" "$TMP/password-source" "$TMP/pgpass-generated" "$HOST"
+import os,subprocess,sys
+script,source,destination,host=sys.argv[1:]
+sentinel='IHSS_SYNTHETIC_PASSWORD_SENTINEL_7f1c8e'
+command=['python3',script,'--password-file',source,'--output',destination,'--host',host,'--port','5432','--database','postgres','--username','postgres']
+assert sentinel not in ' '.join(command)
+result=subprocess.run(command,capture_output=True,text=True,check=True)
+assert sentinel not in result.stdout and sentinel not in result.stderr
+assert os.stat(destination).st_mode & 0o777 == 0o600
+record=open(destination,encoding='utf-8').read()
+assert sentinel in record
+PY
+
 printf 'All clone-verification runner guard tests passed.\n'

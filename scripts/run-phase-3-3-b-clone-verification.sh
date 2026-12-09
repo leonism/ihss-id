@@ -34,50 +34,11 @@ clone_verification_ref_is_not_production "$EXPECTED_REF" || fail "Production pro
 [[ -n "$PROVENANCE_FILE" ]] || fail "IHSS_CLONE_PROVENANCE_FILE is required (owner-attested manifest path)." 11
 [[ -r "$PROVENANCE_FILE" ]] || fail "IHSS_CLONE_PROVENANCE_FILE is not readable." 12
 
-# Validate the owner-attested manifest before any database connection.
-PROV_HASH="$(python3 - "$PROVENANCE_FILE" "$EXPECTED_REF" <<'PY'
-import datetime as dt
-import hashlib
-import json
-import re
-import sys
-from pathlib import Path
-
-path, expected = Path(sys.argv[1]), sys.argv[2]
-source_ref = "uitozuuuvypkqdnslsij"
-ref_re = re.compile(r"^[a-z0-9]{20}$")
-required = (
-    "approved_clone_project_ref", "source_project_ref",
-    "owner_approval_reference", "clone_created_at", "region",
-    "backup_provenance_reference", "restore_rehearsal_reference",
-    "responsible_operator",
-)
-if path.is_symlink() or not path.is_file():
-    raise SystemExit("invalid manifest file")
-raw = path.read_bytes()
-if len(raw) > 65536:
-    raise SystemExit("manifest too large")
-doc = json.loads(raw)
-if not isinstance(doc, dict):
-    raise SystemExit("manifest root must be an object")
-if not ref_re.fullmatch(expected):
-    raise SystemExit("invalid expected reference")
-for key in required:
-    value = doc.get(key)
-    if not isinstance(value, str) or not value.strip() or len(value) > 512:
-        raise SystemExit("manifest required field missing")
-    if re.search(r"(password|secret|token|credential|connection.?string|database.?url|api.?key|jwt)", key, re.I):
-        raise SystemExit("sensitive manifest key rejected")
-    if re.search(r"(postgres(?:ql)?://|bearer\s+|eyJ[A-Za-z0-9_-]{10,}\.)", value, re.I):
-        raise SystemExit("secret-like manifest value rejected")
-if doc["approved_clone_project_ref"] != expected or doc["source_project_ref"] != source_ref:
-    raise SystemExit("manifest project reference mismatch")
-created = dt.datetime.fromisoformat(doc["clone_created_at"].replace("Z", "+00:00"))
-if created.tzinfo is None:
-    raise SystemExit("manifest timestamp requires timezone")
-print(hashlib.sha256(raw).hexdigest())
-PY
-)" || fail "Clone provenance manifest is invalid." 13
+# Validate owner-attested provenance before any database connection.
+PROV_HASH="$(python3 "$ROOT/scripts/validate-clone-provenance.py" \
+  --manifest "$PROVENANCE_FILE" \
+  --expected-clone-ref "$EXPECTED_REF" \
+  --source-project-ref "uitozuuuvypkqdnslsij")" || fail "Clone provenance manifest is invalid." 13
 
 PARSED="$(clone_verification_parse_url "$DBURL" "$EXPECTED_REF")" || fail "Database URL invalid/unsupported/missing TLS verify-full/mismatched host/ref/contains password." 13
 IFS='|' read -r HOST PORT DBNAME USER SSLMODE URL_SSLROOTCERT <<<"$PARSED"
@@ -109,43 +70,10 @@ chmod 700 "$TMP_DIR"
 PGPASS="$TMP_DIR/.pgpass"
 # Password content is read only inside this process. The command line contains
 # the credential-file path and non-secret connection metadata, never the secret.
-python3 - "$PASS_FILE" "$PGPASS" "$HOST" "$PORT" "$DBNAME" "$USER" <<'PY'
-import os
-import stat
-import sys
-from pathlib import Path
-
-source = Path(sys.argv[1])
-destination = Path(sys.argv[2])
-host, port, database, username = sys.argv[3:7]
-if source.is_symlink() or not source.is_file():
-    raise SystemExit("credential source must be a regular non-symlink file")
-info = source.stat(follow_symlinks=False)
-if not stat.S_ISREG(info.st_mode) or (info.st_mode & 0o777) != 0o600:
-    raise SystemExit("credential source must be a regular 0600 file")
-if hasattr(os, "geteuid") and info.st_uid != os.geteuid():
-    raise SystemExit("credential source owner mismatch")
-password = source.read_text(encoding="utf-8")
-if password.endswith("\n"):
-    password = password[:-1]
-if not password or any(ord(c) < 32 or ord(c) == 127 for c in password):
-    raise SystemExit("credential content is empty or contains control characters")
-fields = (host, port, database, username)
-if any(not value or any(ord(c) < 32 or ord(c) == 127 or c in "\r\n\x00:" for c in value) for value in fields):
-    raise SystemExit("invalid pgpass connection field")
-def escape(value):
-    return value.replace("\\", "\\\\").replace(":", "\\:")
-record = ":".join(escape(value) for value in (*fields, password)) + "\n"
-flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-if hasattr(os, "O_NOFOLLOW"):
-    flags |= os.O_NOFOLLOW
-fd = os.open(destination, flags, 0o600)
-with os.fdopen(fd, "w", encoding="utf-8") as stream:
-    os.fchmod(stream.fileno(), 0o600)
-    stream.write(record)
-    stream.flush()
-    os.fsync(stream.fileno())
-PY
+python3 "$ROOT/scripts/write-clone-pgpass.py" \
+  --password-file "$PASS_FILE" \
+  --output "$PGPASS" \
+  --host "$HOST" --port "$PORT" --database "$DBNAME" --username "$USER" || fail "Could not safely prepare PostgreSQL credentials." 23
 chmod 600 "$PGPASS"
 unset DBURL
 

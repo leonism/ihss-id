@@ -223,8 +223,12 @@ PY
 
 # Read-only enforcement test: verification SQL must not create persistent objects.
 run_psql -Atq -v mode='baseline' -v expected_ref='abc123def456ghi789jk' -v provenance_sha256='synthetic' -v verified_host='db.abc123def456ghi789jk.supabase.co' -v verified_db="$DB_NAME" -v verified_port='5432' -v verified_user='postgres' -f /workspace/supabase/scripts/verify_phase_3_3_b_clone.sql >/tmp/clone-ro.json
-run_psql -q -c "create table if not exists public.__ro_probe__(id int); drop table public.__ro_probe__;" >/dev/null
-# ensure no artifact tables from script
+# Prove PostgreSQL rejects DDL inside a READ ONLY transaction.
+if run_psql -q -c "BEGIN READ ONLY; CREATE TABLE public.__ro_probe__(id int);" >/tmp/clone-read-only.out 2>&1; then
+  fail "PostgreSQL unexpectedly allowed DDL in a READ ONLY transaction"
+fi
+run_psql -qAtX -c "select count(*) from information_schema.tables where table_schema='public' and table_name='__ro_probe__'" | grep -qx '0' || fail "read-only DDL probe left a persistent table"
+# ensure the verifier itself creates no persistent artefact tables.
 run_psql -qAtX -c "select count(*) from information_schema.tables where table_schema='public' and table_name like 'phase_3_3_c_%'" | grep -qx '0' || fail "verification SQL created persistent artifacts"
 
 echo "Synthetic clone-verification fixture passed (baseline+remediated+read-only)."
