@@ -106,10 +106,11 @@ SELECT ok(
   (SELECT p.prosecdef
      FROM pg_catalog.pg_proc p
     WHERE p.oid = 'public.list_user_provisioning_reconciliations()'::regprocedure)
-  AND pg_catalog.position(
-    'is_active_app_user' IN pg_catalog.pg_get_functiondef(
+  AND pg_catalog.strpos(
+    pg_catalog.pg_get_functiondef(
       'public.list_user_provisioning_reconciliations()'::regprocedure
-    )
+    ),
+    'is_active_app_user'
   ) > 0,
   'privileged reconciliation listing is definer-guarded by active Platform Admin checks'
 );
