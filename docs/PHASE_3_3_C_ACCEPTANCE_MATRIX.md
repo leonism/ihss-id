@@ -47,3 +47,7 @@ F-06 now checks both `audit.logs` and every discovered child partition. Missing 
 
 F-05 remains `NOT_VERIFIED` in remediated mode until an owner-approved effective privilege matrix is available. The harness inventories relation, sequence, schema, routine, database and default ACLs, but it does not invent the intended access matrix.
 F-11 now includes foreign-key leading-index coverage, index validity/usage and partition-key metadata. DBA/performance sign-off remains required.
+
+
+- Temporary credential and connection files are removed by an EXIT cleanup trap. INT and TERM handlers exit with signal-specific codes so the EXIT cleanup executes once.
+- F-14 requires a scoped parent SELECT policy in remediated mode. Absence of all policies is not accepted as remediation evidence.

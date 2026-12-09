@@ -8,11 +8,16 @@ source "$ROOT/scripts/lib/clone-verification-guards.sh"
 fail() { printf 'ERROR: %s\n' "$1" >&2; exit "${2:-1}"; }
 TMP_DIR=""
 cleanup() {
+  local exit_code=$?
+  trap - EXIT
   if [[ -n "${TMP_DIR:-}" && -d "$TMP_DIR" ]]; then
-    rm -rf "$TMP_DIR"
+    rm -rf -- "$TMP_DIR" || true
   fi
+  exit "$exit_code"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 MODE="${IHSS_CLONE_VERIFICATION_MODE:-baseline}"
 EXPECTED_REF="${IHSS_EXPECTED_CLONE_PROJECT_REF:-}"

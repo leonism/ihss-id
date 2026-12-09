@@ -62,3 +62,8 @@ The remediated synthetic fixture intentionally keeps F-03, F-04, F-07, F-08, F-1
 ## Local TLS integration evidence
 
 The disposable PostgreSQL 17 fixture starts with SSL enabled and a generated certificate whose SAN is the synthetic direct database hostname. It verifies all three outcomes through the actual `psql/libpq` client: trusted CA + matching hostname succeeds, untrusted CA fails, and a mismatched hostname fails. The test container does not publish a database port. These tests are local fixture evidence only; they do not validate an actual hosted Supabase certificate or clone.
+
+
+## Temporary credential cleanup
+
+The runner removes its private temporary directory through an EXIT handler. SIGINT and SIGTERM cause explicit non-zero exits, which invoke the same cleanup path. The source password and provenance manifest remain owner-managed and are never deleted.
