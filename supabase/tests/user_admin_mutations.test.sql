@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(26);
+SELECT plan(27);
 
 -- Privilege and function-ownership contract.
 SELECT ok(
@@ -187,6 +187,40 @@ SELECT is(
     WHERE user_id = 'a1000000-0000-0000-0000-000000000003' AND NOT is_active),
   2,
   'removed engineer assignments are retained as inactive history'
+);
+
+-- Repeating the same complete scope is stable: active assignment rows are not
+-- toggled off/on, their assigned_at value is not refreshed, and no assignment
+-- audit events are emitted for an unchanged membership.
+CREATE TEMP TABLE expected_engineer_assignment_audit AS
+SELECT count(*)::int AS event_count
+  FROM public.audit_log
+ WHERE table_name = 'engineer_facility_assignments'
+   AND COALESCE(after_data ->> 'user_id', before_data ->> 'user_id') =
+       'a1000000-0000-0000-0000-000000000003';
+
+SELECT lives_ok(
+  $SELECT public.update_user_scope(
+    'a1000000-0000-0000-0000-000000000003',
+    NULL,
+    NULL,
+    NULL,
+    '[]'::jsonb,
+    '["20000000-0000-0000-0000-000000000001"]'::jsonb,
+    'Consolidated engineer facility assignment',
+    (SELECT updated_at FROM public.users WHERE id = 'a1000000-0000-0000-0000-000000000003')
+  )$,
+  'reapplying the same engineer scope succeeds'
+);
+RESET ROLE;
+SELECT is(
+  (SELECT count(*)::int
+     FROM public.audit_log
+    WHERE table_name = 'engineer_facility_assignments'
+      AND COALESCE(after_data ->> 'user_id', before_data ->> 'user_id') =
+          'a1000000-0000-0000-0000-000000000003'),
+  (SELECT event_count FROM expected_engineer_assignment_audit),
+  'reapplying an unchanged engineer scope does not create assignment audit churn'
 );
 
 -- Ordinary Platform Admin can deactivate/reactivate an ordinary account, but
