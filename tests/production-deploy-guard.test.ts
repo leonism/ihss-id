@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const workflow = readFileSync(
-  new URL('../.github/workflows/production-deploy.yml', import.meta.url),
+  resolve(process.cwd(), '.github/workflows/production-deploy.yml'),
   'utf8',
 )
 
