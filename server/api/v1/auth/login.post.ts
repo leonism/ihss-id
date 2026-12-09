@@ -2,6 +2,7 @@ import { ok, fail } from '../../../utils/auth-contract'
 import { reserveAuthenticationAttempts } from '../../../utils/rate-limit'
 import { requireIdentity, toSessionSummary, type AppIdentity } from '../../../utils/identity'
 import { writeAuthAuditEvent, writeLoginFailureAuditEvent } from '../../../utils/audit'
+import { logStructuredEvent } from '../../../utils/structured-log'
 
 function looksLikeEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
@@ -14,7 +15,7 @@ function normalizeIdentifier(value: string) {
 async function safeRelease(lease: { release: () => Promise<void> } | null) {
   if (!lease) return
   try { await lease.release() } catch {
-    console.error('[auth] rate-limit lease release failed')
+    logStructuredEvent({} as any, 'error', 'auth.rate_limit_lease_release_failed', { module: 'auth', operation: 'rate_limit_release', error_code: 'RATE_LIMIT_RELEASE_FAILED', actor_type: 'SYSTEM' })
   }
 }
 
@@ -90,7 +91,7 @@ export default defineEventHandler(async (event) => {
   } catch (identityError) {
     // Preserve local sign-out/session cleanup before mandatory audit.
     try { await supabase.auth.signOut({ scope: 'local' }) } catch (cleanupError) {
-      console.error('[auth] local sign-out cleanup failed during identity resolution failure')
+      logStructuredEvent(event, 'error', 'auth.local_session_cleanup_failed', { module: 'auth', operation: 'local_sign_out', error_code: 'SESSION_CLEANUP_FAILED', actor_type: 'SYSTEM' })
     }
     await writeLoginFailureAuditEvent(event, identifier, 'identity_unresolved')
     fail(event, 401, 'UNAUTHENTICATED', 'Nama pengguna/email atau kata sandi salah.')
@@ -100,7 +101,7 @@ export default defineEventHandler(async (event) => {
     await writeAuthAuditEvent(event, identity, 'LOGIN')
   } catch (auditError) {
     try { await supabase.auth.signOut({ scope: 'local' }) } catch (cleanupError) {
-      console.error('[auth] local sign-out cleanup failed after login audit failure')
+      logStructuredEvent(event, 'error', 'auth.local_session_cleanup_failed', { module: 'auth', operation: 'local_sign_out_after_audit_failure', error_code: 'SESSION_CLEANUP_FAILED', actor_type: 'SYSTEM' })
     }
     await safeRelease(attemptLease)
     throw auditError
