@@ -941,46 +941,52 @@ Module: PRD N.14. Permissions: `reference.read`, `facility.manage`, `category.ma
 
 ## 10.P Equipment
 
-Module: PRD C (onboarding) and N.5. Permissions: `equipment.read`, `equipment.create`, `equipment.update`, `equipment.status.transition`.
+Module: PRD C (onboarding) and N.5. Permissions: equipment.read, equipment.create, equipment.update, equipment.status.transition.
 
 | # | Endpoint | Status | Permission | Body / query |
 |---|---|---|---|---|
-| P1 | `GET /equipment` | S | `equipment.read` | `facility_id`, `status`, `category_id`, `q`, `sort` (`serial_number`, `created_at`, `last_maintenance_at`) |
-| P2 | `POST /equipment` | S | `equipment.create` | equipment fields |
-| P3 | `GET /equipment/{id}` | S | `equipment.read` | includes status history summary |
-| P4 | `PATCH /equipment/{id}` | S | `equipment.update` | `product_name`, `manufacturer`, `manufacture_date`, `warranty_expiry`, `category_id`, `notes` |
-| P5 | `POST /equipment/{id}/status` | S | `equipment.status.transition` | `{ "to_status", "reason", "reference_type", "reference_id" }` |
-| P6 | `GET /equipment/{id}/history` | S | `equipment.read` | paginated `equipment_status_history` |
-| P7 | `GET /equipment/{id}/qr` | S | `equipment.read` | returns `{ "download_url", "expires_at" }` |
-| P8 | `POST /equipment/import` | D | `equipment.create` | Bulk CSV/Excel needs a job store and a validation report format |
+| P1 | GET /equipment | S | equipment.read | facility_id, status, category_id, q, sort (serial_number, created_at, last_maintenance_at), page, page_size |
+| P2 | POST /equipment | S | equipment.create | equipment fields |
+| P3 | GET /equipment/{id} | S | equipment.read | includes five most recent status entries and total count |
+| P4 | PATCH /equipment/{id} | S | equipment.update | product_name, manufacturer, manufacture_date, warranty_expiry, category_id, notes |
+| P5 | POST /equipment/{id}/status | S | equipment.status.transition | { "to_status", "reason", "reference_type", "reference_id" } |
+| P6 | GET /equipment/{id}/history | S | equipment.read | paginated equipment_status_history |
+| P7 | GET /equipment/{id}/qr | D | equipment.read | QR PNG generation and signed URL pipeline is not implemented |
+| P8 | POST /equipment/import | D | equipment.create | Bulk CSV/Excel needs a job store and a validation report format |
 
-### P2 `POST /equipment`
+**Read security:** P1, P3 and P6 use the caller session JWT and RLS. The API returns the same 404 response for an absent record and a record hidden by RLS. P1 pagination defaults to 25 and is capped at 100; search is bounded to 100 characters and supports product name, product code and serial number. Sort accepts serial_number, created_at, or last_maintenance_at, optionally prefixed with -.
 
-- **Headers:** CSRF; `Idempotency-Key` **required**.
-- **Body:** `{ "product_code", "serial_number", "product_name", "category_id", "facility_id", "manufacturer", "manufacture_date", "warranty_expiry", "notes" }`.
-- **Validation:** `serial_number` unique; `product_code` required; category exists; facility, when present, exists; warranty not before manufacture (`equipment_warranty_after_manufacture`); `status` server-owned and always starts `PENDING_DELIVERY`; `maintenance_counter`, `qr_code_object_path`, `last_maintenance_at`, `aspak_registered` server-owned.
-- **Success:** `201` + `Location`.
-- **Errors:** `409 DUPLICATE_RECORD`, `400 VALIDATION_ERROR`, `422 BUSINESS_RULE_VIOLATION`.
-- **Audit:** `CREATE` on `equipment`; the PRD equipment event name labels it.
-- **Side effects:** none; a QR is generated on demand (P7).
-- **Acceptance:** a duplicate serial is rejected; a client cannot create an equipment in `ACTIVE`.
+### P2 POST /equipment
 
-### P5 `POST /equipment/{id}/status`
+- **Headers:** CSRF; Idempotency-Key required.
+- **Body:** product_code, serial_number, product_name, category_id, facility_id, manufacturer, manufacture_date, warranty_expiry and notes.
+- **Validation:** product code (1–50), serial number (1–100), product name (1–200), category UUID required; optional facility UUID, manufacturer (≤100), notes (≤5,000), ISO calendar dates; warranty cannot precede manufacture; serial is unique.
+- **Server-owned:** status always starts PENDING_DELIVERY; maintenance_counter, qr_code_object_path, last_maintenance_at, aspak_registered and timestamps cannot be supplied.
+- **Success:** 201 + Location; repeat of the same key and payload replays the original safe response.
+- **Errors:** 409 DUPLICATE_RECORD, 409 CONFLICT, 409 IN_PROGRESS, 409 RECONCILIATION_REQUIRED, 400 VALIDATION_ERROR, 422 BUSINESS_RULE_VIOLATION, 403 FORBIDDEN.
+- **Audit:** one CREATE row from the equipment database audit trigger. Do not write a second API audit row.
 
-- **Body:** `{ "to_status": "UNDER_MAINTENANCE", "reason": "...", "reference_type": "PM", "reference_id": "..." }`.
-- **Validation:** the transition must be an edge in `validate_equipment_transition`; `reason` required for `UNDER_MAINTENANCE` and `DECOMMISSIONED`; lifecycle gates apply (`FUNCTIONAL_TEST` needs `LULUS`, `TRAINING` needs verified `LULUS`, `HANDOVER` needs passed training, `ACTIVE` from `HANDOVER` needs the three handover documents); `reference_type` in the trigger's accepted values or null.
-- **Success:** `200` + equipment + `ETag`.
-- **Errors:** `409 INVALID_TRANSITION`, `422 BUSINESS_RULE_VIOLATION` (`LIFECYCLE_GATE`), `400 VALIDATION_ERROR` (`TRANSITION_REASON_REQUIRED`).
-- **Audit:** `STATUS_CHANGE` on `equipment` plus one `equipment_status_history` row written by the trigger. No service duplicate.
-- **Side effects:** `status_reason` is consumed and cleared by the trigger; history is append-only.
-- **Acceptance:** only listed edges succeed; a reason is required where the trigger demands one; every change appears once in history.
+### P4 PATCH /equipment/{id}
 
-### P7 `GET /equipment/{id}/qr`
+- **Headers:** CSRF; If-Match with the current strong ETag is required.
+- **Allowed fields:** product_name, manufacturer, manufacture_date, warranty_expiry, category_id, notes. Unknown fields are rejected. Product code, serial number, facility assignment and status are not editable here.
+- **Success:** 200 + updated equipment + new ETag.
+- **Errors:** 400 VALIDATION_ERROR, 403 FORBIDDEN, 404 NOT_FOUND, 409 CONFLICT, 422 BUSINESS_RULE_VIOLATION.
+- **Concurrency:** compare-and-swap on updated_at; a concurrent update cannot be silently overwritten.
 
-- **Success:** `200` with a signed URL for a PNG in `qr-codes` (`entity_type = EQUIPMENT`), TTL 3600 seconds.
-- **Errors:** `404 NOT_FOUND` outside scope.
-- **Side effects:** the PNG is generated and stored once, then reused; `qr_code_object_path` is updated on first generation.
-- **Limitation:** the bucket allows SVG, but `file_attachments.mime_type` does not. The API therefore serves PNG only; SVG registration would violate the MIME constraint (§15).
+### P5 POST /equipment/{id}/status
+
+- **Headers:** CSRF; If-Match with current equipment ETag is required.
+- **Body:** to_status, reason, reference_type and reference_id. Reference fields are both optional, but must be supplied together.
+- **Allowed reference types:** DISTRIBUTION, FUNCTIONAL_TEST, TRAINING, HANDOVER, PM, TICKET. When supplied, the referenced record must exist and belong to the equipment.
+- **Validation:** only edges in validate_equipment_transition succeed; reason required for UNDER_MAINTENANCE and DECOMMISSIONED; lifecycle gates apply (FUNCTIONAL_TEST needs LULUS, TRAINING needs verified LULUS, HANDOVER needs passed training, ACTIVE from HANDOVER needs completed handover and its three documents).
+- **Success:** 200 + equipment + ETag.
+- **Errors:** 400 VALIDATION_ERROR, 403 FORBIDDEN, 404 NOT_FOUND, 409 CONFLICT, 409 INVALID_TRANSITION, 422 BUSINESS_RULE_VIOLATION, 503 DEPENDENCY_UNAVAILABLE.
+- **Audit/history:** the caller-JWT database RPC performs the ETag compare-and-swap and status update in one transaction. The existing trigger writes one STATUS_CHANGE audit row and exactly one append-only equipment_status_history row. Reference metadata is carried transaction-locally into that trigger. No service-role write or API-side duplicate is used.
+
+### P7 GET /equipment/{id}/qr
+
+Deferred. The private qr-codes bucket exists, but QR generation, integrity validation, signed download and generation-once behavior are not implemented. Do not expose an endpoint that returns a fabricated or empty URL.
 
 ## 10.Q Internal Jobs
 
