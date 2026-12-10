@@ -299,7 +299,7 @@ SELECT lives_ok(
     VALUES (
       'distribution-receipts',
       'DISTRIBUTION/ad000000-0000-0000-0000-000000000001/receipt.pdf',
-      auth.uid()::text,
+      auth.uid(),
       auth.uid()::text,
       '{"size":1024,"mimetype":"application/pdf"}'::jsonb
     )$$,
@@ -311,7 +311,7 @@ SELECT throws_ok(
     VALUES (
       'distribution-receipts',
       'DISTRIBUTION/ad000000-0000-0000-0000-000000000001/wrong-owner.pdf',
-      auth.uid()::text,
+      auth.uid(),
       'a9999999-9999-9999-9999-999999999994',
       '{"size":1024,"mimetype":"application/pdf"}'::jsonb
     )$$,
@@ -322,7 +322,7 @@ SELECT throws_ok(
 
 SELECT throws_ok(
   $$INSERT INTO storage.objects (bucket_id, name, owner, owner_id, metadata)
-    VALUES ('distribution-receipts', 'badpath', auth.uid()::text, auth.uid()::text,
+    VALUES ('distribution-receipts', 'badpath', auth.uid(), auth.uid()::text,
       '{"size":1024,"mimetype":"application/pdf"}'::jsonb)$$,
   '42501',
   NULL,
@@ -332,7 +332,7 @@ SELECT throws_ok(
 SELECT throws_ok(
   $$INSERT INTO storage.objects (bucket_id, name, owner, owner_id, metadata)
     VALUES ('distribution-receipts', 'TICKET/a0000000-0000-0000-0000-000000000000/receipt.pdf',
-      auth.uid()::text, auth.uid()::text, '{"size":1024,"mimetype":"application/pdf"}'::jsonb)$$,
+      auth.uid(), auth.uid()::text, '{"size":1024,"mimetype":"application/pdf"}'::jsonb)$$,
   '42501',
   NULL,
   'bucket/entity-type mismatch path is denied'
