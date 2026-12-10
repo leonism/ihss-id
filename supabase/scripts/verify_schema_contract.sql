@@ -61,11 +61,15 @@ BEGIN
       ('public', 'equipment', 'equipment_read', 'SELECT'),
       ('public', 'equipment', 'equipment_write', 'ALL'),
       ('public', 'distributions', 'distributions_read', 'SELECT'),
+      ('public', 'distributions', 'distributions_insert', 'INSERT'),
       ('public', 'distributions', 'distributions_update', 'UPDATE'),
+      ('public', 'distribution_items', 'distribution_items_read', 'SELECT'),
+      ('public', 'distribution_items', 'distribution_items_write', 'ALL'),
       ('public', 'fault_tickets', 'fault_tickets_read', 'SELECT'),
       ('public', 'fault_tickets', 'fault_tickets_insert', 'INSERT'),
       ('public', 'fault_tickets', 'fault_tickets_update', 'UPDATE'),
       ('public', 'file_attachments', 'file_attachments_read', 'SELECT'),
+      ('public', 'file_attachments', 'file_attachments_insert', 'INSERT'),
       ('public', 'file_attachments', 'file_attachments_update', 'UPDATE'),
       ('public', 'audit_log', 'audit_log_read', 'SELECT'),
       ('public', 'equipment_status_history', 'equipment_status_history_read', 'SELECT')
@@ -230,7 +234,12 @@ DECLARE
     'public.transition_equipment',
     'public.write_audit_log',
     'public.storage_bucket_type_ok',
-    'public.guard_file_attachment_identity'
+    'public.guard_file_attachment_identity',
+    'public.guard_distribution_receipt',
+    'public.apply_distribution_receipt',
+    'public.create_distribution',
+    'public.update_distribution_metadata',
+    'public.confirm_distribution_receipt'
   ];
   f text;
 BEGIN
@@ -274,6 +283,8 @@ BEGIN
       ('public', 'audit_log', 'trg_audit_append_only'),
       ('public', 'equipment_status_history', 'trg_status_history_append_only'),
       ('public', 'file_attachments', 'trg_file_attachment_identity_guard'),
+      ('public', 'distributions', 'trg_distribution_receipt_guard'),
+      ('public', 'distributions', 'trg_distribution_receipt_apply'),
       ('public', 'maintenance_schedules', 'trg_pm_complete')
   )
   SELECT array_agg(
@@ -339,6 +350,98 @@ BEGIN
      OR NOT has_function_privilege('authenticated', transition_oid, 'EXECUTE')
      OR has_function_privilege('anon', transition_oid, 'EXECUTE') THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_EQUIPMENT_TRANSITION_RPC_PRIVILEGE';
+  END IF;
+END $$;
+
+
+\echo 'Schema contract: distribution and delivery receipt boundaries'
+DO $$
+DECLARE
+  storage_insert_check text;
+  attachment_insert_check text;
+  v_bucket_public boolean;
+  v_bucket_size bigint;
+  v_bucket_mimes text[];
+BEGIN
+  IF has_table_privilege('authenticated', 'public.distributions', 'INSERT')
+     OR has_table_privilege('authenticated', 'public.distributions', 'UPDATE')
+     OR has_table_privilege('authenticated', 'public.distributions', 'DELETE')
+     OR has_table_privilege('authenticated', 'public.distribution_items', 'INSERT')
+     OR has_table_privilege('authenticated', 'public.distribution_items', 'UPDATE')
+     OR has_table_privilege('authenticated', 'public.distribution_items', 'DELETE') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_DISTRIBUTION_DIRECT_DML_GRANTED';
+  END IF;
+
+  IF NOT has_table_privilege('authenticated', 'public.distributions', 'SELECT')
+     OR NOT has_table_privilege('authenticated', 'public.distribution_items', 'SELECT') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_DISTRIBUTION_READ_GRANT_MISSING';
+  END IF;
+
+  IF NOT has_function_privilege(
+       'authenticated',
+       'public.create_distribution(text,text,text,uuid,date,date,uuid[])',
+       'EXECUTE'
+     )
+     OR has_function_privilege(
+       'anon',
+       'public.create_distribution(text,text,text,uuid,date,date,uuid[])',
+       'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'authenticated',
+       'public.update_distribution_metadata(uuid,timestamptz,text,text,date)',
+       'EXECUTE'
+     )
+     OR has_function_privilege(
+       'anon',
+       'public.update_distribution_metadata(uuid,timestamptz,text,text,date)',
+       'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'authenticated',
+       'public.confirm_distribution_receipt(uuid,date,text,text,text,text,text,uuid,timestamptz)',
+       'EXECUTE'
+     )
+     OR has_function_privilege(
+       'anon',
+       'public.confirm_distribution_receipt(uuid,date,text,text,text,text,text,uuid,timestamptz)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_DISTRIBUTION_RPC_PRIVILEGES';
+  END IF;
+
+  SELECT b.public, b.file_size_limit, b.allowed_mime_types
+    INTO v_bucket_public, v_bucket_size, v_bucket_mimes
+    FROM storage.buckets b
+   WHERE b.id = 'distribution-receipts';
+  IF NOT FOUND OR v_bucket_public IS DISTINCT FROM false
+     OR v_bucket_size <> 10485760
+     OR NOT (v_bucket_mimes @> ARRAY['application/pdf','image/jpeg','image/png']::text[]) THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_DISTRIBUTION_RECEIPT_BUCKET';
+  END IF;
+
+  SELECT with_check INTO storage_insert_check
+    FROM pg_policies
+   WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'storage_insert';
+  IF storage_insert_check IS NULL
+     OR storage_insert_check NOT ILIKE '%owner_id%'
+     OR storage_insert_check NOT ILIKE '%can_access_attachment%'
+     OR storage_insert_check NOT ILIKE '%storage_bucket_type_ok%'
+     OR storage_insert_check NOT ILIKE '%5242880%' THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_STORAGE_INSERT_OWNER_SCOPE';
+  END IF;
+
+  SELECT with_check INTO attachment_insert_check
+    FROM pg_policies
+   WHERE schemaname = 'public' AND tablename = 'file_attachments' AND policyname = 'file_attachments_insert';
+  IF attachment_insert_check IS NULL
+     OR attachment_insert_check NOT ILIKE '%storage.objects%'
+     OR attachment_insert_check NOT ILIKE '%owner_id%'
+     OR attachment_insert_check NOT ILIKE '%storage_entity_type%'
+     OR attachment_insert_check NOT ILIKE '%storage_entity_id%'
+     OR attachment_insert_check NOT ILIKE '%jsonb_build_object%'
+     OR attachment_insert_check NOT ILIKE '%5242880%' THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_FILE_ATTACHMENT_OBJECT_VERIFICATION';
   END IF;
 END $$;
 

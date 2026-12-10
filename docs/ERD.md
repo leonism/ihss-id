@@ -759,7 +759,7 @@ Time-sensitive operations (SLA enforcement, PM reminders, notification dispatch)
 | ticket.resolved | `PATCH ticket status → SELESAI — ba_penyelesaian_object_path required` | DowntimeWorker, NotificationWorker | `Update downtime_records: status → RESOLVED, resolve_date, resolved_hours; update equipment.status → ACTIVE; notify Facility Admin` |
 | pm.due_soon | Cloudflare Cron Triggers daily 06:00 WIB (23:00 UTC previous day) — scan pm WHERE due_date = today+14 AND status=BELUM_SELESAI | NotificationWorker | Insert notifications for Facility Admin and assigned engineer per facility |
 | pm.completed | POST /preventive-maintenance/:id/checklist — checklist saved | PMSchedulerWorker | Insert new maintenance_schedules record: counter+1, due_date = now + interval, status=BELUM_SELESAI; update equipment.last_maintenance_at |
-| delivery.arrived | PATCH /distributions/:id/receipt — actual_delivery_date set | EquipmentWorker, NotificationWorker | `Update equipment.status → DELIVERED for all items in batch; notify Facility Admin; insert audit_log entry (actor_type SYSTEM for worker-triggered writes)` |
+| delivery.arrived | POST `/api/v1/distributions/{id}/receipt` — destination receipt confirmed | Caller-scoped receipt RPC + database triggers | `Set distributions.status → SELESAI; update every linked equipment row ON_DELIVERY → DELIVERED and assign destination facility_id; write equipment status history and audit rows atomically. Notification fan-out is deferred to Phase 4E / OD-09.` |
 | handover.completed | PATCH /serah-terima/:id/complete — status set to SELESAI | AspakWorker, NotificationWorker | `Update equipment.status → ACTIVE; update equipment.aspak_registered = true; queue ASPAK export job; notify Dinas Kesehatan` |
 
 # Key SQL Patterns

@@ -2,7 +2,7 @@
 
 > **Canonical source for:** HTTP API surface, authentication and session contract, headers, envelopes, error mapping, pagination, idempotency, file lifecycle, endpoint catalogue, and the endpoint-level RBAC matrix.
 > **Behaviour:** [`PRD.md`](PRD.md). **Schema:** [`ERD.md`](ERD.md). **Policies:** [`RLS_MATRIX.md`](RLS_MATRIX.md). **Audit events:** [`AUDIT.md`](AUDIT.md). **Architecture:** [`ARCHITECTURE.md`](ARCHITECTURE.md).
-> **Status:** The authentication foundation is implemented in the repository: login/logout/session, refresh, password change/recovery, MFA, CSRF middleware and identity/RBAC helpers. This does not mean all production prerequisites are configured or all auth flows have runtime integration proof. Business-resource endpoints remain contract-only unless explicitly evidenced below.
+> **Status:** The authentication foundation is implemented in the repository: login/logout/session, refresh, password change/recovery, MFA, CSRF middleware and identity/RBAC helpers. This does not mean all production prerequisites are configured or all auth flows have runtime integration proof. Business-resource endpoints are marked individually below: implemented routes are evidenced by their repository handlers, tests and database contracts; unimplemented contracts remain proposed or deferred.
 
 ## Table of Contents
 
@@ -461,7 +461,7 @@ All endpoints require `PLATFORM_ADMIN` (`national`) except `PATCH /users/me`, wh
 | B7 | `POST /users/{id}/deactivate` | S | `user.deactivate` | `{ "reason": "..." }` |
 | B8 | `POST /users/{id}/reactivate` | S | `user.update` | `{ "reason": "..." }` |
 | B9 | `PATCH /users/me` | S | `profile.update` | `full_name`, `phone` only |
-| B10 | `GET /users/me` | I | `auth.session` (`own`) | — |
+| B10 | `GET /users/me` | S | `auth.session` (`own`) | — |
 
 ### B1 `GET /users`
 
@@ -632,39 +632,59 @@ Module: PRD N.5. Permissions: `distribution.read`, `distribution.create`, `distr
 
 | # | Endpoint | Status | Permission | Body / query |
 |---|---|---|---|---|
-| E1 | `GET /distributions` | S | `distribution.read` | `facility_id`, `status`, `from`, `to`, `q` (batch code / resi), `sort` (`dispatch_date`, `created_at`) |
-| E2 | `POST /distributions` | S | `distribution.create` | batch + items below |
-| E3 | `GET /distributions/{id}` | S | `distribution.read` | include items and equipment summary |
-| E4 | `PATCH /distributions/{id}` | S | `distribution.update` | `carrier`, `estimated_delivery_date`, `resi_number` while `ON_DELIVERY` |
-| E5 | `POST /distributions/{id}/items` | S | `distribution.update` | `{ "equipment_ids": [] }` |
-| E6 | `DELETE /distributions/{id}/items/{item_id}` | S | `distribution.update` | while `ON_DELIVERY` only |
-| E7 | `POST /distributions/{id}/receipt` | S | `distribution.receipt.confirm` | receipt fields below |
+| E1 | `GET /distributions` | S | `distribution.read` | `facility_id`, `status`, `from`, `to`, `q` (batch code / resi), `sort` (`dispatch_date`, `created_at`), pagination |
+| E2 | `POST /distributions` | S | `distribution.create` | batch + `equipment_ids` below |
+| E3 | `GET /distributions/{id}` | S | `distribution.read` | batch, destination facility, equipment items, receipt details |
+| E4 | `PATCH /distributions/{id}` | S | `distribution.update` | `carrier`, `estimated_delivery_date`, `resi_number`; `If-Match` required; `ON_DELIVERY` only |
+| E5 | `POST /distributions/{id}/items` | P | `distribution.update` | `equipment_ids`; not in Phase 4C-01 |
+| E6 | `DELETE /distributions/{id}/items/{item_id}` | P | `distribution.update` | `ON_DELIVERY` only; not in Phase 4C-01 |
+| E7a | `POST /distributions/{id}/receipt-file` | S | `distribution.receipt.confirm` | multipart field `file`, PDF/JPEG/PNG, 1 byte–5 MiB |
+| E7b | `POST /distributions/{id}/receipt` | S | `distribution.receipt.confirm` | `actual_delivery_date`, `receiver_name`, `receiver_jabatan`, `receiver_phone`, optional `receiver_email` / `receiver_notes`, registered `receipt_file_id` |
+| E7c | `GET /distributions/{id}/receipt/download` | S | `distribution.read` | no body; returns a 5-minute signed download URL |
 
-No `PUT /distributions/{id}/status` is exposed: dispatch is implied by creation (`ON_DELIVERY`), and `SELESAI` is reachable only through E7. This prevents skipping the receipt guard.
+No `PUT /distributions/{id}/status` is exposed. Dispatch occurs when E2 commits, and `SELESAI` is reachable only through E7b. This prevents callers from bypassing receipt validation.
 
 ### E2 `POST /distributions`
 
-- **Headers:** CSRF; `Idempotency-Key` **required**.
+- **Headers:** CSRF; `Idempotency-Key` required.
 - **Body:** `{ "batch_code", "resi_number", "carrier", "facility_id", "dispatch_date", "estimated_delivery_date", "equipment_ids": [] }`.
-- **Validation:** `batch_code` unique; `resi_number` and `dispatch_date` required; facility must be in scope of the actor (Platform Admin: national); every equipment id must exist, be in `PENDING_DELIVERY`, and not belong to another open batch (`distribution_items.equipment_id` is unique); at least one item.
-- **Success:** `201` + `Location` + distribution with items.
-- **Errors:** `409 DUPLICATE_RECORD`, `422 BUSINESS_RULE_VIOLATION` (equipment already in an open batch or wrong status).
-- **Audit:** `CREATE` rows on `distributions` and `distribution_items`. `DISTRIBUTION_CREATED` / `DISTRIBUTION_DISPATCHED` are labels, not extra rows.
-- **Side effects:** equipment stays `PENDING_DELIVERY` until receipt; dispatch notice queued.
-- **Acceptance:** a Facility Admin gets `403`; an equipment id in two open batches is rejected; one audit row per created row.
+- **Validation:** Platform Admin only; active destination facility; 1–100 unique equipment UUIDs; `batch_code` and `resi_number` required; dispatch date may not be in the future; ETA may not precede dispatch; every equipment item must be `PENDING_DELIVERY` and either unassigned or already allocated to the selected destination. Equipment rows are locked before the eligibility check.
+- **Transaction:** one database RPC creates the distribution and items, then advances each equipment item `PENDING_DELIVERY → ON_DELIVERY` with `reference_type = 'DISTRIBUTION'` and the new batch ID. Batch, items, status history and audit rows commit or roll back together. Authenticated direct DML on `distributions` and `distribution_items` is revoked.
+- **Success:** `201` + `Location` + created distribution.
+- **Errors:** `409 DUPLICATE_RECORD`, `422 BUSINESS_RULE_VIOLATION` (facility/date/equipment eligibility), `403 FORBIDDEN`.
+- **Audit:** one `CREATE` row for the distribution and one per inserted item; equipment transition trigger writes one `STATUS_CHANGE` row per equipment item. These are the actual audit rows, not manually duplicated API events.
+- **Notifications:** dispatch notification fan-out is deferred to Phase 4E / OD-09. E2 does not claim that an email or in-app notification has been sent.
 
-### E7 `POST /distributions/{id}/receipt`
+### E4 `PATCH /distributions/{id}`
 
-- **Headers:** CSRF; `Idempotency-Key` **required**; optional `If-Match`.
+- **Headers:** CSRF; `If-Match` required.
+- **Validation:** active Platform Admin; batch must still be `ON_DELIVERY`; the ETag must match `updated_at`. Only resi, carrier and estimated delivery date can change. Receipt/status fields, batch code, destination and item identities are not accepted.
+- **Concurrency:** a guarded database RPC locks the batch and compares `updated_at` before updating. Stale writes return `409 CONFLICT`.
+
+### E7a `POST /distributions/{id}/receipt-file`
+
+- **Headers:** CSRF; `Idempotency-Key` required.
+- **Body:** one multipart file field named `file`.
+- **Validation:** caller holds `distribution.receipt.confirm` and can read the target batch; batch is `ON_DELIVERY`; filename is sanitized; the declared extension, content type and file signature must agree; only PDF/JPEG/PNG are accepted; maximum file size is 5 MiB.
+- **Storage:** the server creates a non-upsert signed upload capability and immediately uploads the validated bytes through the caller-scoped Storage client. The capability is never returned to the browser or persisted in idempotency state. The object path is server-generated as `DISTRIBUTION/{distribution_id}/{random-id}-{filename}`. The metadata row is then inserted through the caller JWT and RLS; metadata registration requires a real object owned by the same Auth identity. There is no public bucket.
+- **Success:** `201` + safe file metadata and `Location`. The response and idempotency record contain no signed URL/token.
+- **Uncertain result:** an object uploaded without a confirmed metadata commit is not silently re-uploaded under a new key. The existing idempotency key is retained for reconciliation; no automatic object deletion is claimed because OD-08 retention/legal-hold policy remains open.
+
+### E7b `POST /distributions/{id}/receipt`
+
+- **Headers:** CSRF; `Idempotency-Key` required; optional `If-Match`.
 - **Body:** `{ "actual_delivery_date", "receiver_name", "receiver_jabatan", "receiver_phone", "receiver_email", "receiver_notes", "receipt_file_id" }`.
-- **Validation:** actor is the destination Facility Admin or Platform Admin; distribution is `ON_DELIVERY`; `actual_delivery_date >= dispatch_date`; `receiver_name`, `receiver_jabatan`, `receiver_phone`, `actual_delivery_date`, and a registered `receipt_file_id` are required (PRD N.5; trigger `guard_distribution_receipt` enforces the date, name, and object path); file must be a PDF/JPG/PNG within limits.
-- **Storage dependency:** no bucket maps to `entity_type = DISTRIBUTION`, so M1 cannot issue an upload intent for this file until OD-13 closes. The trigger cannot be satisfied without a receipt object path. This endpoint is contract-complete but **not implementable** yet.
-- **Success:** `200` + distribution with `status: "SELESAI"` and `receipt_object_path`; `ETag`.
-- **Errors:** `400 VALIDATION_ERROR` (`DISTRIBUTION_RECEIPT_INCOMPLETE`), `409 INVALID_TRANSITION` (already `SELESAI`), `409 CONFLICT` (stale `If-Match`), `404 NOT_FOUND` (other facility).
-- **Audit:** `STATUS_CHANGE` on `distributions`; equipment `STATUS_CHANGE` rows from the receipt trigger; `FILE_UPLOAD` at registration. `DISTRIBUTION_RECEIPT_CONFIRMED` labels the distribution row.
-- **Side effects (trigger `apply_distribution_receipt`):** every item of this batch in `ON_DELIVERY` becomes `DELIVERED` with `status_reason` naming the batch. Equipment in another status is untouched. Confirmation mail to Platform Admin queued.
-- **Acceptance:** confirming twice returns `409`; equipment status becomes `DELIVERED` exactly once; a receipt without a file is rejected; a Facility Admin cannot confirm another facility's batch.
+- **Validation:** active destination Facility Admin or active Platform Admin; distribution is `ON_DELIVERY`; `actual_delivery_date >= dispatch_date`; receiver name, position, phone, date and registered file are required; optional email must be valid. The file must belong to this distribution, be uploaded by the acting user, be registered in `distribution-receipts`, and be a PDF/JPEG/PNG no larger than 5 MiB.
+- **Transaction:** one guarded RPC validates the actor, current distribution state, optional ETag and registered Storage object, then sets receiver details, receipt object path and batch status `SELESAI`. The receipt trigger advances every item `ON_DELIVERY → DELIVERED` and assigns the destination `facility_id`; a count mismatch aborts the entire transaction. Equipment status history includes the distribution reference.
+- **Success:** `200` + distribution with `status: "SELESAI"` and the registered `receipt_object_path`; returns an ETag.
+- **Errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND` (missing or outside scope), `409 INVALID_TRANSITION` (already confirmed), `409 CONFLICT` (stale version), `422 BUSINESS_RULE_VIOLATION` (receiver, date, evidence or lifecycle checks).
+- **Audit:** one `STATUS_CHANGE` row for the distribution; one `STATUS_CHANGE` row per equipment transition; one `CREATE` row for the registered receipt attachment. No duplicate manually generated audit rows.
+- **Acceptance:** a Facility Admin cannot create a batch or confirm a different facility's receipt; a receipt without registered evidence is rejected; repeated confirmation cannot advance equipment twice; all status, facility assignment, history and audit changes commit atomically.
 
+### E7c `GET /distributions/{id}/receipt/download`
+
+- **Validation:** the caller must have `distribution.read`; both the distribution and its registered receipt metadata must be visible under caller-JWT/RLS. Missing/out-of-scope evidence returns `404`.
+- **Success:** `200` with `download_url`, `expires_in_seconds: 300`, filename, MIME type and size. The bucket remains private and the signed URL is not persisted.
 ## 10.F Functional Testing (Uji Fungsi)
 
 Module: PRD N.6. Permissions: `test.read`, `test.record`, `test.verify`.
@@ -867,8 +887,8 @@ Module: cross-cutting. Permission follows the owning entity. **No public bucket,
 
 - **Headers:** CSRF; `Idempotency-Key` **required**.
 - **Validation:** `entity_type` in `EQUIPMENT`, `TICKET`, `PM`, `HANDOVER`, `DISTRIBUTION`, `TRAINING`, `UJI_FUNGSI`; entity exists and is in the caller's scope; the caller holds the write permission for that entity; `mime_type` in the usable intersection of the metadata constraint and the bucket list (`application/pdf`, `image/jpeg`, `image/png`; DOC/DOCX are allowed by metadata but no bucket accepts them); `size_bytes > 0`, ≤5 MB (application limit), and ≤ the bucket ceiling (1 MB for `qr-codes`); `file_name` sanitised, no path separators; derived `object_path = <entity_type>/<entity_id>/<uuid>-<safe_name>`.
-- **Success:** `201` with `{ "intent_id", "bucket", "object_path", "upload_url", "expires_at" }`. `upload_url` is a Supabase signed upload URL valid for 60 seconds and scoped to that exact object.
-- **Errors:** `415 UNSUPPORTED_MEDIA_TYPE`, `413 PAYLOAD_TOO_LARGE`, `403 FORBIDDEN`, `404 NOT_FOUND`, and `422 BUSINESS_RULE_VIOLATION` when the entity type has no bucket. Today that applies to `DISTRIBUTION` and `UJI_FUNGSI` (OD-13).
+- **Success:** `201` with `{ "intent_id", "bucket", "object_path", "upload_url", "expires_at" }`. The current distribution-receipt implementation is server-mediated and does not expose a signed upload URL to the browser. Other generic file intents remain governed by their own implementation status.
+- **Errors:** `415 UNSUPPORTED_MEDIA_TYPE`, `413 PAYLOAD_TOO_LARGE`, `403 FORBIDDEN`, `404 NOT_FOUND`, and `422 BUSINESS_RULE_VIOLATION` when the entity type has no bucket. A private `distribution-receipts` bucket is now defined by the Phase 4C-01 repository migration; `UJI_FUNGSI` uploads remain blocked until the functional-testing slice adds its workflow-specific evidence lifecycle.
 - **Audit:** none until registration.
 - **Side effects:** none server-side; no metadata row yet.
 - **Acceptance:** a rejected file never receives a URL; a caller cannot obtain a URL for an entity outside scope; a path from another entity type is refused by `storage_bucket_type_ok`.
@@ -1327,7 +1347,7 @@ Response `200`:
 | R-19 | PRD N.1 allows login by facility code; `facility_code` is not unique per user | Username or email only; facility-code login deferred | §3.2, §16 |
 | R-20 | AUDIT.md lists `LOGIN_FAILURE`, `EXPORT`, role events; `audit_action` enum has no such labels | Events are written with the closest `audit_action` plus `table_name`; the catalogue stays authoritative | AUDIT.md §9.2 |
 | R-21 | The former `Implementation.md` §4.8 listed `Authorization: Bearer` as a request header | Header table marks it as not used for user sessions in v1 | §4, `Implementation.md` edit |
-| R-22 | `file_attachments` allows `DISTRIBUTION` and `UJI_FUNGSI`; no Storage bucket maps to either | Receipt and functional-test documents are blocked; recorded as OD-13 | §11, §16 |
+| R-22 | `DISTRIBUTION` and `UJI_FUNGSI` file types require separate lifecycle handlers | Distribution receipt evidence is implemented in Phase 4C-01; functional-test evidence remains deferred to Phase 4C-02 | §10.E, §16 |
 | R-23 | `file_attachments` allows DOC/DOCX; every bucket allows PDF/JPEG/PNG only | API accepts the usable intersection: PDF, JPEG, PNG | §11 |
 
 # 16. Dependencies and Unresolved Items
@@ -1346,7 +1366,7 @@ These are recorded, not silently chosen.
 | OD-09 | Email volume | Notification fan-out is contract-only | Provider decision |
 | OD-11 | Durable API state store for idempotency keys and export/job state | Idempotency foundation implemented; export/job state and runtime cleanup remain open | §8.1 replay foundation delivered; endpoint integration and export/job state still required |
 | OD-12 | **New:** Guidance hub persistence and media types | Blocks all of §10.C | Schema and MIME decision |
-| OD-13 | Engineering design resolved; migration not applied | Blocks E7 receipt evidence and F4/F5 installation and test evidence until migration is applied | Proposed: `distribution-receipts` (PDF/JPG/PNG) and `uji-fungsi-docs` (PDF/JPG/PNG) + `storage_bucket_type_ok` mapping + `file_attachments_update` identity-column guard + tests |
+| OD-13 | Bucket design and mapping exist in repository migrations; hosted migration application is not authorized by this implementation task | Distribution receipts are implemented and CI-tested in Phase 4C-01; functional-test upload remains deferred | Private `distribution-receipts` and `uji-fungsi-docs` buckets; exact bucket/entity mapping; caller-owned object verification; application-level 5 MiB receipt limit; no remote mutation |
 | — | Facility-code login | No unique mapping from facility to user | Product decision |
 | — | Personal access tokens for scripts | `Authorization` is unused for users | Future decision |
 | — | `settings` table | O10 deferred | Schema decision |

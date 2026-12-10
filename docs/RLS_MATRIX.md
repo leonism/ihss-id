@@ -131,22 +131,37 @@ Findings:
 
 If a service-role query must touch tenant data, it filters by an explicit id and writes an audit row that names the system job. It never uses service role to "make RLS work".
 
+
+## 5.1 Distribution mutation boundary
+
+Distribution writes are performed through three active-user-checked SECURITY DEFINER RPCs:
+
+| RPC | Caller | Mutation | Controls |
+|---|---|---|---|
+| \`public.create_distribution(...)\` | Platform Admin | Creates the batch and batch items; advances linked equipment \`PENDING_DELIVERY → ON_DELIVERY\` | Locks equipment rows; only accepts active destination facilities and eligible/unassigned equipment; writes distribution reference to lifecycle history |
+| \`public.update_distribution_metadata(...)\` | Platform Admin | Updates carrier, resi and estimated delivery date | \`ON_DELIVERY\` only; \`updated_at\` compare-and-swap |
+| \`public.confirm_distribution_receipt(...)\` | Destination Facility Admin or Platform Admin | Sets receipt data and \`SELESAI\` | Confirms current actor and destination scope; requires a registered, actor-owned Storage object and optional matching ETag |
+
+Authenticated direct \`INSERT\`, \`UPDATE\` and \`DELETE\` grants on \`distributions\` and \`distribution_items\` are revoked. The RLS read policies continue to expose only the caller's permitted facility scope. The \`distributions_update\` policy is Platform Admin-only; a destination Facility Admin cannot edit receipt/status fields through the Data API and must use the receipt RPC.
+
+The receipt trigger then updates every linked \`ON_DELIVERY\` equipment row to \`DELIVERED\` and sets its destination facility in the same transaction. The transition guard checks that the equipment is linked to the distribution ID in \`distribution_items\`; the status-history trigger and audit trigger record the transition. A partial batch update raises an exception and rolls back the receipt.
+
 ## 6. Storage Policies
 
 | Bucket | Entity type | Limit | Read scope | Write scope |
 |---|---|---|---|---|
-| `evidence` | `TICKET` | 10 MB, PDF/JPG/PNG | `can_access_attachment` | Active user with ticket access + `owner = auth.uid()` |
+| `evidence` | `TICKET` | 10 MB, PDF/JPG/PNG | `can_access_attachment` | Active user with ticket access + `owner_id = auth.uid()::text` |
 | `pm-proofs` | `PM` | 10 MB, PDF/JPG/PNG | PM's facility scope | Same |
 | `handover-docs` | `HANDOVER` | 10 MB, PDF | Handover facility scope | Same |
 | `training-docs` | `TRAINING` | 10 MB, PDF/JPG/PNG | Training facility scope | Same |
 | `service-reports` | `TICKET` | 10 MB, PDF/JPG/PNG | Ticket scope | Same |
 | `qr-codes` | `EQUIPMENT` | 1 MB, PNG/SVG | Equipment scope | Same |
-| `distribution-receipts` | `DISTRIBUTION` | 10 MB, PDF/JPG/PNG | Distribution facility scope | Same |
+| `distribution-receipts` | `DISTRIBUTION` | 10 MB Storage ceiling, 5 MiB app limit, PDF/JPG/PNG | Distribution facility scope | Active destination Facility Admin or Platform Admin; owner_id must match Auth identity |
 | `uji-fungsi-docs` | `UJI_FUNGSI` | 10 MB, PDF/JPG/PNG | Functional-test facility scope | Same |
 
-Path: `<entity_type>/<entity_id>/<filename>`. The storage policy checks four things: bucket is known, entity id parses as UUID, bucket matches the entity type (`storage_bucket_type_ok`), and the caller passes `can_access_attachment`. Delete is Platform Admin only.
+Path: `<entity_type>/<entity_id>/<filename>`. The storage policy checks that the bucket is known, the entity ID parses as UUID, the bucket matches the entity type (`storage_bucket_type_ok`), the caller passes `can_access_attachment`, and `owner_id = auth.uid()::text`. File metadata registration separately verifies the same bucket/entity/path tuple and the real Storage object. For distributions, the API emits `DISTRIBUTION/<distribution_id>/<random-id>-<safe-filename>`. Delete is Platform Admin only.
 
-Repository-side limit is 5 MB per [`PRD.md`](PRD.md); the bucket limit is a hard ceiling at 10 MB. The application enforces the smaller number. This difference is intentional and recorded.
+Repository-side limit is 5 MiB per [`PRD.md`](PRD.md); the bucket limit is a hard ceiling at 10 MiB. The application enforces the smaller number. This difference is intentional and recorded.
 
 ## 7. Negative / Security Behavior Tests
 
