@@ -295,44 +295,44 @@ SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = 'a9999999-9999-9999-9999-999999999993'; -- FA A
 
 SELECT lives_ok(
-  $INSERT INTO storage.objects (bucket_id, name, owner, owner_id, metadata)
+  $$INSERT INTO storage.objects (bucket_id, name, owner, owner_id, metadata)
     VALUES (
       'distribution-receipts',
       'DISTRIBUTION/ad000000-0000-0000-0000-000000000001/receipt.pdf',
       auth.uid()::text,
       auth.uid()::text,
       '{"size":1024,"mimetype":"application/pdf"}'::jsonb
-    )$,
+    )$$,
   'authorized active user can insert an owned receipt object with matching size and MIME metadata'
 );
 
 SELECT throws_ok(
-  $INSERT INTO storage.objects (bucket_id, name, owner, owner_id, metadata)
+  $$INSERT INTO storage.objects (bucket_id, name, owner, owner_id, metadata)
     VALUES (
       'distribution-receipts',
       'DISTRIBUTION/ad000000-0000-0000-0000-000000000001/wrong-owner.pdf',
       auth.uid()::text,
       'a9999999-9999-9999-9999-999999999994',
       '{"size":1024,"mimetype":"application/pdf"}'::jsonb
-    )$,
+    )$$,
   '42501',
   NULL,
   'storage insert with mismatched owner_id is denied'
 );
 
 SELECT throws_ok(
-  $INSERT INTO storage.objects (bucket_id, name, owner, owner_id, metadata)
+  $$INSERT INTO storage.objects (bucket_id, name, owner, owner_id, metadata)
     VALUES ('distribution-receipts', 'badpath', auth.uid()::text, auth.uid()::text,
-      '{"size":1024,"mimetype":"application/pdf"}'::jsonb)$,
+      '{"size":1024,"mimetype":"application/pdf"}'::jsonb)$$,
   '42501',
   NULL,
   'invalid object path shape is denied'
 );
 
 SELECT throws_ok(
-  $INSERT INTO storage.objects (bucket_id, name, owner, owner_id, metadata)
+  $$INSERT INTO storage.objects (bucket_id, name, owner, owner_id, metadata)
     VALUES ('distribution-receipts', 'TICKET/a0000000-0000-0000-0000-000000000000/receipt.pdf',
-      auth.uid()::text, auth.uid()::text, '{"size":1024,"mimetype":"application/pdf"}'::jsonb)$,
+      auth.uid()::text, auth.uid()::text, '{"size":1024,"mimetype":"application/pdf"}'::jsonb)$$,
   '42501',
   NULL,
   'bucket/entity-type mismatch path is denied'
