@@ -355,7 +355,7 @@ END $$;
 
 
 \echo 'Schema contract: distribution and delivery receipt boundaries'
-DO $
+DO $$
 DECLARE
   storage_insert_check text;
   attachment_insert_check text;
@@ -443,6 +443,6 @@ BEGIN
      OR attachment_insert_check NOT ILIKE '%5242880%' THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_FILE_ATTACHMENT_OBJECT_VERIFICATION';
   END IF;
-END $;
+END $$;
 
 \echo 'Schema contract: PASS'
