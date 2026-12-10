@@ -47,6 +47,7 @@ SELECT throws_ok($sql$
    WHERE serial_number = 'SN-UAT-MON-001'
 $sql$, '42501', NULL, 'authenticated caller cannot bypass the guarded lifecycle RPC');
 
+RESET ROLE;
 SELECT lives_ok($sql$
   DO $fixture$
   BEGIN
@@ -67,6 +68,7 @@ SELECT lives_ok($sql$
   END
   $fixture$;
 $sql$, 'distribution reference fixture is linked to the equipment');
+SET LOCAL ROLE authenticated;
 
 SELECT lives_ok($sql$
   SELECT * FROM public.transition_equipment(
