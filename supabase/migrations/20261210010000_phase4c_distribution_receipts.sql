@@ -55,7 +55,13 @@ CREATE POLICY storage_insert ON storage.objects FOR INSERT TO authenticated
     )
     AND owner_id = (SELECT auth.uid()::text)
     AND CASE
-      WHEN (metadata ->> 'size') ~ '^[0-9]+
+      WHEN jsonb_typeof(metadata -> 'size') = 'number'
+        THEN (metadata ->> 'size')::bigint BETWEEN 1 AND 5242880
+      ELSE false
+    END
+  );
+
+DROP POLICY IF EXISTS file_attachments_insert ON public.file_attachments;
 
 DROP POLICY IF EXISTS file_attachments_insert ON public.file_attachments;
 CREATE POLICY file_attachments_insert ON public.file_attachments FOR INSERT TO authenticated
