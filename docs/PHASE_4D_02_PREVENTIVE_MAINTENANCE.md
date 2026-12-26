@@ -69,6 +69,7 @@ The clean-room pgTAP suite contains 39 assertions and covers:
 - Equipment reactivation/history reference, counter and actual-date updates.
 - Successor counter/date and audit rows.
 - Repeated completion rejection.
+- Forced successor-insert failure proving atomic rollback of schedule status, equipment status/counter/date, successor row and audit record.
 
 Vitest covers validation helpers and PM directory/detail permission, rendering and stale-data behavior. All six existing CI gates remain mandatory on the exact final PR head.
 
