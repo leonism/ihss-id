@@ -5,6 +5,7 @@ type Schedule={
  facility:{name:string;facility_code:string}|null
 }
 type Response={data:Schedule[];meta:{pagination:{page:number;page_size:number;total:number;total_pages:number}}}
+function todayWibDate(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+'-'+v.month+'-'+v.day}
 const session=useAuthSession()
 const canRead=computed(()=>session.value?.permissions.includes('pm.read')===true)
 const rows=ref<Schedule[]>([])
@@ -25,7 +26,7 @@ async function load(force=false){
 }
 function applyFilters(){pageNo.value=1;loaded.value=false;load(true)}
 function changePage(next:number){if(next<1||next>totalPages.value)return;pageNo.value=next;load(true)}
-function isOverdue(row:Schedule){return row.status==='BELUM_SELESAI'&&row.due_date<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})}
+function isOverdue(row:Schedule){return row.status==='BELUM_SELESAI'&&row.due_date<todayWibDate()}
 watch(canRead,(allowed)=>{if(allowed&&!loaded.value)load(true)},{immediate:true})
 onMounted(()=>{isOnline.value=navigator.onLine;window.addEventListener('online',handleOnline);window.addEventListener('offline',handleOffline)})
 onBeforeUnmount(()=>{window.removeEventListener('online',handleOnline);window.removeEventListener('offline',handleOffline)})
