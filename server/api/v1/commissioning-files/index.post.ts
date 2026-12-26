@@ -50,9 +50,9 @@ export default defineEventHandler(async (event) => {
   const filename = safeName(file.filename || '')
   const mime = String(file.type || '').toLowerCase()
   const bytes = new Uint8Array(file.data)
-  const extensionOk = mime === 'application/pdf' ? /\\.pdf$/i.test(filename || '')
-    : mime === 'image/jpeg' ? /\\.jpe?g$/i.test(filename || '')
-      : mime === 'image/png' ? /\\.png$/i.test(filename || '') : false
+  const extensionOk = mime === 'application/pdf' ? /\.pdf$/i.test(filename || '')
+    : mime === 'image/jpeg' ? /\.jpe?g$/i.test(filename || '')
+      : mime === 'image/png' ? /\.png$/i.test(filename || '') : false
   if (!filename || !['application/pdf','image/jpeg','image/png'].includes(mime) || !extensionOk
     || bytes.byteLength < 1 || bytes.byteLength > MAX_BYTES || !signatureMatches(bytes,mime)) {
     fail(event, 415, 'UNSUPPORTED_MEDIA_TYPE', 'Dokumen harus PDF, JPEG, atau PNG valid dengan ukuran maksimum 5 MiB.')
