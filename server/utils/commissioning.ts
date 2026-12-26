@@ -3,6 +3,7 @@ import type { AppIdentity } from './identity'
 import { claimIdempotency, completeIdempotency, releaseIdempotency } from './idempotency'
 import type { IdempotencyClaim, IdempotencyDecision } from './idempotency'
 import { fail, meta } from './auth-contract'
+import type { ApiMeta } from './auth-contract'
 import { createSupabaseServerClient } from './supabase'
 
 export function requireCommissioningUuid(value: unknown): string {
@@ -12,10 +13,12 @@ export function requireCommissioningUuid(value: unknown): string {
   return value
 }
 
+export type CommissioningResponse = { success: true; data: unknown; meta: ApiMeta }
+
 export async function commissioningRpc(
   event: H3Event, identity: AppIdentity, operation: string, payload: Record<string, unknown>,
   rpcName: string, rpcArgs: Record<string, unknown>, statusCode = 200,
-) {
+): Promise<CommissioningResponse> {
   const key = getHeader(event, 'idempotency-key')
   if (!key) fail(event, 400, 'VALIDATION_ERROR', 'Header Idempotency-Key wajib diisi.')
   let decision: IdempotencyDecision
@@ -28,7 +31,11 @@ export async function commissioningRpc(
   if (decision.status === 'REPLAY') {
     setResponseStatus(event, decision.responseStatus)
     setHeader(event, 'Cache-Control', 'private, no-store, max-age=0')
-    return decision.responseBody
+    const replay = decision.responseBody
+    if (!replay || typeof replay !== 'object' || Array.isArray(replay) || !('data' in replay)) {
+      fail(event, 503, 'RECONCILIATION_REQUIRED', 'Respons replay tidak valid. Periksa data sebelum mencoba kembali.')
+    }
+    return replay as unknown as CommissioningResponse
   }
   if (decision.status === 'CONFLICT') fail(event, 409, 'CONFLICT', 'Idempotency-Key digunakan untuk permintaan berbeda.')
   if (decision.status === 'IN_PROGRESS') {
