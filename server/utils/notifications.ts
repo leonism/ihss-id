@@ -52,7 +52,6 @@ export function notificationReferenceHref(referenceType: unknown, referenceId: u
     DISTRIBUTION: '/distributions/',
     HANDOVER: '/handovers/',
     TRAINING: '/trainings/',
-    UJI_FUNGSI: '/functional-tests/',
   }
   const route = routes[referenceType]
   return route ? route + referenceId : null
