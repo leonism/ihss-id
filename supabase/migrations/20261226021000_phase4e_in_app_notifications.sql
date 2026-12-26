@@ -109,7 +109,17 @@ BEGIN
       WHERE u.is_active
         AND (
           (r.role_name = 'FACILITY_ADMIN' AND u.facility_id = NEW.facility_id)
-          OR (r.role_name = 'FIELD_ENGINEER' AND u.id = NEW.assigned_to)
+          OR (
+            r.role_name = 'FIELD_ENGINEER'
+            AND u.id = NEW.assigned_to
+            AND EXISTS (
+              SELECT 1
+              FROM public.engineer_facility_assignments efa
+              WHERE efa.user_id = u.id
+                AND efa.facility_id = NEW.facility_id
+                AND efa.is_active
+            )
+          )
         )
     LOOP
       PERFORM private.emit_notification(
