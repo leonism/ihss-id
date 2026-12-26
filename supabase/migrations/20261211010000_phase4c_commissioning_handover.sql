@@ -204,7 +204,9 @@ BEGIN
   END IF;
   SELECT * INTO v_row FROM public.functional_tests WHERE id=p_test_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'FUNCTIONAL_TEST_NOT_FOUND' USING ERRCODE='P0002'; END IF;
-  IF v_row.test_result <> 'LULUS' THEN RAISE EXCEPTION 'FUNCTIONAL_TEST_VERIFY_REQUIRES_LULUS' USING ERRCODE='23514'; END IF;
+  IF v_row.test_result <> 'LULUS' OR v_row.test_doc_object_path IS NULL THEN
+    RAISE EXCEPTION 'FUNCTIONAL_TEST_VERIFY_REQUIRES_PASS_AND_EVIDENCE' USING ERRCODE='23514';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.functional_tests f WHERE f.equipment_id=v_row.equipment_id
       AND (f.created_at,f.id)>(v_row.created_at,v_row.id)) THEN
     RAISE EXCEPTION 'FUNCTIONAL_TEST_NOT_LATEST_ATTEMPT' USING ERRCODE='23514';
@@ -270,6 +272,13 @@ BEGIN
   IF NOT private.latest_verified_functional_test_pass(p_equipment_id) THEN
     RAISE EXCEPTION 'TRAINING_REQUIRES_VERIFIED_FUNCTIONAL_TEST' USING ERRCODE='23514';
   END IF;
+  IF (SELECT status FROM public.equipment WHERE id=p_equipment_id) NOT IN ('FUNCTIONAL_TEST','TRAINING') THEN
+    RAISE EXCEPTION 'TRAINING_EQUIPMENT_STATE_INVALID' USING ERRCODE='23514';
+  END IF;
+  IF (SELECT count(*) FROM jsonb_array_elements(p_participants) x) <>
+     (SELECT count(DISTINCT x->>'name') FROM jsonb_array_elements(p_participants) x) THEN
+    RAISE EXCEPTION 'TRAINING_PARTICIPANTS_DUPLICATE' USING ERRCODE='22023';
+  END IF;
   INSERT INTO public.trainings(reference_code,equipment_id,facility_id,trainer_name,scheduled_date,status,notes,participants)
   VALUES(btrim(p_reference_code),p_equipment_id,v_facility,NULLIF(btrim(p_trainer_name),''),p_scheduled_date,'TERJADWAL',NULLIF(btrim(p_notes),''),p_participants)
   RETURNING * INTO v_row;
@@ -295,6 +304,9 @@ BEGIN
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
      OR p_attendance IS NULL OR jsonb_typeof(p_attendance)<>'array'
      OR jsonb_array_length(p_attendance)>100
+     OR jsonb_array_length(p_attendance) <> jsonb_array_length(v_row.participants)
+     OR (SELECT count(*) FROM jsonb_array_elements(p_attendance) x) <>
+        (SELECT count(DISTINCT x->>'name') FROM jsonb_array_elements(p_attendance) x)
      OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_attendance) x
        WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'name','')) NOT BETWEEN 1 AND 200
          OR jsonb_typeof(x->'attended')<>'boolean'
@@ -325,7 +337,10 @@ BEGIN
   END IF;
   SELECT * INTO v_row FROM public.trainings WHERE id=p_training_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'TRAINING_NOT_FOUND' USING ERRCODE='P0002'; END IF;
-  IF v_row.status <> 'LULUS' THEN RAISE EXCEPTION 'TRAINING_VERIFY_REQUIRES_LULUS' USING ERRCODE='23514'; END IF;
+  IF v_row.status <> 'LULUS' OR v_row.training_doc_object_path IS NULL
+     OR jsonb_array_length(v_row.participants) <> jsonb_array_length(v_row.attendance) THEN
+    RAISE EXCEPTION 'TRAINING_VERIFY_REQUIRES_PASS_ATTENDANCE_AND_EVIDENCE' USING ERRCODE='23514';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.trainings t WHERE t.equipment_id=v_row.equipment_id
       AND (t.created_at,t.id)>(v_row.created_at,v_row.id)) THEN
     RAISE EXCEPTION 'TRAINING_NOT_LATEST_ATTEMPT' USING ERRCODE='23514';
