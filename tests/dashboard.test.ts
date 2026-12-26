@@ -4,7 +4,7 @@ import { dashboardSectionsForRole } from '../server/utils/dashboard'
 describe('role-scoped dashboard sections', () => {
   it('includes only sections allowed by the role permission matrix', () => {
     expect(dashboardSectionsForRole('FACILITY_ADMIN')).toEqual([
-      'equipment', 'maintenance', 'distributions', 'facilities', 'notifications',
+      'equipment', 'maintenance', 'tickets', 'distributions', 'facilities', 'notifications',
     ])
     expect(dashboardSectionsForRole('FIELD_ENGINEER')).toEqual([
       'equipment', 'maintenance', 'distributions', 'facilities', 'notifications',
