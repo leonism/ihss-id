@@ -1,4 +1,3 @@
-import { createHash, randomUUID } from 'node:crypto'
 import { fail, meta, requireCsrf } from '../../utils/auth-contract'
 import { requireIdentity } from '../../utils/identity'
 import { requirePermission } from '../../utils/rbac'
@@ -14,6 +13,7 @@ const TYPES={
  PM_PROOF:{entity:'PM',bucket:'pm-proofs',permission:'pm.complete',status:['BELUM_SELESAI']},
 } as const
 function safeFilename(input:string){const name=input.split(/[\\/]/).pop()||'';if(!name||name.length>120||! /^[\p{L}\p{N}][\p{L}\p{N} ._()-]*\.(pdf|jpe?g|png)$/iu.test(name))return null;return name}
+async function sha256(bytes:Uint8Array){const copy=new Uint8Array(bytes);const digest=await crypto.subtle.digest('SHA-256',copy.buffer);return Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,'0')).join('')}
 function signatureOk(bytes:Uint8Array,mime:string){if(mime==='application/pdf')return bytes.length>=5&&String.fromCharCode(...bytes.slice(0,5))==='%PDF-';if(mime==='image/jpeg')return bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;if(mime==='image/png')return bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);return false}
 export default defineEventHandler(async(event)=>{
  const identity=await requireIdentity(event);requireCsrf(event)
@@ -43,7 +43,7 @@ export default defineEventHandler(async(event)=>{
   entityStatus=data.status
  }
  if(!config.status.includes(entityStatus as never))fail(event,409,'INVALID_TRANSITION','Dokumen tidak dapat diunggah pada status entitas saat ini.')
- const checksum=createHash('sha256').update(file.data).digest('hex')
+ const checksum=await sha256(file.data)
  const payload={entity_type:entityType,entity_id:entityId,document_type:documentType,filename,mime,size:file.data.length,checksum}
  const key=getHeader(event,'idempotency-key');if(!key)fail(event,400,'VALIDATION_ERROR','Header Idempotency-Key wajib diisi.')
  let decision:IdempotencyDecision
@@ -54,7 +54,7 @@ export default defineEventHandler(async(event)=>{
  if(decision.status==='IN_PROGRESS'){setHeader(event,'Retry-After',decision.retryAfterSeconds);fail(event,409,'IN_PROGRESS','Unggah masih diproses.')}
  if(decision.status==='RECONCILIATION_REQUIRED')fail(event,409,'RECONCILIATION_REQUIRED','Unggah sebelumnya memerlukan rekonsiliasi. Jangan unggah ulang dengan kunci baru.')
  const claim=decision as IdempotencyClaim
- const uploadId=randomUUID()
+ const uploadId=crypto.randomUUID()
  const storedFilename=documentType+'__'+uploadId+'__'+filename
  const objectPath=entityType+'/'+entityId+'/'+uploadId+'-'+storedFilename
  const {error:uploadError}=await supabase.storage.from(config.bucket).upload(objectPath,new Blob([file.data],{type:mime}),{contentType:mime,upsert:false})
