@@ -29,6 +29,9 @@ const links = computed(() => {
   if (session.value?.permissions?.includes('ticket.read')) {
     base.push({ to: '/tickets', label: 'Laporan Kendala / Fault Tickets' })
   }
+  if (session.value?.permissions?.includes('pm.read')) {
+    base.push({ to: '/maintenance', label: 'Pemeliharaan / Maintenance' })
+  }
   if (session.value?.permissions?.includes('downtime.read')) {
     base.push({ to: '/downtime', label: 'Downtime' })
   }

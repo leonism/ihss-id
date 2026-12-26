@@ -68,6 +68,7 @@ BEGIN
       ('public', 'fault_tickets', 'fault_tickets_read', 'SELECT'),
       ('public', 'fault_tickets', 'fault_tickets_insert', 'INSERT'),
       ('public', 'fault_tickets', 'fault_tickets_update', 'UPDATE'),
+      ('public', 'maintenance_schedules', 'pm_read', 'SELECT'),
       ('public', 'file_attachments', 'file_attachments_read', 'SELECT'),
       ('public', 'file_attachments', 'file_attachments_insert', 'INSERT'),
       ('public', 'file_attachments', 'file_attachments_update', 'UPDATE'),
@@ -148,7 +149,10 @@ BEGIN
      OR has_table_privilege('authenticated','public.trainings','DELETE')
      OR has_table_privilege('authenticated','public.handovers','INSERT')
      OR has_table_privilege('authenticated','public.handovers','UPDATE')
-     OR has_table_privilege('authenticated','public.handovers','DELETE') THEN
+     OR has_table_privilege('authenticated','public.handovers','DELETE')
+     OR has_table_privilege('authenticated','public.maintenance_schedules','INSERT')
+     OR has_table_privilege('authenticated','public.maintenance_schedules','UPDATE')
+     OR has_table_privilege('authenticated','public.maintenance_schedules','DELETE') THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_COMMISSIONING_DIRECT_DML_GRANTED';
   END IF;
   IF has_table_privilege('authenticated','public.fault_tickets','INSERT')
@@ -168,6 +172,58 @@ BEGIN
      OR has_table_privilege('authenticated','public.downtime_records','UPDATE')
      OR has_table_privilege('authenticated','public.downtime_records','DELETE') THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_DOWNTIME_DML_GRANTED';
+  END IF;
+END $$;
+
+\echo 'Schema contract: preventive maintenance completion boundaries'
+DO $$
+DECLARE
+  v_checklist_type text;
+BEGIN
+  SELECT data_type INTO v_checklist_type
+  FROM information_schema.columns
+  WHERE table_schema='public' AND table_name='maintenance_schedules' AND column_name='checklist';
+  IF v_checklist_type IS DISTINCT FROM 'jsonb' THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_PM_CHECKLIST_COLUMN';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.maintenance_schedules'::regclass
+      AND conname='pm_checklist_is_array' AND convalidated
+  ) THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_PM_CHECKLIST_CONSTRAINT';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname='public' AND tablename='maintenance_schedules'
+      AND indexname='idx_pm_one_open_schedule_per_equipment'
+  ) THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_PM_OPEN_CYCLE_INDEX';
+  END IF;
+  IF has_table_privilege('authenticated','public.maintenance_schedules','INSERT')
+     OR has_table_privilege('authenticated','public.maintenance_schedules','UPDATE')
+     OR has_table_privilege('authenticated','public.maintenance_schedules','DELETE')
+     OR NOT has_table_privilege('authenticated','public.maintenance_schedules','SELECT') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_PM_DIRECT_DML_GRANTS';
+  END IF;
+  IF NOT has_function_privilege(
+       'authenticated',
+       'public.complete_maintenance_schedule(uuid,date,uuid,jsonb,text)',
+       'EXECUTE'
+     )
+     OR has_function_privilege(
+       'anon',
+       'public.complete_maintenance_schedule(uuid,date,uuid,jsonb,text)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_PM_COMPLETION_RPC_PRIVILEGES';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='public' AND tablename='maintenance_schedules'
+      AND policyname IN ('pm_insert','pm_update','pm_delete')
+  ) THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_PM_DIRECT_WRITE_POLICIES';
   END IF;
 END $$;
 
@@ -271,7 +327,9 @@ DECLARE
     'public.attach_ticket_evidence',
     'public.post_ticket_message',
     'public.progress_fault_ticket',
-    'public.resolve_fault_ticket'
+    'public.resolve_fault_ticket',
+    'public.complete_pm_cycle',
+    'public.complete_maintenance_schedule'
   ];
   f text;
 BEGIN

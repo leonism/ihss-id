@@ -674,14 +674,14 @@ Each module below specifies its screens, operations, validation, permissions, no
 |---|---|
 | Purpose | Schedule and prove periodic maintenance |
 | Screens | PM calendar/list, PM detail, checklist form, proof upload, completion confirmation, history |
-| Operations | View due and overdue, complete checklist, upload proof, record actual date and notes, generate next cycle |
-| Validation | Checklist required; actual date required and not before the previous completion; proof required; notes required for any flagged item; reason required to defer |
-| Rules | Completion is `BELUM_SELESAI → SELESAI` once; completion increments `maintenance_counter`, stamps `last_maintenance_at`, and creates the next schedule with `counter + 1`; interval comes from the category (default 180 days); duplicate successor generation is suppressed by unique `(equipment_id, counter)`; equipment must be `ACTIVE` or `UNDER_MAINTENANCE` |
+| Operations | View due and overdue schedules, complete checklist, upload proof, record actual date and notes, generate next cycle |
+| Validation | 1–100 structured checklist items; unique key, label and result (`PASS`, `FLAGGED`, `NOT_APPLICABLE`); notes required for every flagged item; actual date required, not future and not before previous completion; caller-owned registered proof required. A defer operation is not exposed in the current API; any future deferral must require a reason and follow OD-18. |
+| Rules | Completion is `BELUM_SELESAI → SELESAI` once; completion increments `maintenance_counter`, stamps `last_maintenance_at` from actual date, and creates the next schedule with counter + 1; interval comes from the category (default 180 days); duplicate successor generation is suppressed by unique (equipment_id, counter); only one open schedule per equipment; equipment must be `ACTIVE` or `UNDER_MAINTENANCE`; equipment under maintenance returns to `ACTIVE` in the completion transaction. Checklist labels are sourced from facility-approved SOPs; the application must not invent technical inspection templates. |
 | Permissions | `pm.read`, `pm.complete` |
-| Notifications | Due in 14 days, due today, overdue 7 days; completion confirmation |
-| Audit | `PM_COMPLETED`, `PM_SCHEDULE_GENERATED`, `PM_OVERDUE`, `FILE_UPLOAD` |
-| Errors | `INVALID_TRANSITION`, `BUSINESS_RULE_VIOLATION`, `DUPLICATE_RECORD` |
-| Acceptance | Completing twice does not create two successors; counter increases by one; next due date equals actual date plus category interval; an incomplete checklist cannot complete; overdue appears in the dashboard |
+| Notifications | Due reminders and completion notifications are Phase 4E work; scheduled due/overdue fan-out remains blocked by OD-06 and OD-09. The PM directory may display due/overdue status from stored dates. |
+| Audit | Generic audit catalogue actions: `STATUS_CHANGE` for PM completion and equipment reactivation, `CREATE` for the successor schedule, `UPDATE` for counter/date changes without an equipment status transition, and `CREATE` for registered file metadata. A dedicated `PM_OVERDUE` event requires the approved scheduler/runtime and is not claimed in this slice. |
+| Errors | `INVALID_TRANSITION`, `BUSINESS_RULE_VIOLATION`, `DUPLICATE_RECORD`, `VALIDATION_ERROR` |
+| Acceptance | Completing twice does not create two successors; counter increases by one; next due date equals actual date plus category interval; an incomplete or invalid checklist cannot complete; proof ownership is verified; direct table DML is denied; overdue status appears in the PM directory. |
 
 ## N.12 Notifications
 

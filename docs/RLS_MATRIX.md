@@ -65,7 +65,7 @@ Legend: **R** = read policy exists; **I/U/D** = insert/update/delete policy; **�
 | `fault_tickets` | R | — | — | — | `can_view_ticket(id)`; all writes use guarded RPCs: create/evidence for FA own facility or admin; progress/resolve Platform Admin only |
 | `ticket_messages` | R | — | — | — | `can_view_ticket(ticket_id)`; immutable message creation uses `post_ticket_message` RPC |
 | `downtime_records` | R | — | — | — | `can_access_facility(facility_id)`; triggers write as definer |
-| `maintenance_schedules` | R | admin | admin + FA own + FE assigned | — | `can_access_facility(facility_id)` |
+| `maintenance_schedules` | R | — | — | — | `pm_read` via `can_access_facility(facility_id)`; completion only through `complete_maintenance_schedule` RPC (Platform Admin, own-facility FA, assigned FE) |
 | `notifications` | R | — | own rows | — | `user_id = current_app_user_id()` |
 | `audit_log` | R | — | — | — | super-admin: full; KEMENKES/ordinary PLATFORM_ADMIN: own `auth` rows + approved shared reference (`regions`,`equipment_categories`,`roles`) |
 | `file_attachments` | R | uploader or entity scope | uploader or admin | admin | `can_access_attachment` |
@@ -76,7 +76,7 @@ Legend: **R** = read policy exists; **I/U/D** = insert/update/delete policy; **�
 1. `fault_tickets` has no authenticated INSERT/UPDATE/DELETE grants. `create_fault_ticket`, `attach_ticket_evidence`, `progress_fault_ticket`, and `resolve_fault_ticket` are the only write paths. Facility Admins can create and attach evidence only within their facility; only Platform Admin can progress or resolve.
 2. `ticket_messages` has no authenticated INSERT/UPDATE/DELETE grants. `post_ticket_message` creates immutable messages after checking ticket scope and sender identity.
 3. `downtime_records` has no DML grant for app roles. Only `SECURITY DEFINER` ticket triggers write it; closing one ticket does not resolve shared downtime while another ticket remains open.
-4. `maintenance_schedules` insert is Platform Admin only; the successor row is created by the PM trigger as the table owner.
+4. `maintenance_schedules` has no authenticated INSERT/UPDATE/DELETE. The only write path is `complete_maintenance_schedule`; `complete_pm_cycle` creates the successor as the table owner. A partial unique index enforces one open cycle per equipment.
 5. `users_read` was tightened to own profile or Platform Admin; same-facility peers cannot read each other's email or phone.
 6. `notifications` update is limited to own rows; `user_id` cannot be changed to another user because the `WITH CHECK` repeats the ownership predicate.
 7. `file_attachments_update` allows the uploader to change metadata for an entity they can still access; content replacement is a new version row.
