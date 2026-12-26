@@ -5,6 +5,8 @@ on:
     branches:
       - dev
       - codex/cloudflare-staging-isolation
+      # Temporary pre-merge validation branch; remove after PR #64 is merged.
+      - codex/staging-one-time-super-admin-bootstrap
     paths:
       - '**'
 
