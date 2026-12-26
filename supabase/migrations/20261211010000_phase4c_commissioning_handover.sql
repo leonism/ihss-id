@@ -100,13 +100,13 @@ BEGIN
     END IF;
 
     IF NEW.status = 'FUNCTIONAL_TEST' AND NOT private.latest_verified_functional_test_pass(OLD.id) THEN
-      RAISE EXCEPTION 'LIFECYCLE_GATE: latest functional test must be verified LULUS' USING ERRCODE = '23514';
+      RAISE EXCEPTION 'LIFECYCLE_GATE: functional test LULUS is required before FUNCTIONAL_TEST' USING ERRCODE = '23514';
     END IF;
     IF NEW.status = 'TRAINING' AND NOT private.latest_verified_functional_test_pass(OLD.id) THEN
-      RAISE EXCEPTION 'LIFECYCLE_GATE: latest verified functional test LULUS is required before TRAINING' USING ERRCODE = '23514';
+      RAISE EXCEPTION 'LIFECYCLE_GATE: verified functional test is required before TRAINING' USING ERRCODE = '23514';
     END IF;
     IF NEW.status = 'HANDOVER' AND NOT private.latest_verified_training_pass(OLD.id) THEN
-      RAISE EXCEPTION 'LIFECYCLE_GATE: latest verified training LULUS is required before HANDOVER' USING ERRCODE = '23514';
+      RAISE EXCEPTION 'LIFECYCLE_GATE: successful training is required before HANDOVER' USING ERRCODE = '23514';
     END IF;
     IF NEW.status = 'ACTIVE' AND OLD.status = 'HANDOVER' AND NOT EXISTS (
       SELECT 1 FROM public.handovers h
@@ -114,10 +114,10 @@ BEGIN
          AND h.sttb_object_path IS NOT NULL AND h.basto_object_path IS NOT NULL
          AND h.ba_aspak_object_path IS NOT NULL
     ) THEN
-      RAISE EXCEPTION 'LIFECYCLE_GATE: completed handover evidence required before ACTIVE' USING ERRCODE = '23514';
+      RAISE EXCEPTION 'LIFECYCLE_GATE: completed handover with STTB, BASTO and BA ASPAK is required before ACTIVE' USING ERRCODE = '23514';
     END IF;
     IF NEW.status IN ('UNDER_MAINTENANCE', 'DECOMMISSIONED') AND v_reason IS NULL THEN
-      RAISE EXCEPTION 'TRANSITION_REASON_REQUIRED' USING ERRCODE = '23514';
+      RAISE EXCEPTION 'TRANSITION_REASON_REQUIRED: % requires a reason', NEW.status USING ERRCODE = '23514';
     END IF;
     IF (v_reference_type IS NULL) <> (v_reference_id_text IS NULL) THEN
       RAISE EXCEPTION 'INVALID_EQUIPMENT_REFERENCE: type and id must be supplied together' USING ERRCODE = '23514';
