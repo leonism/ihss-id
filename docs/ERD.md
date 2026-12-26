@@ -573,7 +573,7 @@ Persistent store for caller-owned in-app notifications. The application fetches 
 | title | VARCHAR(200) | NOT NULL | Short bilingual notification title |
 | body | TEXT | NOT NULL | Notification message body |
 | reference_id | UUID | | ID of the related entity (ticket, PM schedule, distribution, handover) |
-| reference_type | VARCHAR(50) | | Entity type: TICKET \| PM \| DISTRIBUTION \| HANDOVER \| TRAINING \| UJI_FUNGSI |
+| reference_type | VARCHAR(50) | | Entity type: TICKET \| PM \| DISTRIBUTION \| HANDOVER \| TRAINING |
 | is_read | BOOLEAN | NOT NULL, DEFAULT false | One-way read state |
 | dedupe_key | VARCHAR(200) | UNIQUE | Internal event/recipient key; never exposed by API |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Notification generation timestamp |
