@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ihss-id-staging-deploy
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -53,6 +53,7 @@ jobs:
           assert.equal(config.vars?.NUXT_PUBLIC_APP_ENV, 'staging')
           assert.equal(config.vars?.NUXT_PUBLIC_APP_URL, 'https://ihss-id-staging.gerryleonugroho.workers.dev')
           assert.equal(config.vars?.NUXT_PUBLIC_SUPABASE_URL, 'https://wkrtnuovjgvwjctuilnh.supabase.co')
+          assert.equal(config.vars?.NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, 'sb_publishable_jzur35JRwk-BssbthmES6Q_tGqxRipE')
           assert.ok(config.services?.some((binding) =>
             binding.binding === 'IHSS_RATE_LIMITER' && binding.service === 'ihss-rate-limiter-staging'
           ))
@@ -78,13 +79,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          health_status="$(curl --silent --show-error --output /tmp/ihss-health.json --write-out '%{http_code}' "$STAGING_URL/api/health")"
+          health_status="$(curl --silent --show-error --max-time 15 --output /tmp/ihss-health.json --write-out '%{http_code}' "$STAGING_URL/api/health")"
           test "$health_status" = "200"
           node --input-type=module -e "import fs from 'node:fs'; const x=JSON.parse(fs.readFileSync('/tmp/ihss-health.json','utf8')); if(x.status!=='ok') process.exit(1)"
 
           ready_status="000"
           for attempt in $(seq 1 18); do
-            ready_status="$(curl --silent --show-error --output /tmp/ihss-ready.json --write-out '%{http_code}' "$STAGING_URL/api/ready" || true)"
+            ready_status="$(curl --silent --show-error --max-time 15 --output /tmp/ihss-ready.json --write-out '%{http_code}' "$STAGING_URL/api/ready" || true)"
             if [ "$ready_status" = "200" ]; then break; fi
             sleep 5
           done
@@ -95,7 +96,7 @@ jobs:
           fi
           node --input-type=module -e "import fs from 'node:fs'; const x=JSON.parse(fs.readFileSync('/tmp/ihss-ready.json','utf8')); if(x.status!=='ready') process.exit(1)"
 
-          session_status="$(curl --silent --show-error --output /tmp/ihss-session.json --write-out '%{http_code}' "$STAGING_URL/api/v1/auth/session")"
+          session_status="$(curl --silent --show-error --max-time 15 --output /tmp/ihss-session.json --write-out '%{http_code}' "$STAGING_URL/api/v1/auth/session")"
           if [ "$session_status" != "401" ]; then
             cat /tmp/ihss-session.json
             echo "Expected unauthenticated session check to return HTTP 401, got $session_status" >&2
