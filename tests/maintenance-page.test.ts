@@ -101,7 +101,7 @@ describe('preventive maintenance pages',()=>{
   await flush()
   expect(root.textContent).toContain('Use an existing proof')
   expect(root.textContent).toContain('pm-proof.pdf')
-  const proofSelect=root.querySelector('select')
+  const proofSelect=root.querySelector('[data-testid="existing-proof-select"]')
   const options=[...proofSelect!.querySelectorAll('option')].map(option=>option.textContent||'')
   expect(options.some(option=>option.includes('pm-proof.pdf'))).toBe(true)
   expect(options.some(option=>option.includes('other-user.pdf'))).toBe(false)
