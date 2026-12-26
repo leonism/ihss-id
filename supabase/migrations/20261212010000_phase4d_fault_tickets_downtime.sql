@@ -7,8 +7,12 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE v_actor uuid := private.current_app_user_id();
-  v_seed_mode boolean := v_actor IS NULL AND session_user='postgres'
-    AND COALESCE(current_setting('role',true),'') NOT IN ('anon','authenticated','authenticator','service_role');
+  v_seed_mode boolean := v_actor IS NULL
+    AND COALESCE(current_setting('role',true),'') NOT IN ('anon','authenticated','authenticator','service_role')
+    AND EXISTS (
+      SELECT 1 FROM pg_catalog.pg_roles r
+      WHERE r.rolname=session_user AND (r.rolsuper OR r.rolbypassrls)
+    );
 BEGIN
   -- Repository seed/reset operations use a privileged database login and
   -- may insert deterministic fixtures without an end-user JWT. PostgREST
@@ -43,8 +47,12 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-DECLARE v_seed_mode boolean := private.current_app_user_id() IS NULL AND session_user='postgres'
-  AND COALESCE(current_setting('role',true),'') NOT IN ('anon','authenticated','authenticator','service_role');
+DECLARE v_seed_mode boolean := private.current_app_user_id() IS NULL
+  AND COALESCE(current_setting('role',true),'') NOT IN ('anon','authenticated','authenticator','service_role')
+  AND EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles r
+    WHERE r.rolname=session_user AND (r.rolsuper OR r.rolbypassrls)
+  );
 BEGIN
   IF NEW.id IS DISTINCT FROM OLD.id
      OR NEW.ticket_number IS DISTINCT FROM OLD.ticket_number
