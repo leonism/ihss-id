@@ -57,7 +57,7 @@ The API returns safe DTOs and `proof_file_id`; it never returns a Storage object
 
 ## 6. Verification
 
-The clean-room pgTAP suite covers:
+The clean-room pgTAP suite contains 38 assertions and covers:
 
 - No direct authenticated DML and no direct PM write policies.
 - Authenticated-only completion RPC privilege.
