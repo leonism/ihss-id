@@ -1,0 +1,52 @@
+BEGIN;
+SELECT plan(20);
+
+SELECT ok(NOT has_table_privilege('authenticated','public.functional_tests','INSERT'),
+  'authenticated cannot create functional test attempts directly');
+SELECT ok(NOT has_table_privilege('authenticated','public.functional_tests','UPDATE'),
+  'authenticated cannot mutate functional test attempts or verification stamps directly');
+SELECT ok(NOT has_table_privilege('authenticated','public.trainings','INSERT'),
+  'authenticated cannot create training records directly');
+SELECT ok(NOT has_table_privilege('authenticated','public.trainings','UPDATE'),
+  'authenticated cannot forge training outcomes or verification stamps directly');
+SELECT ok(NOT has_table_privilege('authenticated','public.handovers','INSERT'),
+  'authenticated cannot create handovers directly');
+SELECT ok(NOT has_table_privilege('authenticated','public.handovers','UPDATE'),
+  'authenticated cannot complete handovers directly');
+
+SELECT ok(has_function_privilege('authenticated','public.record_functional_test(text,uuid,date,test_result,text,text)','EXECUTE'),
+  'authenticated can record a functional test through the guarded RPC');
+SELECT ok(has_function_privilege('authenticated','public.verify_functional_test(uuid)','EXECUTE'),
+  'authenticated can call verification RPC subject to its platform-admin guard');
+SELECT ok(has_function_privilege('authenticated','public.attach_functional_test_evidence(uuid,text)','EXECUTE'),
+  'authenticated can attach evidence to its exact functional test attempt');
+SELECT ok(has_function_privilege('authenticated','public.create_training(text,uuid,text,date,text)','EXECUTE'),
+  'authenticated can schedule training through the guarded RPC');
+SELECT ok(has_function_privilege('authenticated','public.record_training(uuid,date,training_status,text,text)','EXECUTE'),
+  'authenticated can record training outcome through the guarded RPC');
+SELECT ok(has_function_privilege('authenticated','public.verify_training(uuid)','EXECUTE'),
+  'authenticated can call training verification RPC subject to its platform-admin guard');
+SELECT ok(has_function_privilege('authenticated','public.create_handover(text,uuid)','EXECUTE'),
+  'authenticated can call handover creation RPC subject to its platform-admin guard');
+SELECT ok(has_function_privilege('authenticated','public.complete_handover(uuid,text,text,text)','EXECUTE'),
+  'authenticated can call guarded handover completion RPC');
+
+SELECT ok(NOT has_function_privilege('anon','public.record_functional_test(text,uuid,date,test_result,text,text)','EXECUTE'),
+  'anonymous callers cannot record functional tests');
+SELECT ok(NOT has_function_privilege('anon','public.verify_functional_test(uuid)','EXECUTE'),
+  'anonymous callers cannot verify functional tests');
+SELECT ok(NOT has_function_privilege('anon','public.create_training(text,uuid,text,date,text)','EXECUTE'),
+  'anonymous callers cannot create training records');
+SELECT ok(NOT has_function_privilege('anon','public.create_handover(text,uuid)','EXECUTE'),
+  'anonymous callers cannot create handovers');
+SELECT ok(NOT has_function_privilege('anon','public.complete_handover(uuid,text,text,text)','EXECUTE'),
+  'anonymous callers cannot complete handovers');
+
+SELECT ok(EXISTS (
+  SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+   WHERE n.nspname='public' AND p.proname='complete_handover'
+     AND p.prosecdef AND p.proconfig @> ARRAY['search_path=""']
+), 'handover completion is SECURITY DEFINER with an empty pinned search_path');
+
+SELECT * FROM finish();
+ROLLBACK;
