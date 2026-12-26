@@ -253,8 +253,31 @@ BEGIN
   END IF;
 
   RETURN jsonb_build_object(
-    'completed',to_jsonb(v_completed),
-    'next_schedule',to_jsonb(v_next)
+    'completed',jsonb_build_object(
+      'id',v_completed.id,
+      'equipment_id',v_completed.equipment_id,
+      'facility_id',v_completed.facility_id,
+      'maintenance_type',v_completed.maintenance_type,
+      'counter',v_completed.counter,
+      'due_date',v_completed.due_date,
+      'status',v_completed.status,
+      'actual_date',v_completed.actual_date,
+      'proof_file_id',p_proof_file_id,
+      'completed_by',v_completed.completed_by,
+      'checklist',v_completed.checklist,
+      'notes',v_completed.notes,
+      'updated_at',v_completed.updated_at
+    ),
+    'next_schedule',jsonb_build_object(
+      'id',v_next.id,
+      'equipment_id',v_next.equipment_id,
+      'facility_id',v_next.facility_id,
+      'maintenance_type',v_next.maintenance_type,
+      'counter',v_next.counter,
+      'due_date',v_next.due_date,
+      'status',v_next.status,
+      'created_at',v_next.created_at
+    )
   );
 END;
 $$;
