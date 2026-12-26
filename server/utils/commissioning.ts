@@ -48,11 +48,14 @@ export async function commissioningRpc(
   if (error) {
     try { await releaseIdempotency(event, claim, true, 'COMMISSIONING_COMMAND_REJECTED') } catch { /* keep claim for reconciliation */ }
     const code = String((error as any).code || '')
-    if (code === '42501') fail(event, 403, 'FORBIDDEN', 'Operasi commissioning tidak diizinkan.')
-    if (code === '22023') fail(event, 400, 'VALIDATION_ERROR', 'Data commissioning tidak valid.')
+    const message = String((error as any).message || '')
+    if (code === '42501') fail(event, 403, 'FORBIDDEN', 'Operasi tidak diizinkan.')
+    if (code === '22023' || code === '22P02') fail(event, 400, 'VALIDATION_ERROR', 'Data permintaan tidak valid.')
     if (code === '40001') fail(event, 409, 'CONFLICT', 'Data berubah. Muat ulang sebelum mencoba kembali.')
     if (code === '23505') fail(event, 409, 'DUPLICATE_RECORD', 'Kode referensi sudah digunakan.')
-    if (code === '23514' || code === '23503' || code === 'P0002') fail(event, 422, 'BUSINESS_RULE_VIOLATION', 'Persyaratan commissioning belum terpenuhi.')
+    if (code === 'P0002') fail(event, 404, 'NOT_FOUND', 'Record tidak ditemukan atau berada di luar cakupan Anda.')
+    if (code === '23514' && /INVALID_TICKET_TRANSITION|TICKET_ALREADY_RESOLVED|TICKET_EVIDENCE_NOT_ATTACHABLE/.test(message)) fail(event, 409, 'INVALID_TRANSITION', 'Status tiket telah berubah dan tindakan ini tidak lagi tersedia.')
+    if (code === '23514' || code === '23503') fail(event, 422, 'BUSINESS_RULE_VIOLATION', 'Persyaratan workflow belum terpenuhi.')
     fail(event, 503, 'DEPENDENCY_UNAVAILABLE', 'Operasi commissioning tidak dapat diselesaikan.')
   }
   const row = Array.isArray(data) ? data[0] : data
