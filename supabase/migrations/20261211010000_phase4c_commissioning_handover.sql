@@ -171,6 +171,8 @@ BEGIN
        WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'key','')) NOT BETWEEN 1 AND 80
          OR length(COALESCE(x->>'label','')) NOT BETWEEN 1 AND 300
          OR COALESCE(x->>'result','') NOT IN ('PASS','FAIL','NA'))
+     OR (SELECT count(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_checklist)='array' THEN p_checklist ELSE '[]'::jsonb END) x) <>
+        (SELECT count(DISTINCT x->>'key') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_checklist)='array' THEN p_checklist ELSE '[]'::jsonb END) x)
      OR (p_test_result='LULUS' AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_checklist)='array' THEN p_checklist ELSE '[]'::jsonb END) x WHERE x->>'result'='FAIL')) THEN
     RAISE EXCEPTION 'FUNCTIONAL_TEST_INPUT_INVALID' USING ERRCODE='22023';
   END IF;
@@ -302,6 +304,9 @@ BEGIN
   SELECT * INTO v_row FROM public.trainings WHERE id=p_training_id FOR UPDATE;
   IF NOT FOUND OR NOT private.can_access_facility(v_row.facility_id) THEN RAISE EXCEPTION 'TRAINING_NOT_FOUND' USING ERRCODE='42501'; END IF;
   IF v_row.verified_at IS NOT NULL THEN RAISE EXCEPTION 'TRAINING_ALREADY_VERIFIED' USING ERRCODE='23514'; END IF;
+  IF (SELECT status FROM public.equipment WHERE id=v_row.equipment_id) NOT IN ('FUNCTIONAL_TEST','TRAINING') THEN
+    RAISE EXCEPTION 'TRAINING_EQUIPMENT_STATE_INVALID' USING ERRCODE='23514';
+  END IF;
   IF p_status IS NULL OR p_status NOT IN ('LULUS','GAGAL','BELUM_DILAKSANAKAN','TERJADWAL','MENUNGGU_JADWAL')
      OR (p_status IN ('LULUS','GAGAL') AND (p_actual_date IS NULL OR p_actual_date>CURRENT_DATE))
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
