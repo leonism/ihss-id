@@ -65,7 +65,8 @@ export default defineEventHandler(async (event) => {
   const { data: entity, error: entityError } = await supabase.from(type.table).select('id').eq('id',entityId).maybeSingle()
   if (entityError) fail(event,503,'DEPENDENCY_UNAVAILABLE','Entitas dokumen tidak dapat diverifikasi.')
   if (!entity) fail(event,404,'NOT_FOUND','Entitas tidak ditemukan atau berada di luar cakupan Anda.')
-  const storedFilename = entityType === 'HANDOVER' ? documentType + '__' + filename : filename
+  const uploadId = crypto.randomUUID()
+  const storedFilename = entityType === 'HANDOVER' ? documentType + '__' + uploadId + '__' + filename : uploadId + '__' + filename
   const checksum = await sha256(bytes)
   const key = getHeader(event,'idempotency-key')
   if (!key) fail(event,400,'VALIDATION_ERROR','Header Idempotency-Key wajib diisi.')
@@ -83,7 +84,7 @@ export default defineEventHandler(async (event) => {
   if (decision.status === 'IN_PROGRESS') { setHeader(event,'Retry-After',decision.retryAfterSeconds); fail(event,409,'IN_PROGRESS','Unggahan masih diproses.') }
   if (decision.status === 'RECONCILIATION_REQUIRED') fail(event,409,'RECONCILIATION_REQUIRED','Unggahan sebelumnya memerlukan rekonsiliasi.')
   const claim = decision as IdempotencyClaim
-  const objectPath = entityType + '/' + entityId + '/' + crypto.randomUUID() + '-' + storedFilename
+  const objectPath = entityType + '/' + entityId + '/' + uploadId + '-' + storedFilename
   const blob = new Blob([bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)],{type:mime})
   const { error: uploadError } = await supabase.storage.from(type.bucket).upload(objectPath,blob,{contentType:mime,upsert:false})
   if (uploadError) {
