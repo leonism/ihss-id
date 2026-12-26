@@ -10,7 +10,8 @@ export default defineEventHandler(async (event) => {
   const id = requireCommissioningUuid(getRouterParam(event, 'id'))
   const body = await readBody(event).catch(() => null) as Record<string, unknown> | null
   const allowed = ['sttb_object_path','basto_object_path','ba_aspak_object_path']
-  if (!body || Object.keys(body).length !== 3 || Object.keys(body).some(k => !allowed.includes(k))
+  if (!body) fail(event, 400, 'VALIDATION_ERROR', 'Tiga dokumen serah terima wajib diregistrasi.')
+  if (Object.keys(body).length !== 3 || Object.keys(body).some(k => !allowed.includes(k))
     || allowed.some(k => typeof body[k] !== 'string')) fail(event, 400, 'VALIDATION_ERROR', 'Tiga dokumen serah terima wajib diregistrasi.')
   return commissioningRpc(event, identity, 'handovers.complete.v1', { handover_id: id, ...body }, 'complete_handover', {
     p_handover_id: id, p_sttb_object_path: body.sttb_object_path,
