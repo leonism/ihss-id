@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(23);
+SELECT plan(25);
 
 SELECT ok(NOT has_table_privilege('authenticated','public.functional_tests','INSERT'),
   'authenticated cannot create functional test attempts directly');
@@ -13,6 +13,11 @@ SELECT ok(NOT has_table_privilege('authenticated','public.handovers','INSERT'),
   'authenticated cannot create handovers directly');
 SELECT ok(NOT has_table_privilege('authenticated','public.handovers','UPDATE'),
   'authenticated cannot complete handovers directly');
+
+SELECT ok(NOT private.latest_verified_functional_test_pass('a0000000-0000-0000-0000-000000000009'::uuid),
+  'legacy functional test without checklist and registered evidence cannot satisfy commissioning');
+SELECT ok(NOT private.latest_verified_training_pass('a0000000-0000-0000-0000-000000000009'::uuid),
+  'legacy training without participants, attendance and registered evidence cannot satisfy commissioning');
 
 SELECT ok(has_function_privilege('authenticated','public.record_functional_test(text,uuid,date,public.test_result,text,text,jsonb)','EXECUTE'),
   'authenticated can record a functional test through the guarded RPC');
