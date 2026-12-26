@@ -7,7 +7,7 @@ SET LOCAL ROLE authenticated;
 
 SELECT lives_ok($sql$
   SELECT * FROM public.create_fault_ticket(
-    'a0000000-0000-0000-0000-000000000001'::uuid,
+    'a0000000-0000-0000-0000-000000000002'::uuid,
     '20000000-0000-0000-0000-000000000001'::uuid,
     'HARDWARE',
     'UAT-DOWNTIME-A: device does not power on.',
@@ -17,7 +17,7 @@ SELECT lives_ok($sql$
 $sql$, 'Facility Admin can create a ticket for equipment in their facility');
 SELECT lives_ok($sql$
   SELECT * FROM public.create_fault_ticket(
-    'a0000000-0000-0000-0000-000000000001'::uuid,
+    'a0000000-0000-0000-0000-000000000002'::uuid,
     '20000000-0000-0000-0000-000000000001'::uuid,
     'OTHER',
     'UAT-DOWNTIME-B: another issue requires evidence.',
@@ -58,7 +58,7 @@ $sql$, 'Facility Admin can post a scoped ticket message');
 
 SELECT throws_ok($sql$
   INSERT INTO public.fault_tickets(equipment_id,facility_id,fault_type,description,admin_name,admin_phone)
-  VALUES('a0000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',
+  VALUES('a0000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001',
     'HARDWARE','Direct write must fail.','Facility Admin','081234567890')
 $sql$, '42501', NULL, 'Authenticated users cannot bypass guarded ticket creation');
 SELECT ok(NOT has_table_privilege('authenticated','public.ticket_messages','INSERT'),
@@ -81,7 +81,7 @@ SELECT lives_ok($sql$
   )
 $sql$, 'Platform Admin can progress the second ticket after evidence is attached');
 SELECT is((SELECT count(*)::integer FROM public.downtime_records
-  WHERE equipment_id='a0000000-0000-0000-0000-000000000001' AND status='ON_PROGRESS'),
+  WHERE equipment_id='a0000000-0000-0000-0000-000000000002' AND status='ON_PROGRESS'),
   1, 'Multiple open tickets create only one active downtime record');
 
 RESET ROLE;
@@ -107,13 +107,13 @@ SELECT lives_ok($sql$
   )
 $sql$, 'Platform Admin can resolve the first ticket with registered BA evidence');
 SELECT is((SELECT status FROM public.downtime_records
-  WHERE equipment_id='a0000000-0000-0000-0000-000000000001'),
+  WHERE equipment_id='a0000000-0000-0000-0000-000000000002'),
   'ON_PROGRESS'::public.downtime_status, 'Downtime remains open while another ticket is unresolved');
-SELECT is((SELECT status FROM public.equipment WHERE id='a0000000-0000-0000-0000-000000000001'::uuid),
+SELECT is((SELECT status FROM public.equipment WHERE id='a0000000-0000-0000-0000-000000000002'::uuid),
   'DOWNTIME'::public.equipment_status, 'Equipment remains in DOWNTIME while another ticket is unresolved');
 SELECT ok(EXISTS (
   SELECT 1 FROM public.equipment_status_history h
-  WHERE h.equipment_id='a0000000-0000-0000-0000-000000000001'::uuid
+  WHERE h.equipment_id='a0000000-0000-0000-0000-000000000002'::uuid
     AND h.to_status='DOWNTIME'::public.equipment_status
     AND h.reference_type='TICKET'
     AND h.reference_id=(SELECT id FROM public.fault_tickets WHERE description LIKE 'UAT-DOWNTIME-A:%')
@@ -127,13 +127,13 @@ SELECT lives_ok($sql$
   )
 $sql$, 'Platform Admin can resolve the final ticket with registered BA evidence');
 SELECT is((SELECT status FROM public.downtime_records
-  WHERE equipment_id='a0000000-0000-0000-0000-000000000001'),
+  WHERE equipment_id='a0000000-0000-0000-0000-000000000002'),
   'RESOLVED'::public.downtime_status, 'Downtime closes only after every ticket is resolved');
-SELECT is((SELECT status FROM public.equipment WHERE id='a0000000-0000-0000-0000-000000000001'::uuid),
+SELECT is((SELECT status FROM public.equipment WHERE id='a0000000-0000-0000-0000-000000000002'::uuid),
   'ACTIVE'::public.equipment_status, 'Equipment returns to ACTIVE after the final ticket is resolved');
 SELECT ok(EXISTS (
   SELECT 1 FROM public.equipment_status_history h
-  WHERE h.equipment_id='a0000000-0000-0000-0000-000000000001'::uuid
+  WHERE h.equipment_id='a0000000-0000-0000-0000-000000000002'::uuid
     AND h.to_status='ACTIVE'::public.equipment_status
     AND h.reference_type='TICKET'
     AND h.reference_id=(SELECT id FROM public.fault_tickets WHERE description LIKE 'UAT-DOWNTIME-B:%')
