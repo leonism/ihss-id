@@ -2,8 +2,8 @@
 type ChecklistItem={key:string;label:string;result:'PASS'|'FLAGGED'|'NOT_APPLICABLE';notes?:string}
 type FileRow={id:string;file_name:string;mime_type:string;size_bytes:number}
 type Cycle={id:string;counter:number;maintenance_type:string;due_date:string;status:string;actual_date:string|null;notes:string|null;checklist:ChecklistItem[]|null}
-type Schedule={id:string;equipment_id:string;facility_id:string;maintenance_type:string;counter:number;due_date:string;status:string;actual_date:string|null;proof_doc_object_path:string|null;completed_by:string|null;notes:string|null;checklist:ChecklistItem[];equipment:{product_code:string;serial_number:string;product_name:string;status:string;maintenance_counter:number;last_maintenance_at:string|null;category:{category_name:string;maintenance_interval_days:number|null}|null}|null;facility:{name:string;facility_code:string;address:string|null}|null;history:Cycle[];files:FileRow[]}
-type CompletionResponse={data:{completed:Cycle;next_schedule:Cycle}}
+type Schedule={id:string;equipment_id:string;facility_id:string;maintenance_type:string;counter:number;due_date:string;status:string;actual_date:string|null;completed_by:string|null;notes:string|null;checklist:ChecklistItem[];equipment:{product_code:string;serial_number:string;product_name:string;status:string;maintenance_counter:number;last_maintenance_at:string|null;category:{category_name:string;maintenance_interval_days:number|null}|null}|null;facility:{name:string;facility_code:string;address:string|null}|null;history:Cycle[];files:FileRow[]}
+type CompletionResponse={data:{completed:Cycle;next_schedule:{id:string;counter:number;due_date:string;status:string}}}
 const route=useRoute(),id=String(route.params.id)
 const session=useAuthSession(),csrf=useCookie('ihss_csrf')
 const canRead=computed(()=>session.value?.permissions.includes('pm.read')===true)
@@ -61,6 +61,7 @@ async function downloadFile(fileId:string){
 }
 function isOverdue(){return !!schedule.value&&schedule.value.status==='BELUM_SELESAI'&&schedule.value.due_date<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})}
 watch([actualDate,overallNotes,checklist,proofFileId],()=>{if(!busy.value)completionKey.value=''},{deep:true})
+watch(canRead,(allowed)=>{if(allowed&&!schedule.value)load()},{immediate:true})
 onMounted(load)
 </script>
 <template>
