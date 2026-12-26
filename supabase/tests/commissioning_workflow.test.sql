@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(20);
+SELECT plan(23);
 
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000005';
 SET LOCAL request.jwt.claim.role = 'authenticated';
@@ -53,6 +53,9 @@ SELECT lives_ok($sql$
   )
 $sql$, 'Equipment advances to TRAINING only with the verified functional-test reference');
 
+SELECT is((SELECT status FROM public.equipment WHERE id='a0000000-0000-0000-0000-000000000011'::uuid),
+  'TRAINING'::public.equipment_status, 'Equipment advances to TRAINING');
+
 SELECT lives_ok($sql$
   SELECT * FROM public.create_training(
     'UAT-COMM-TRAIN-001',
@@ -105,16 +108,20 @@ SELECT lives_ok($sql$
   INSERT INTO public.file_attachments(uploaded_by,bucket,object_path,file_name,mime_type,size_bytes,entity_type,entity_id)
   SELECT 'a1000000-0000-0000-0000-000000000005','handover-docs',
     'HANDOVER/'||id::text||'/sttb.pdf','STTB__regression__sttb.pdf','application/pdf',1024,'HANDOVER',id
-  FROM public.handovers WHERE reference_code='UAT-COMM-HANDOVER-001';
+  FROM public.handovers WHERE reference_code='UAT-COMM-HANDOVER-001'
+$sql$, 'STTB evidence is registered');
+SELECT lives_ok($sql$
   INSERT INTO public.file_attachments(uploaded_by,bucket,object_path,file_name,mime_type,size_bytes,entity_type,entity_id)
   SELECT 'a1000000-0000-0000-0000-000000000005','handover-docs',
     'HANDOVER/'||id::text||'/basto.pdf','BASTO__regression__basto.pdf','application/pdf',1024,'HANDOVER',id
-  FROM public.handovers WHERE reference_code='UAT-COMM-HANDOVER-001';
+  FROM public.handovers WHERE reference_code='UAT-COMM-HANDOVER-001'
+$sql$, 'BASTO evidence is registered');
+SELECT lives_ok($sql$
   INSERT INTO public.file_attachments(uploaded_by,bucket,object_path,file_name,mime_type,size_bytes,entity_type,entity_id)
   SELECT 'a1000000-0000-0000-0000-000000000005','handover-docs',
     'HANDOVER/'||id::text||'/ba-aspak.pdf','BA_ASPAK__regression__ba-aspak.pdf','application/pdf',1024,'HANDOVER',id
   FROM public.handovers WHERE reference_code='UAT-COMM-HANDOVER-001'
-$sql$, 'All three distinct handover document types are registered privately');
+$sql$, 'BA ASPAK evidence is registered');
 
 SET LOCAL ROLE authenticated;
 SELECT throws_ok($sql$
