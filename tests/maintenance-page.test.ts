@@ -73,4 +73,18 @@ describe('preventive maintenance pages',()=>{
   expect(root.textContent).toContain('Patient Monitor')
   expect(root.textContent).not.toContain('Selesaikan siklus / Complete cycle')
  })
+
+ it('shows offline state and disables online-only PM completion',async()=>{
+  const fetch=vi.fn().mockResolvedValue({data:schedule})
+  const {root}=mountDetail({
+   session:ref({user:{role_name:'FIELD_ENGINEER'},permissions:['pm.read','pm.complete']}),
+   fetch,route:ref({params:{id:scheduleId}}),
+  })
+  await flush()
+  window.dispatchEvent(new Event('offline'))
+  await flush()
+  expect(root.textContent).toContain('antrean offline belum tersedia')
+  const button=[...root.querySelectorAll('button')].find(x=>x.textContent?.includes('Complete maintenance'))
+  expect(button?.disabled).toBe(true)
+ })
 })
