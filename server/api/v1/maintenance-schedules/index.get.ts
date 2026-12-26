@@ -2,7 +2,7 @@ import { fail, meta } from '../../../utils/auth-contract'
 import { requireIdentity } from '../../../utils/identity'
 import { requirePermission } from '../../../utils/rbac'
 import { createSupabaseServerClient } from '../../../utils/supabase'
-import { isMaintenanceUuid, MaintenanceValidationError, parseMaintenanceDate, parseMaintenancePage } from '../../../utils/maintenance'
+import { isMaintenanceUuid, MaintenanceValidationError, parseMaintenanceDate, parseMaintenancePage, todayWibDate } from '../../../utils/maintenance'
 
 const STATUSES = ['BELUM_SELESAI','SELESAI']
 
@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
   const sort = typeof params.sort==='string' ? params.sort : 'due_date'
   if (sort!=='due_date' && sort!=='-due_date') fail(event,400,'VALIDATION_ERROR','Pengurutan PM tidak valid.')
 
-  const today = new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})
+  const today = todayWibDate()
   let request = createSupabaseServerClient(event).from('maintenance_schedules')
     .select('id,equipment_id,facility_id,maintenance_type,counter,due_date,status,actual_date,completed_by,notes,checklist,created_at,updated_at,equipment:equipment(id,serial_number,product_name,status,maintenance_counter,last_maintenance_at,category:equipment_categories(category_name,maintenance_interval_days)),facility:facilities(id,name,facility_code)',{count:'exact'})
     .order('due_date',{ascending:sort==='due_date'}).order('id',{ascending:true})
