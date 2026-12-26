@@ -221,7 +221,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_policies
     WHERE schemaname='public' AND tablename='maintenance_schedules'
-      AND policyname IN ('pm_insert','pm_update')
+      AND policyname IN ('pm_insert','pm_update','pm_delete')
   ) THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_PM_DIRECT_WRITE_POLICIES';
   END IF;
