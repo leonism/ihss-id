@@ -29,6 +29,9 @@ AS $$
      WHERE f.equipment_id = p_equipment_id
        AND f.test_result = 'LULUS'
        AND f.verified_at IS NOT NULL
+       AND f.test_doc_object_path IS NOT NULL
+       AND jsonb_array_length(f.checklist)>0
+       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(f.checklist) x WHERE x->>'result'='FAIL')
        AND f.id = (
          SELECT f2.id FROM public.functional_tests f2
           WHERE f2.equipment_id = p_equipment_id
@@ -49,6 +52,10 @@ AS $$
      WHERE t.equipment_id = p_equipment_id
        AND t.status = 'LULUS'
        AND t.verified_at IS NOT NULL
+       AND t.training_doc_object_path IS NOT NULL
+       AND jsonb_array_length(t.participants)>0
+       AND jsonb_array_length(t.attendance)=jsonb_array_length(t.participants)
+       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.attendance) x WHERE x->>'attended'='false')
        AND t.id = (
          SELECT t2.id FROM public.trainings t2
           WHERE t2.equipment_id = p_equipment_id
