@@ -10,7 +10,7 @@ const canRead=computed(()=>session.value?.permissions.includes('pm.read')===true
 const rows=ref<Schedule[]>([])
 const pageNo=ref(1),totalPages=ref(0),total=ref(0)
 const status=ref(''),overdue=ref('')
-const loading=ref(false),loaded=ref(false),refreshing=ref(false),stale=ref(false),error=ref('')
+const loading=ref(false),loaded=ref(false),refreshing=ref(false),stale=ref(false),error=ref(''),isOnline=ref(true)
 async function load(force=false){
  if(!canRead.value||(loaded.value&&!force))return
  loading.value=!loaded.value;refreshing.value=loaded.value;error.value=''
@@ -27,6 +27,10 @@ function applyFilters(){pageNo.value=1;loaded.value=false;load(true)}
 function changePage(next:number){if(next<1||next>totalPages.value)return;pageNo.value=next;load(true)}
 function isOverdue(row:Schedule){return row.status==='BELUM_SELESAI'&&row.due_date<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})}
 watch(canRead,(allowed)=>{if(allowed&&!loaded.value)load(true)},{immediate:true})
+onMounted(()=>{isOnline.value=navigator.onLine;window.addEventListener('online',handleOnline);window.addEventListener('offline',handleOffline)})
+onBeforeUnmount(()=>{window.removeEventListener('online',handleOnline);window.removeEventListener('offline',handleOffline)})
+function handleOnline(){isOnline.value=true;if(canRead.value)load(true)}
+function handleOffline(){isOnline.value=false}
 </script>
 <template>
 <section class="space-y-6">
@@ -36,6 +40,7 @@ watch(canRead,(allowed)=>{if(allowed&&!loaded.value)load(true)},{immediate:true}
  </header>
  <p v-if="!canRead" role="alert" class="rounded-xl border bg-background p-5">Anda tidak memiliki izin melihat PM. / You cannot view preventive maintenance.</p>
  <template v-else>
+  <p v-if="!isOnline" role="status" class="rounded-lg border p-3 text-sm">Anda sedang offline. Data dapat menjadi usang; sinkronisasi akan dilakukan setelah koneksi pulih. / You are offline. Data may be stale; refresh after reconnecting.</p>
   <p v-if="error" role="alert" class="rounded-lg border border-destructive/40 p-3 text-sm">{{error}}</p>
   <p v-if="stale" class="rounded-lg border p-3 text-sm">Menampilkan data terakhir yang berhasil dimuat. / Showing the last successfully loaded data.</p>
   <section class="flex flex-wrap items-end gap-3 rounded-xl border bg-background p-4">
