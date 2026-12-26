@@ -328,6 +328,7 @@ DECLARE
     'public.post_ticket_message',
     'public.progress_fault_ticket',
     'public.resolve_fault_ticket',
+    'public.complete_pm_cycle',
     'public.complete_maintenance_schedule'
   ];
   f text;
