@@ -697,7 +697,7 @@ RLS is enabled on every `public` table. Identity is derived only from the verifi
 | `can_view_ticket(ticket_id)` | national, own facility (Facility Admin), or regional (Dinas) | Ticket read |
 | `can_access_attachment(entity_type, entity_id)` | delegates to the owning entity scope | File metadata and Storage |
 
-## Write matrix (summary)
+## Commissioning and evidence details\n\n- `functional_tests.checklist` stores a bounded JSON array of keyed checklist results. Each test attempt remains a separate historical row. Verification is immutable and only the latest LULUS attempt can be verified.\n- `trainings.participants` and `trainings.attendance` store bounded participant and attendance arrays. A successful training record must include a complete attendance result and registered evidence before verification. Retraining creates a new row.\n- `handovers` remains one-to-one with equipment. Completion requires three distinct registered `handover-docs` attachments (STTB, BASTO and BA ASPAK). The database completes the handover and activates equipment atomically.\n- All three tables retain SELECT through RLS, but authenticated direct INSERT/UPDATE/DELETE is revoked. Mutations use guarded RPCs.\n\n## Write matrix (summary)
 
 | Table group | SELECT | INSERT/UPDATE | DELETE |
 |---|---|---|---|

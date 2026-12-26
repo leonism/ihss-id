@@ -17,6 +17,15 @@ const links = computed(() => {
   if (session.value?.permissions?.includes('distribution.read')) {
     base.push({ to: '/distributions', label: 'Distribusi / Distribution' })
   }
+  if (session.value?.permissions?.includes('test.read')) {
+    base.push({ to: '/functional-tests', label: 'Uji Fungsi / Functional Tests' })
+  }
+  if (session.value?.permissions?.includes('training.read')) {
+    base.push({ to: '/trainings', label: 'Pelatihan / Training' })
+  }
+  if (session.value?.permissions?.includes('handover.read')) {
+    base.push({ to: '/handovers', label: 'Serah Terima / Handover' })
+  }
   return base
 })
 </script>

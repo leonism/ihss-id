@@ -140,6 +140,17 @@ BEGIN
   ), false) THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_AUDIT_RECORD_ID_MUST_ALLOW_CONSTRAINED_NULL';
   END IF;
+  IF has_table_privilege('authenticated','public.functional_tests','INSERT')
+     OR has_table_privilege('authenticated','public.functional_tests','UPDATE')
+     OR has_table_privilege('authenticated','public.functional_tests','DELETE')
+     OR has_table_privilege('authenticated','public.trainings','INSERT')
+     OR has_table_privilege('authenticated','public.trainings','UPDATE')
+     OR has_table_privilege('authenticated','public.trainings','DELETE')
+     OR has_table_privilege('authenticated','public.handovers','INSERT')
+     OR has_table_privilege('authenticated','public.handovers','UPDATE')
+     OR has_table_privilege('authenticated','public.handovers','DELETE') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_COMMISSIONING_DIRECT_DML_GRANTED';
+  END IF;
   IF has_table_privilege('authenticated','public.equipment_status_history','INSERT')
      OR has_table_privilege('authenticated','public.equipment_status_history','UPDATE')
      OR has_table_privilege('authenticated','public.equipment_status_history','DELETE') THEN
@@ -239,7 +250,15 @@ DECLARE
     'public.apply_distribution_receipt',
     'public.create_distribution',
     'public.update_distribution_metadata',
-    'public.confirm_distribution_receipt'
+    'public.confirm_distribution_receipt',
+    'public.record_functional_test',
+    'public.verify_functional_test',
+    'public.attach_functional_test_evidence',
+    'public.create_training',
+    'public.record_training',
+    'public.verify_training',
+    'public.create_handover',
+    'public.complete_handover'
   ];
   f text;
 BEGIN

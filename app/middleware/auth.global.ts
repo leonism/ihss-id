@@ -34,6 +34,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
     && !session.value.permissions.includes('distribution.read')) {
     return navigateTo('/dashboard')
   }
+  if ((to.path === '/functional-tests' || to.path.startsWith('/functional-tests/'))
+    && !session.value.permissions.includes('test.read')) return navigateTo('/dashboard')
+  if ((to.path === '/trainings' || to.path.startsWith('/trainings/'))
+    && !session.value.permissions.includes('training.read')) return navigateTo('/dashboard')
+  if ((to.path === '/handovers' || to.path.startsWith('/handovers/'))
+    && !session.value.permissions.includes('handover.read')) return navigateTo('/dashboard')
   // The API enforces user.read on every call; this guard stops an unauthorized
   // user from rendering the administration shell during server-side navigation.
   if ((to.path === '/admin' || to.path.startsWith('/admin/'))
