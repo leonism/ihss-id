@@ -63,7 +63,7 @@ export async function commissioningRpc(
     try { await releaseIdempotency(event, claim, false, 'COMMISSIONING_OUTCOME_UNKNOWN') } catch { /* retain claim */ }
     fail(event, 503, 'RECONCILIATION_REQUIRED', 'Hasil operasi belum dapat dipastikan. Periksa data sebelum mencoba kembali.')
   }
-  const body = { success: true, data: row, meta: meta(event) }
+  const body: CommissioningResponse = { success: true, data: row, meta: meta(event) }
   try { await completeIdempotency(event, claim, statusCode, body) } catch {
     try { await releaseIdempotency(event, claim, false, 'COMMISSIONING_REPLAY_PERSIST_FAILED') } catch { /* retain claim */ }
     fail(event, 503, 'RECONCILIATION_REQUIRED', 'Operasi tersimpan, tetapi status replay belum tersimpan. Periksa data sebelum mencoba kembali.')
