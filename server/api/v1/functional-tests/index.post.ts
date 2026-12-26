@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
     || typeof body.reference_code !== 'string' || typeof body.equipment_id !== 'string'
     || typeof body.actual_test_date !== 'string' || !['LULUS','GAGAL','PENDING'].includes(String(body.test_result))
     || (body.notes !== undefined && typeof body.notes !== 'string')
-    || (body.checklist !== undefined && (!Array.isArray(body.checklist) || body.checklist.length > 100))) {
+    || (!Array.isArray(body.checklist) || body.checklist.length < 1 || body.checklist.length > 100)) {
     fail(event, 400, 'VALIDATION_ERROR', 'Data uji fungsi tidak valid.')
   }
   return commissioningRpc(event, identity, 'functional-tests.record.v1', body, 'record_functional_test', {
