@@ -1395,3 +1395,27 @@ Run before merging a change to this document or to the API code.
 | Mermaid fences in linked docs | Fence-parity scan | Balanced |
 | Relative links | Link scan | Zero broken |
 | Trigger-to-code mapping | Compare §6.2 with `RAISE EXCEPTION` prefixes | Every prefix mapped |
+
+
+## 18. Phase 4C-02 commissioning and handover endpoints
+
+All mutations require the session CSRF headers and an `Idempotency-Key`. They use the canonical response envelope and caller session. The database RPC remains the authority for role, scope, lifecycle and evidence checks.
+
+| Method | Endpoint | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/functional-tests` | `test.read` | Scoped, paginated test attempts and equipment summary |
+| POST | `/api/v1/functional-tests` | `test.record` | Append a test attempt with checklist and outcome |
+| POST | `/api/v1/functional-tests/{id}/verify` | `test.verify` | Verify the latest LULUS attempt after evidence registration |
+| GET | `/api/v1/trainings` | `training.read` | Scoped training sessions, participants and attendance |
+| POST | `/api/v1/trainings` | `training.schedule` | Schedule a training session and participant roster |
+| POST | `/api/v1/trainings/{id}/record` | `training.record` | Record outcome, participant attendance and evidence path |
+| POST | `/api/v1/trainings/{id}/verify` | `training.verify` | Verify the latest LULUS session with complete attendance and evidence |
+| GET | `/api/v1/handovers` | `handover.read` | Scoped handover directory |
+| POST | `/api/v1/handovers` | `handover.manage` | Open a handover after commissioning gates pass |
+| POST | `/api/v1/handovers/{id}/complete` | `handover.complete` | Register STTB, BASTO and BA ASPAK paths and atomically activate equipment |
+| POST | `/api/v1/commissioning-files` | Entity-specific write permission | Upload private PDF/JPEG/PNG evidence, maximum 5 MiB |
+| GET | `/api/v1/commissioning-files/{id}` | Entity-specific read permission | Issue a five-minute private signed download URL |
+
+Functional-test checklist entries use `{key,label,result}`, where result is `PASS`, `FAIL` or `NA`. Training participants use `{name,role?}`; attendance uses `{name,attended}` and must cover every participant exactly once. Evidence object paths are server-generated and are accepted only when matching a registered `file_attachments` row with the exact entity, bucket and object path.
+
+The workflow retains every functional-test and training attempt. Only the latest attempt can be verified; a later failed or pending attempt invalidates an older pass for lifecycle progression. Handover completion validates the latest verified pass, complete training attendance, registered evidence and all three mandatory handover documents in one database transaction.
