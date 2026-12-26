@@ -70,7 +70,7 @@ This document defines UX behavior for the IHSS platform: how the product should 
 | Toasts | Non-blocking success/info/warning/error; localized; auto-dismiss except critical errors. Include action when useful (`Retry`, `View`, `Undo`). |
 | Undo | Offer only for reversible actions with clear time window; otherwise use confirm dialog before destructive commit. |
 | Confirm dialogs | Use AlertDialog for destructive/irreversible actions; clear consequence and explicit confirm label. |
-| Real-time updates | Notification bell and status changes update without manual refresh where feasible. |
+| Notification updates | Unread count refreshes on navigation and after read actions. WebSocket/Realtime push is not implemented; do not imply real-time delivery. |
 
 ## 4.3 Forms & Data Entry
 
