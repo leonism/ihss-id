@@ -99,7 +99,7 @@ SELECT is(
   'anon cannot execute public SECURITY DEFINER functions'
 );
 
--- 5. Remote-only: every audit table has RLS enabled (skip on canonical).
+-- 9. Remote-only: every audit table has RLS enabled (skip on canonical).
 -- A set-returning function is not allowed inside CASE, so branch with WHERE.
 SELECT skip('audit.logs absent; remote-only partition RLS check', 1)
  WHERE to_regclass('audit.logs') IS NULL;
@@ -115,7 +115,7 @@ SELECT is(
 )
  WHERE to_regclass('audit.logs') IS NOT NULL;
 
--- 6. Remote-only: anon/authenticated have no audit table grants (skip on canonical).
+-- 10. Remote-only: anon/authenticated have no audit table grants (skip on canonical).
 SELECT skip('audit.logs absent; remote-only audit grant check', 1)
  WHERE to_regclass('audit.logs') IS NULL;
 SELECT is(
@@ -154,7 +154,7 @@ GRANT USAGE ON SCHEMA sec_invariants TO anon;
 GRANT SELECT ON sec_invariants.p TO anon;
 GRANT SELECT ON sec_invariants.p_2026 TO anon;
 
--- 7. The parent policy filters anon reads.
+-- 11. The parent policy filters anon reads.
 SET LOCAL ROLE anon;
 SELECT is(
   (SELECT count(*)::int FROM sec_invariants.p),
@@ -162,7 +162,7 @@ SELECT is(
   'parent RLS policy filters anon rows'
 );
 
--- 8. A child with RLS disabled bypasses the parent policy (documents F-06).
+-- 12. A child with RLS disabled bypasses the parent policy (documents F-06).
 SELECT is(
   (SELECT count(*)::int FROM sec_invariants.p_2026),
   2,
@@ -170,7 +170,7 @@ SELECT is(
 );
 RESET ROLE;
 
--- 9. A child with RLS enabled and no policy denies by default.
+-- 13. A child with RLS enabled and no policy denies by default.
 ALTER TABLE sec_invariants.p_2026 ENABLE ROW LEVEL SECURITY;
 SET LOCAL ROLE anon;
 SELECT is(
@@ -180,7 +180,7 @@ SELECT is(
 );
 RESET ROLE;
 
--- 10. Revoking schema USAGE blocks direct access at the privilege layer.
+-- 14. Revoking schema USAGE blocks direct access at the privilege layer.
 REVOKE USAGE ON SCHEMA sec_invariants FROM anon;
 SET LOCAL ROLE anon;
 SELECT throws_ok(
@@ -195,7 +195,7 @@ RESET ROLE;
 -- Trigger-only definer functions
 -- ---------------------------------------------------------------------------
 
--- 11. anon cannot execute any trigger function in public.
+-- 15. anon cannot execute any trigger function in public.
 -- Trigger functions cannot run outside trigger context, so RPC EXECUTE is
 -- pure attack surface.
 SELECT is(
