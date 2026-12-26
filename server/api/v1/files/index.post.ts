@@ -28,7 +28,12 @@ export default defineEventHandler(async(event)=>{
  if(!config||config.entity!==entityType)fail(event,400,'VALIDATION_ERROR','Jenis dokumen tidak sesuai dengan entitas.')
  requirePermission(identity,config.permission)
  const file=files[0];const filename=safeFilename(file.filename||'');const mime=file.type||''
- if(!filename||!['application/pdf','image/jpeg','image/png'].includes(mime)||!file.data||file.data.length<1||file.data.length>5*1024*1024||!signatureOk(file.data,mime))fail(event,400,'VALIDATION_ERROR','File harus PDF/JPEG/PNG yang valid dan berukuran maksimal 5 MiB.')
+ if(!filename)fail(event,400,'VALIDATION_ERROR','Nama file tidak valid.')
+ if(!['application/pdf','image/jpeg','image/png'].includes(mime))fail(event,415,'UNSUPPORTED_MEDIA_TYPE','Hanya PDF, JPEG, atau PNG yang didukung.')
+ if(!file.data||file.data.length<1)fail(event,400,'VALIDATION_ERROR','File kosong atau tidak valid.')
+ if(file.data.length>5*1024*1024)fail(event,413,'PAYLOAD_TOO_LARGE','Ukuran file melebihi 5 MiB.')
+ const extension=filename.split('.').pop()?.toLowerCase()
+ if((extension==='pdf'&&mime!=='application/pdf')||(['jpg','jpeg'].includes(extension||'')&&mime!=='image/jpeg')||(extension==='png'&&mime!=='image/png')||!signatureOk(file.data,mime))fail(event,415,'UNSUPPORTED_MEDIA_TYPE','Ekstensi, MIME, dan signature file tidak cocok.')
  const supabase=createSupabaseServerClient(event)
  let entityStatus:string|null=null
  if(entityType==='TICKET'){
