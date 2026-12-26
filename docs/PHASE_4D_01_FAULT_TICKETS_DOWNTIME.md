@@ -73,6 +73,7 @@ The close trigger was corrected to count other PENDING/ON_PROGRESS tickets befor
 1. Resolve one ticket while another remains open: downtime stays ON_PROGRESS and equipment stays DOWNTIME.
 2. Resolve the final open ticket: the downtime record receives RESOLVED, resolve_date and resolved_hours.
 3. Equipment returns to ACTIVE only after no active downtime remains.
+4. Concurrent resolutions are serialized by locking the equipment row before checking remaining open tickets. The final reactivation writes `equipment_status_history.reference_type = TICKET` and references the final resolved ticket.
 
 No API or UI endpoint can create, edit or resolve downtime directly. The database trigger is the sole writer.
 
