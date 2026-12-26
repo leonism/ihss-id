@@ -166,12 +166,12 @@ BEGIN
   IF p_reference_code IS NULL OR length(btrim(p_reference_code)) NOT BETWEEN 2 AND 50
      OR p_equipment_id IS NULL OR p_actual_test_date IS NULL OR p_test_result IS NULL
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
-     OR p_checklist IS NULL OR jsonb_typeof(p_checklist)<>'array' OR jsonb_array_length(p_checklist) NOT BETWEEN 1 AND 100
-     OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_checklist) x
+     OR p_checklist IS NULL OR jsonb_typeof(p_checklist)<>'array' OR CASE WHEN jsonb_typeof(p_checklist)='array' THEN jsonb_array_length(p_checklist) ELSE 0 END NOT BETWEEN 1 AND 100
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_checklist)='array' THEN p_checklist ELSE '[]'::jsonb END) x
        WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'key','')) NOT BETWEEN 1 AND 80
          OR length(COALESCE(x->>'label','')) NOT BETWEEN 1 AND 300
          OR COALESCE(x->>'result','') NOT IN ('PASS','FAIL','NA'))
-     OR (p_test_result='LULUS' AND EXISTS (SELECT 1 FROM jsonb_array_elements(p_checklist) x WHERE x->>'result'='FAIL')) THEN
+     OR (p_test_result='LULUS' AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_checklist)='array' THEN p_checklist ELSE '[]'::jsonb END) x WHERE x->>'result'='FAIL')) THEN
     RAISE EXCEPTION 'FUNCTIONAL_TEST_INPUT_INVALID' USING ERRCODE='22023';
   END IF;
   SELECT e.facility_id INTO v_facility FROM public.equipment e WHERE e.id=p_equipment_id FOR UPDATE;
@@ -262,8 +262,8 @@ BEGIN
   IF p_reference_code IS NULL OR length(btrim(p_reference_code)) NOT BETWEEN 2 AND 50
      OR p_equipment_id IS NULL OR (p_trainer_name IS NOT NULL AND length(btrim(p_trainer_name))>200)
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
-     OR p_participants IS NULL OR jsonb_typeof(p_participants)<>'array' OR jsonb_array_length(p_participants) NOT BETWEEN 1 AND 100
-     OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_participants) x
+     OR p_participants IS NULL OR jsonb_typeof(p_participants)<>'array' OR CASE WHEN jsonb_typeof(p_participants)='array' THEN jsonb_array_length(p_participants) ELSE 0 END NOT BETWEEN 1 AND 100
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_participants)='array' THEN p_participants ELSE '[]'::jsonb END) x
        WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'name','')) NOT BETWEEN 1 AND 200
          OR (x ? 'role' AND length(COALESCE(x->>'role',''))>100)) THEN
     RAISE EXCEPTION 'TRAINING_INPUT_INVALID' USING ERRCODE='22023';
@@ -278,8 +278,8 @@ BEGIN
   IF (SELECT status FROM public.equipment WHERE id=p_equipment_id) NOT IN ('FUNCTIONAL_TEST','TRAINING') THEN
     RAISE EXCEPTION 'TRAINING_EQUIPMENT_STATE_INVALID' USING ERRCODE='23514';
   END IF;
-  IF (SELECT count(*) FROM jsonb_array_elements(p_participants) x) <>
-     (SELECT count(DISTINCT x->>'name') FROM jsonb_array_elements(p_participants) x) THEN
+  IF (SELECT count(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_participants)='array' THEN p_participants ELSE '[]'::jsonb END) x) <>
+     (SELECT count(DISTINCT x->>'name') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_participants)='array' THEN p_participants ELSE '[]'::jsonb END) x) THEN
     RAISE EXCEPTION 'TRAINING_PARTICIPANTS_DUPLICATE' USING ERRCODE='22023';
   END IF;
   INSERT INTO public.trainings(reference_code,equipment_id,facility_id,trainer_name,scheduled_date,status,notes,participants)
@@ -306,11 +306,11 @@ BEGIN
      OR (p_status IN ('LULUS','GAGAL') AND p_actual_date IS NULL)
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
      OR p_attendance IS NULL OR jsonb_typeof(p_attendance)<>'array'
-     OR jsonb_array_length(p_attendance)>100
-     OR jsonb_array_length(p_attendance) <> jsonb_array_length(v_row.participants)
-     OR (SELECT count(*) FROM jsonb_array_elements(p_attendance) x) <>
-        (SELECT count(DISTINCT x->>'name') FROM jsonb_array_elements(p_attendance) x)
-     OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_attendance) x
+     OR CASE WHEN jsonb_typeof(p_attendance)='array' THEN jsonb_array_length(p_attendance) ELSE 0 END>100
+     OR CASE WHEN jsonb_typeof(p_attendance)='array' THEN jsonb_array_length(p_attendance) ELSE 0 END <> jsonb_array_length(v_row.participants)
+     OR (SELECT count(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_attendance)='array' THEN p_attendance ELSE '[]'::jsonb END) x) <>
+        (SELECT count(DISTINCT x->>'name') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_attendance)='array' THEN p_attendance ELSE '[]'::jsonb END) x)
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_attendance)='array' THEN p_attendance ELSE '[]'::jsonb END) x
        WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'name','')) NOT BETWEEN 1 AND 200
          OR COALESCE(jsonb_typeof(x->'attended'),'')<>'boolean'
          OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_row.participants) p WHERE p->>'name'=x->>'name')) THEN
@@ -321,7 +321,7 @@ BEGIN
       AND fa.entity_id=p_training_id AND fa.bucket='training-docs'
       AND fa.object_path=p_training_doc_object_path AND fa.size_bytes BETWEEN 1 AND 5242880
   ) THEN RAISE EXCEPTION 'TRAINING_EVIDENCE_INVALID' USING ERRCODE='23514'; END IF;
-  IF p_status='LULUS' AND EXISTS (SELECT 1 FROM jsonb_array_elements(p_attendance) x WHERE x->>'attended'='false') THEN
+  IF p_status='LULUS' AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_attendance)='array' THEN p_attendance ELSE '[]'::jsonb END) x WHERE x->>'attended'='false') THEN
     RAISE EXCEPTION 'TRAINING_PASS_REQUIRES_FULL_ATTENDANCE' USING ERRCODE='23514';
   END IF;
   UPDATE public.trainings SET actual_date=p_actual_date,status=p_status,
