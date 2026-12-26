@@ -12,7 +12,7 @@ export default defineEventHandler(async(event)=>{
  const supabase=createSupabaseServerClient(event)
  const {data,error,count}=await supabase.from('ticket_messages').select('id,ticket_id,sender_id,message,attachment_object_path,created_at',{count:'exact'}).eq('ticket_id',id).order('created_at',{ascending:true}).order('id',{ascending:true}).range((page-1)*pageSize,page*pageSize-1)
  if(error)fail(event,503,'DEPENDENCY_UNAVAILABLE','Pesan tiket tidak dapat dimuat.')
- const {data:files,fileError}=await supabase.from('file_attachments').select('id,object_path,file_name,mime_type,size_bytes').eq('entity_type','TICKET').eq('entity_id',id)
+ const {data:files,error:fileError}=await supabase.from('file_attachments').select('id,object_path,file_name,mime_type,size_bytes').eq('entity_type','TICKET').eq('entity_id',id)
  if(fileError)fail(event,503,'DEPENDENCY_UNAVAILABLE','Lampiran tiket tidak dapat dimuat.')
  const items=(data||[]).map(row=>({...row,attachment_file:(files||[]).find(f=>f.object_path===row.attachment_object_path)||null}))
  const total=count??0
