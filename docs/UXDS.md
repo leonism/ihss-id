@@ -113,7 +113,7 @@ Critical offline workflows: **Laporan Kendala creation** and **Preventive Mainte
 | List pages | Show last cached data with timestamp/stale indicator. | Stale-while-revalidate when online. |
 | Auth | Valid local session may open app shell; protected requests require valid server auth on reconnect. | Silent refresh where possible; redirect to login if expired. |
 
-Offline UI indicators: sticky offline banner, queued-item badge/count, stale-data banner, disabled online-only actions with explanation.
+Offline UI indicators: sticky offline banner, stale-data banner and disabled online-only actions with explanation. Queued-item badge/count is shown only when an approved queue is implemented.
 
 # 7. UX QA Checklist
 
