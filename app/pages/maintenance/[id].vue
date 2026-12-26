@@ -41,7 +41,7 @@ async function uploadProof(){
  return proofFileId.value
 }
 async function completeMaintenance(){
- if(busy.value||!schedule.value||schedule.value.status!=='BELUM_SELESAI'||!proofFile.value&&!proofFileId.value)return
+ if(busy.value||!isOnline.value||!schedule.value||schedule.value.status!=='BELUM_SELESAI'||!proofFile.value&&!proofFileId.value)return
  if(checklist.value.some(x=>!x.label.trim()||(x.result==='FLAGGED'&&!(x.notes||'').trim()))){error.value='Lengkapi setiap item checklist dan catatan untuk item yang ditandai.';return}
  if(!completionKey.value)completionKey.value=crypto.randomUUID()
  busy.value=true;error.value='';success.value=''
