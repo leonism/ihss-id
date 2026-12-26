@@ -10,7 +10,7 @@ Three immutable SQL helpers were flagged because their function-level search_pat
 - storage_entity_id(text)
 - storage_entity_type(text)
 
-Their bodies use only PostgreSQL built-ins, casts and operators; they do not resolve application tables or user-defined functions. Migration 20261226030203 pins each to an empty search_path. pgTAP verifies the configuration and canonical helper behavior.
+Their bodies use only PostgreSQL built-ins, casts and operators; they do not resolve application tables or user-defined functions. Migration 20261226121247 pins each to an empty search_path. pgTAP verifies the configuration and canonical helper behavior.
 
 ## Authenticated SECURITY DEFINER RPC warnings
 
