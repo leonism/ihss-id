@@ -14,9 +14,39 @@ SELECT ok(NOT has_table_privilege('authenticated','public.handovers','INSERT'),
 SELECT ok(NOT has_table_privilege('authenticated','public.handovers','UPDATE'),
   'authenticated cannot complete handovers directly');
 
-SELECT ok(NOT private.latest_verified_functional_test_pass('a0000000-0000-0000-0000-000000000009'::uuid),
+-- Explicit legacy-shaped rows: pass status and path alone must not satisfy
+-- commissioning when the required checklist/attendance and registered evidence
+-- metadata are absent. Keep these fixtures isolated to this rollback-only test.
+INSERT INTO public.functional_tests (
+  reference_code, equipment_id, facility_id, technician_id,
+  actual_installation_date, installation_result, actual_test_date,
+  test_result, test_doc_object_path, verified_by, verified_at
+) VALUES (
+  'LEGACY-UF-NO-EVIDENCE',
+  'a0000000-0000-0000-0000-000000000012',
+  '20000000-0000-0000-0000-000000000006',
+  'a1000000-0000-0000-0000-000000000003',
+  CURRENT_DATE - 2, 'LULUS', CURRENT_DATE - 1,
+  'LULUS', 'legacy/unregistered-functional-test.pdf',
+  'a1000000-0000-0000-0000-000000000005', now()
+);
+
+INSERT INTO public.trainings (
+  reference_code, equipment_id, facility_id, trainer_name,
+  scheduled_date, actual_date, status, training_doc_object_path,
+  verified_by, verified_at
+) VALUES (
+  'LEGACY-TRAINING-NO-EVIDENCE',
+  'a0000000-0000-0000-0000-000000000012',
+  '20000000-0000-0000-0000-000000000006',
+  'Legacy UAT Trainer', CURRENT_DATE - 2, CURRENT_DATE - 1,
+  'LULUS', 'legacy/unregistered-training.pdf',
+  'a1000000-0000-0000-0000-000000000005', now()
+);
+
+SELECT ok(NOT private.latest_verified_functional_test_pass('a0000000-0000-0000-0000-000000000012'::uuid),
   'legacy functional test without checklist and registered evidence cannot satisfy commissioning');
-SELECT ok(NOT private.latest_verified_training_pass('a0000000-0000-0000-0000-000000000009'::uuid),
+SELECT ok(NOT private.latest_verified_training_pass('a0000000-0000-0000-0000-000000000012'::uuid),
   'legacy training without participants, attendance and registered evidence cannot satisfy commissioning');
 
 SELECT ok(has_function_privilege('authenticated','public.record_functional_test(text,uuid,date,public.test_result,text,text,jsonb)','EXECUTE'),
