@@ -23,7 +23,7 @@ SELECT ok(EXISTS (
 SELECT ok(NOT EXISTS (
   SELECT 1 FROM pg_policies
   WHERE schemaname='public' AND tablename='maintenance_schedules'
-    AND policyname IN ('pm_insert','pm_update')
+    AND policyname IN ('pm_insert','pm_update','pm_delete')
 ), 'direct PM write policies are removed');
 SELECT ok(EXISTS (
   SELECT 1 FROM pg_indexes
