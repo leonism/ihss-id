@@ -10,6 +10,7 @@ const canRead=computed(()=>session.value?.permissions.includes('pm.read')===true
 const canComplete=computed(()=>session.value?.permissions.includes('pm.complete')===true)
 const schedule=ref<Schedule|null>(null),loading=ref(true),refreshing=ref(false),stale=ref(false),busy=ref(false)
 const error=ref(''),success=ref('')
+const nextSchedule=ref<{id:string;counter:number;due_date:string}|null>(null)
 const actualDate=ref(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'}))
 const overallNotes=ref(''),proofFile=ref<File|null>(null),proofFileId=ref('')
 const checklist=ref<ChecklistItem[]>([{key:'inspection-1',label:'',result:'PASS'}])
@@ -47,12 +48,19 @@ async function completeMaintenance(){
   if(!fileId)throw new Error('Missing PM proof')
   const body={actual_date:actualDate.value,proof_file_id:fileId,checklist:checklist.value.map(x=>({key:x.key,label:x.label.trim(),result:x.result,...(x.notes?.trim()?{notes:x.notes.trim()}:{})})),notes:overallNotes.value.trim()||null}
   const r=await $fetch<CompletionResponse>('/api/v1/maintenance-schedules/'+id+'/completion',{method:'POST',headers:{'x-csrf-token':csrf.value||'','Idempotency-Key':completionKey.value},body,retry:0})
+  nextSchedule.value=r.data.next_schedule
   success.value='Pemeliharaan selesai dan jadwal berikutnya telah dibuat. / Maintenance completed and the next cycle was generated.'
   completionKey.value='';uploadKey.value='';proofFileId.value='';proofFile.value=null
   await load()
-  if(r.data?.next_schedule)success.value+=' · Next cycle #'+r.data.next_schedule.counter
- }catch{
-  error.value='Hasil penyelesaian belum dapat dipastikan. Gunakan kembali file dan data yang sama, jangan mengunggah bukti baru. / Completion outcome is uncertain. Retry with the same file and values; do not upload a replacement.'
+ }catch(err:any){
+  const status=Number(err?.statusCode||err?.status||0)
+  const message=err?.data?.error?.message||err?.data?.message
+  if(status>=400&&status<500){
+   error.value=message||'Permintaan tidak dapat diproses. Periksa data, bukti dan izin Anda. / Request rejected. Check the data, proof and permissions.'
+   if(status===409)await load()
+  }else{
+   error.value='Hasil penyelesaian belum dapat dipastikan. Gunakan kembali file dan data yang sama, jangan mengunggah bukti baru. / Completion outcome is uncertain. Retry with the same file and values; do not upload a replacement.'
+  }
  }finally{busy.value=false}
 }
 async function downloadFile(fileId:string){
@@ -60,7 +68,7 @@ async function downloadFile(fileId:string){
  catch{error.value='File tidak dapat diunduh. / File could not be downloaded.'}
 }
 function isOverdue(){return !!schedule.value&&schedule.value.status==='BELUM_SELESAI'&&schedule.value.due_date<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})}
-watch([actualDate,overallNotes,checklist,proofFileId],()=>{if(!busy.value)completionKey.value=''},{deep:true})
+watch([actualDate,overallNotes,checklist,proofFileId,proofFile],()=>{if(!busy.value)completionKey.value=''},{deep:true})
 watch(canRead,(allowed)=>{if(allowed&&!schedule.value)load()},{immediate:true})
 </script>
 <template>
@@ -69,7 +77,7 @@ watch(canRead,(allowed)=>{if(allowed&&!schedule.value)load()},{immediate:true})
  <p v-if="!canRead" role="alert" class="rounded-xl border bg-background p-5">Anda tidak memiliki izin melihat PM. / You cannot view preventive maintenance.</p>
  <template v-else>
   <p v-if="error" role="alert" class="rounded-lg border border-destructive/40 p-3 text-sm">{{error}}</p>
-  <p v-if="success" role="status" class="rounded-lg border p-3 text-sm">{{success}}</p>
+  <p v-if="success" role="status" class="rounded-lg border p-3 text-sm">{{success}} <NuxtLink v-if="nextSchedule" :to="'/maintenance/'+nextSchedule.id" class="underline">Jadwal berikutnya #{{nextSchedule.counter}} · {{nextSchedule.due_date}}</NuxtLink></p>
   <p v-if="stale" class="rounded-lg border p-3 text-sm">Menampilkan data terakhir yang berhasil dimuat. / Showing the last successfully loaded data.</p>
   <div v-if="loading" class="rounded-xl border bg-background p-6 text-sm">Memuat… / Loading…</div>
   <template v-else-if="schedule">
