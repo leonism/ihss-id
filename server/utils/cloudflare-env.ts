@@ -9,6 +9,9 @@ export type CloudflareRuntimeEnv = {
   SUPABASE_SECRET_KEY?: string
   IHSS_RATE_LIMITER?: RateLimitService
   IHSS_RATE_LIMIT_HMAC_SECRET?: string
+  // Backward-compatible alias for Cloudflare dashboard values created with Nuxt's
+  // private runtime-config naming convention.
+  NUXT_IHSS_RATE_LIMIT_HMAC_SECRET?: string
 }
 
 export function getCloudflareContext(event: H3Event): { env?: CloudflareRuntimeEnv } | undefined {
@@ -19,9 +22,12 @@ export function getRateLimitHmacSecret(event: H3Event): string | undefined {
   const cloudflare = getCloudflareContext(event)
 
   // In Cloudflare, the request-scoped Worker secret is the sole source of truth.
-  // If a Cloudflare context exists but the binding is missing, fail closed.
+  // Accept the Nuxt-prefixed alias as well because Cloudflare dashboard secrets
+  // are sometimes created using the runtime-config environment variable name.
+  // If a Cloudflare context exists but neither binding is present, fail closed.
   if (cloudflare) {
     const secret = cloudflare.env?.IHSS_RATE_LIMIT_HMAC_SECRET
+      || cloudflare.env?.NUXT_IHSS_RATE_LIMIT_HMAC_SECRET
     return typeof secret === 'string' && secret.length > 0 ? secret : undefined
   }
 
