@@ -14,7 +14,7 @@ export default defineEventHandler(async(event)=>{
  const [equipment,facility,downtime]=await Promise.all([
   supabase.from('equipment').select('id,serial_number,product_name,status,facility_id').eq('id',ticket.equipment_id).maybeSingle(),
   supabase.from('facilities').select('id,name,facility_code,address').eq('id',ticket.facility_id).maybeSingle(),
-  supabase.from('downtime_records').select('id,record_code,status,trigger_type,resolve_date,resolved_hours,created_at').eq('ticket_id',id).order('created_at',{ascending:false}),
+  supabase.from('downtime_records').select('id,record_code,status,trigger_type,resolve_date,resolved_hours,created_at') .eq('equipment_id',ticket.equipment_id).order('created_at',{ascending:false}),
  ])
  if(equipment.error||facility.error||downtime.error)fail(event,503,'DEPENDENCY_UNAVAILABLE','Ringkasan tiket tidak dapat dimuat.')
  setHeader(event,'Cache-Control','private, no-store, max-age=0')
