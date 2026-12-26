@@ -212,6 +212,9 @@ BEGIN
     AND fa.entity_id=p_schedule_id
     AND fa.bucket='pm-proofs'
     AND fa.uploaded_by=v_actor
+    AND fa.is_current IS TRUE
+    AND fa.checksum_sha256 IS NOT NULL
+    AND length(fa.checksum_sha256)=64
     AND fa.mime_type IN ('application/pdf','image/jpeg','image/png')
     AND fa.size_bytes BETWEEN 1 AND 5242880;
   IF NOT FOUND THEN
