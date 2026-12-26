@@ -5,6 +5,8 @@ on:
     branches:
       - dev
       - codex/cloudflare-staging-isolation
+      # Temporary pre-merge validation branch; remove after PR #65 is merged.
+      - codex/phase-4e-02-operational-dashboard
     paths:
       - '**'
 
@@ -103,4 +105,17 @@ jobs:
             exit 1
           fi
 
-          echo "Staging health, readiness, and unauthenticated session checks passed."
+          login_status="$(curl --silent --show-error --max-time 15 --output /tmp/ihss-login.html --write-out '%{http_code}' "$STAGING_URL/login")"
+          if [ "$login_status" != "200" ]; then
+            echo "Expected staging login page HTTP 200, got $login_status" >&2
+            exit 1
+          fi
+
+          dashboard_status="$(curl --silent --show-error --max-time 15 --output /tmp/ihss-dashboard.html --dump-header /tmp/ihss-dashboard.headers --write-out '%{http_code}' "$STAGING_URL/dashboard")"
+          if [ "$dashboard_status" != "302" ] || ! grep -Eiq '^location: (https://[^/]+)?/login' /tmp/ihss-dashboard.headers; then
+            echo "Expected unauthenticated dashboard navigation to redirect to /login (HTTP 302); got $dashboard_status" >&2
+            cat /tmp/ihss-dashboard.headers
+            exit 1
+          fi
+
+          echo "Staging health, readiness, login UI, protected dashboard redirect, and unauthenticated session checks passed."
