@@ -28,6 +28,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_pm_one_open_schedule_per_equipment
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.maintenance_schedules FROM authenticated;
 DROP POLICY IF EXISTS pm_insert ON public.maintenance_schedules;
 DROP POLICY IF EXISTS pm_update ON public.maintenance_schedules;
+DROP POLICY IF EXISTS pm_delete ON public.maintenance_schedules;
 
 CREATE OR REPLACE FUNCTION public.complete_pm_cycle()
 RETURNS TRIGGER
