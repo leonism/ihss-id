@@ -99,6 +99,6 @@ describe('notification center page', () => {
     await flush()
     await clickText(root, 'Refresh')
     expect(root.textContent).toContain('Tiket baru / New ticket')
-    expect(root.textContent).toContain('Data terakhir yang berhasil dimuat')
+    expect(root.textContent).toContain('Menampilkan data terakhir yang berhasil dimuat')
   })
 })
