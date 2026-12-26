@@ -1,7 +1,7 @@
-import { requireCsrf } from '../../../../../utils/auth-contract'
-import { requireIdentity } from '../../../../../utils/identity'
-import { requirePermission } from '../../../../../utils/rbac'
-import { commissioningRpc, requireCommissioningUuid } from '../../../../../utils/commissioning'
+import { requireCsrf } from '../../../../utils/auth-contract'
+import { requireIdentity } from '../../../../utils/identity'
+import { requirePermission } from '../../../../utils/rbac'
+import { commissioningRpc, requireCommissioningUuid } from '../../../../utils/commissioning'
 
 export default defineEventHandler(async (event) => {
   const identity = await requireIdentity(event)
