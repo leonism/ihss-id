@@ -36,26 +36,28 @@ export default defineNuxtConfig({
     cloudflare: {
       deployConfig: true,
       nodeCompat: true,
-      ...(isStagingDeployment
-        ? {
-            // Nitro merges this with the root Wrangler config. These staging
-            // values override the production defaults only for staging builds.
-            wrangler: {
+      // Keep the service binding in one source of truth. Nitro concatenates
+      // arrays while merging cloudflare.wrangler with the root Wrangler file,
+      // so declaring services in both places duplicates the production binding
+      // in staging output. The root Wrangler config intentionally has no services.
+      wrangler: {
+        ...(isStagingDeployment
+          ? {
               name: 'ihss-id-staging',
               vars: {
                 NUXT_PUBLIC_APP_ENV: 'staging',
                 NUXT_PUBLIC_APP_URL: 'https://ihss-id-staging.gerryleonugroho.workers.dev',
                 NUXT_PUBLIC_SUPABASE_URL: 'https://wkrtnuovjgvwjctuilnh.supabase.co',
               },
-              services: [
-                {
-                  binding: 'IHSS_RATE_LIMITER',
-                  service: 'ihss-rate-limiter-staging',
-                },
-              ],
-            },
-          }
-        : {}),
+            }
+          : {}),
+        services: [
+          {
+            binding: 'IHSS_RATE_LIMITER',
+            service: isStagingDeployment ? 'ihss-rate-limiter-staging' : 'ihss-rate-limiter',
+          },
+        ],
+      },
     },
     routeRules: {
       '/**': {
