@@ -7,6 +7,8 @@ on:
       - codex/cloudflare-staging-isolation
       # Temporary pre-merge validation branch; remove after PR #65 is merged.
       - codex/phase-4e-02-operational-dashboard
+      # Temporary pre-merge validation branch; remove after PR #66 is merged.
+      - codex/security-pin-storage-helper-search-path
     paths:
       - '**'
 
