@@ -60,6 +60,7 @@ async function downloadFile(fileId:string){
  catch{error.value='File tidak dapat diunduh. / File could not be downloaded.'}
 }
 function isOverdue(){return !!schedule.value&&schedule.value.status==='BELUM_SELESAI'&&schedule.value.due_date<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})}
+watch([actualDate,overallNotes,checklist,proofFileId],()=>{if(!busy.value)completionKey.value=''},{deep:true})
 onMounted(load)
 </script>
 <template>
