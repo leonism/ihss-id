@@ -368,8 +368,7 @@ AS $$
 DECLARE v_unresolved integer;
 BEGIN
   IF NEW.status='SELESAI' AND OLD.status='ON_PROGRESS' THEN
-    -- Serialize resolutions for the same asset to avoid concurrent final
-    -- ticket closures both observing the other's uncommitted row.
+    -- Serialize resolutions for the same asset before checking other tickets.
     PERFORM 1 FROM public.equipment WHERE id=NEW.equipment_id FOR UPDATE;
 
     SELECT count(*) INTO v_unresolved
@@ -377,11 +376,16 @@ BEGIN
     WHERE t.equipment_id=NEW.equipment_id
       AND t.id<>NEW.id
       AND t.status IN ('PENDING','ON_PROGRESS');
+
+    -- A shared outage remains open until every ticket for this equipment is
+    -- resolved. Do not close the downtime row for the first resolved ticket.
     IF v_unresolved=0 THEN
       UPDATE public.downtime_records
-      SET status='RESOLVED',resolve_date=CURRENT_DATE,
+      SET status='RESOLVED',
+          resolve_date=CURRENT_DATE,
           resolved_hours=ROUND(EXTRACT(EPOCH FROM (now()-created_at))/3600.0,2)
       WHERE equipment_id=NEW.equipment_id AND status='ON_PROGRESS';
+
       IF NOT EXISTS (
         SELECT 1 FROM public.downtime_records d
         WHERE d.equipment_id=NEW.equipment_id AND d.status='ON_PROGRESS'
