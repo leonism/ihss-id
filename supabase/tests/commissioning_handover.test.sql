@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(20);
+SELECT plan(23);
 
 SELECT ok(NOT has_table_privilege('authenticated','public.functional_tests','INSERT'),
   'authenticated cannot create functional test attempts directly');
@@ -47,6 +47,16 @@ SELECT ok(EXISTS (
    WHERE n.nspname='public' AND p.proname='complete_handover'
      AND p.prosecdef AND p.proconfig @> ARRAY['search_path=""']
 ), 'handover completion is SECURITY DEFINER with an empty pinned search_path');
+
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000002';
+SET LOCAL request.jwt.claim.role = 'authenticated';
+SELECT throws_ok($sql$ SELECT * FROM public.verify_functional_test('d0000000-0000-0000-0000-000000000099'::uuid) $sql$,
+  '42501', NULL, 'Facility Admin cannot verify a functional test');
+SELECT throws_ok($sql$ SELECT * FROM public.create_handover('HANDOVER-FORBIDDEN', 'a0000000-0000-0000-0000-000000000014'::uuid) $sql$,
+  '42501', NULL, 'Facility Admin cannot create a handover');
+SELECT throws_ok($sql$ SELECT * FROM public.complete_handover('d0000000-0000-0000-0000-000000000099'::uuid, 'a', 'b', 'c') $sql$,
+  '42501', NULL, 'Facility Admin cannot complete a handover');
 
 SELECT * FROM finish();
 ROLLBACK;
