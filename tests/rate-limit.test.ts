@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getRateLimitHmacSecret } from '../server/utils/cloudflare-env'
 import { getTrustedClientIp, hashRateLimitKey } from '../server/utils/rate-limit'
 
 const SECRET = 'local-test-secret-that-is-at-least-32-characters'
@@ -6,6 +7,37 @@ const OTHER = 'different-test-secret-that-is-also-32-characters'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('getRateLimitHmacSecret', () => {
+  it('reads the canonical Cloudflare secret binding', () => {
+    const event = { context: { cloudflare: { env: { IHSS_RATE_LIMIT_HMAC_SECRET: SECRET } } } } as any
+    expect(getRateLimitHmacSecret(event)).toBe(SECRET)
+  })
+
+  it('accepts the Nuxt-prefixed Cloudflare secret binding alias', () => {
+    const event = { context: { cloudflare: { env: { NUXT_IHSS_RATE_LIMIT_HMAC_SECRET: SECRET } } } } as any
+    expect(getRateLimitHmacSecret(event)).toBe(SECRET)
+  })
+
+  it('prefers the canonical binding when both names are present', () => {
+    const event = {
+      context: {
+        cloudflare: {
+          env: {
+            IHSS_RATE_LIMIT_HMAC_SECRET: SECRET,
+            NUXT_IHSS_RATE_LIMIT_HMAC_SECRET: OTHER,
+          },
+        },
+      },
+    } as any
+    expect(getRateLimitHmacSecret(event)).toBe(SECRET)
+  })
+
+  it('fails closed in Cloudflare when neither binding exists', () => {
+    const event = { context: { cloudflare: { env: {} } } } as any
+    expect(getRateLimitHmacSecret(event)).toBeUndefined()
+  })
 })
 
 describe('hashRateLimitKey', () => {

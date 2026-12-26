@@ -1,0 +1,106 @@
+name: Staging deploy
+
+on:
+  push:
+    branches:
+      - dev
+      - codex/cloudflare-staging-isolation
+    paths:
+      - '**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ihss-id-staging-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Build, deploy, and smoke-test isolated staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test
+
+      - name: Build isolated staging Worker
+        run: IHSS_DEPLOY_ENV=staging npm run build
+
+      - name: Assert staging-only deployment target
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          const config = JSON.parse(readFileSync('.output/server/wrangler.json', 'utf8'))
+          assert.equal(config.name, 'ihss-id-staging')
+          assert.equal(config.vars?.NUXT_PUBLIC_APP_ENV, 'staging')
+          assert.equal(config.vars?.NUXT_PUBLIC_APP_URL, 'https://ihss-id-staging.gerryleonugroho.workers.dev')
+          assert.equal(config.vars?.NUXT_PUBLIC_SUPABASE_URL, 'https://wkrtnuovjgvwjctuilnh.supabase.co')
+          assert.equal(config.vars?.NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, 'sb_publishable_jzur35JRwk-BssbthmES6Q_tGqxRipE')
+          assert.ok(config.services?.some((binding) =>
+            binding.binding === 'IHSS_RATE_LIMITER' && binding.service === 'ihss-rate-limiter-staging'
+          ))
+          assert.ok(!config.services?.some((binding) => binding.service === 'ihss-rate-limiter'))
+          assert.ok(config.migrations?.some((migration) =>
+            migration.tag === 'v1' && migration.new_sqlite_classes?.includes('RateLimitCounter')
+          ))
+          assert.ok(config.migrations?.some((migration) =>
+            migration.tag === 'v2' && migration.deleted_classes?.includes('RateLimitCounter')
+          ))
+          console.log('Verified isolated staging Worker, Supabase project, and rate-limiter binding.')
+          NODE
+
+      - name: Deploy staging Worker only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '281c94c282b3dbbc3feaaf8705972800'
+        run: npx wrangler deploy --config .output/server/wrangler.json --keep-vars
+
+      - name: Verify staging health and runtime readiness
+        env:
+          STAGING_URL: https://ihss-id-staging.gerryleonugroho.workers.dev
+        run: |
+          set -euo pipefail
+
+          health_status="$(curl --silent --show-error --max-time 15 --output /tmp/ihss-health.json --write-out '%{http_code}' "$STAGING_URL/api/health")"
+          test "$health_status" = "200"
+          node --input-type=module -e "import fs from 'node:fs'; const x=JSON.parse(fs.readFileSync('/tmp/ihss-health.json','utf8')); if(x.status!=='ok') process.exit(1)"
+
+          ready_status="000"
+          for attempt in $(seq 1 18); do
+            ready_status="$(curl --silent --show-error --max-time 15 --output /tmp/ihss-ready.json --write-out '%{http_code}' "$STAGING_URL/api/ready" || true)"
+            if [ "$ready_status" = "200" ]; then break; fi
+            sleep 5
+          done
+          if [ "$ready_status" != "200" ]; then
+            cat /tmp/ihss-ready.json || true
+            echo "Staging readiness failed with HTTP $ready_status" >&2
+            exit 1
+          fi
+          node --input-type=module -e "import fs from 'node:fs'; const x=JSON.parse(fs.readFileSync('/tmp/ihss-ready.json','utf8')); if(x.status!=='ready') process.exit(1)"
+
+          session_status="$(curl --silent --show-error --max-time 15 --output /tmp/ihss-session.json --write-out '%{http_code}' "$STAGING_URL/api/v1/auth/session")"
+          if [ "$session_status" != "401" ]; then
+            cat /tmp/ihss-session.json
+            echo "Expected unauthenticated session check to return HTTP 401, got $session_status" >&2
+            exit 1
+          fi
+
+          echo "Staging health, readiness, and unauthenticated session checks passed."

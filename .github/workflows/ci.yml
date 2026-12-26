@@ -64,6 +64,46 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Verify production Wrangler output remains isolated
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          const config = JSON.parse(readFileSync('.output/server/wrangler.json', 'utf8'))
+          assert.equal(config.name, 'ihss')
+          assert.equal(config.vars?.NUXT_PUBLIC_APP_ENV, 'production')
+          assert.ok(config.services?.some((binding) =>
+            binding.binding === 'IHSS_RATE_LIMITER' && binding.service === 'ihss-rate-limiter'
+          ))
+          console.log('Production Wrangler config is unchanged and targets only the production Worker.')
+          NODE
+
+      - name: Build staging Worker configuration
+        run: IHSS_DEPLOY_ENV=staging npm run build
+
+      - name: Verify generated staging Wrangler output
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          const config = JSON.parse(readFileSync('.output/server/wrangler.json', 'utf8'))
+          assert.equal(config.name, 'ihss-id-staging')
+          assert.equal(config.vars?.NUXT_PUBLIC_APP_ENV, 'staging')
+          assert.equal(config.vars?.NUXT_PUBLIC_APP_URL, 'https://ihss-id-staging.gerryleonugroho.workers.dev')
+          assert.equal(config.vars?.NUXT_PUBLIC_SUPABASE_URL, 'https://wkrtnuovjgvwjctuilnh.supabase.co')
+          assert.ok(config.services?.some((binding) =>
+            binding.binding === 'IHSS_RATE_LIMITER' && binding.service === 'ihss-rate-limiter-staging'
+          ))
+          assert.ok(!config.services?.some((binding) => binding.service === 'ihss-rate-limiter'))
+          assert.ok(config.migrations?.some((migration) =>
+            migration.tag === 'v1' && migration.new_sqlite_classes?.includes('RateLimitCounter')
+          ))
+          assert.ok(config.migrations?.some((migration) =>
+            migration.tag === 'v2' && migration.deleted_classes?.includes('RateLimitCounter')
+          ))
+          console.log('Generated staging Wrangler config targets only the isolated staging Worker, Supabase project, and rate limiter, and cleans up the accidental app-worker Durable Object binding.')
+          NODE
+
       - name: Worker config validation and dry-run
         run: npm run test:worker
 
