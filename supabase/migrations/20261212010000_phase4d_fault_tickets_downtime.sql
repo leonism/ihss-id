@@ -169,7 +169,7 @@ BEGIN
      OR private.current_role_name() NOT IN ('PLATFORM_ADMIN','FACILITY_ADMIN') THEN
     RAISE EXCEPTION 'TICKET_CREATE_FORBIDDEN' USING ERRCODE='42501';
   END IF;
-  IF p_equipment_id IS NULL OR p_facility_id IS NULL
+  IF p_equipment_id IS NULL OR p_facility_id IS NULL OR p_fault_type IS NULL
      OR p_fault_type NOT IN ('HARDWARE','SOFTWARE','POWER_BATTERY','OTHER')
      OR length(btrim(COALESCE(p_description,''))) NOT BETWEEN 10 AND 2000
      OR length(btrim(COALESCE(p_admin_name,''))) NOT BETWEEN 1 AND 200
@@ -283,7 +283,7 @@ BEGIN
   IF NOT private.is_active_app_user() OR NOT private.is_platform_admin() THEN
     RAISE EXCEPTION 'TICKET_PROGRESS_FORBIDDEN' USING ERRCODE='42501';
   END IF;
-  IF p_follow_up_action NOT IN ('SERVICE','RETURN','DISKUSI') THEN
+  IF p_follow_up_action IS NULL OR p_follow_up_action NOT IN ('SERVICE','RETURN','DISKUSI') THEN
     RAISE EXCEPTION 'TICKET_FOLLOWUP_REQUIRED' USING ERRCODE='22023';
   END IF;
   SELECT * INTO v_row FROM public.fault_tickets WHERE id=p_ticket_id FOR UPDATE;
