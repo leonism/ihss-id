@@ -412,9 +412,9 @@ BEGIN
      OR (SELECT count(DISTINCT x) FROM unnest(ARRAY[p_sttb_object_path,p_basto_object_path,p_ba_aspak_object_path]) x)<>3 THEN
     RAISE EXCEPTION 'HANDOVER_DOCUMENTS_REQUIRED' USING ERRCODE='23514';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_sttb_object_path AND f.size_bytes BETWEEN 1 AND 5242880)
-     OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_basto_object_path AND f.size_bytes BETWEEN 1 AND 5242880)
-     OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_ba_aspak_object_path AND f.size_bytes BETWEEN 1 AND 5242880) THEN
+  IF NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_sttb_object_path AND left(f.file_name,6)='STTB__' AND f.size_bytes BETWEEN 1 AND 5242880)
+     OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_basto_object_path AND left(f.file_name,7)='BASTO__' AND f.size_bytes BETWEEN 1 AND 5242880)
+     OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_ba_aspak_object_path AND left(f.file_name,10)='BA_ASPAK__' AND f.size_bytes BETWEEN 1 AND 5242880) THEN
     RAISE EXCEPTION 'HANDOVER_DOCUMENT_EVIDENCE_INVALID' USING ERRCODE='23514';
   END IF;
   UPDATE public.handovers SET status='SELESAI',sttb_object_path=p_sttb_object_path,
