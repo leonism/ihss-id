@@ -797,7 +797,8 @@ Module: PRD N.9. Permissions: `ticket.read`, `ticket.create`, `ticket.message`, 
 - **Success:** `201` + message.
 - **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `400 VALIDATION_ERROR`.
 - **Audit:** one `CREATE` on `ticket_messages`; `TICKET_MESSAGE_POSTED` labels that row.
-- **Acceptance:** thread is chronological; no endpoint updates or deletes a message; the counterparty is notified once.
+- **Side effects:** notification fan-out is deferred to Phase 4E; no message notification is claimed by this endpoint.
+- **Acceptance:** thread is chronological; no endpoint updates or deletes a message.
 
 ### I6 `POST /fault-tickets/{id}/follow-up`
 
@@ -806,7 +807,7 @@ Module: PRD N.9. Permissions: `ticket.read`, `ticket.create`, `ticket.message`, 
 - **Errors:** `409 INVALID_TRANSITION`, `422 BUSINESS_RULE_VIOLATION`, `403 FORBIDDEN`.
 - **Audit:** `STATUS_CHANGE` on `fault_tickets`; `TICKET_FOLLOWUP_ASSIGNED` labels that row.
 - **Side effects (triggers):** `open_ticket_downtime` inserts one `downtime_records` row (`ON_PROGRESS`) and sets equipment `ACTIVE → DOWNTIME`. Duplicate active downtime is suppressed by the partial unique index. SLA escalation jobs remain deferred until OD-06 runtime ownership is approved.
-- **Acceptance:** progress without a follow-up action is rejected; two tickets for the same equipment produce one active downtime; the facility is notified.
+- **Acceptance:** progress without a follow-up action is rejected; OTHER requires registered evidence; two tickets for the same equipment produce one active downtime; notifications are deferred to Phase 4E.
 
 ### I7 `POST /fault-tickets/{id}/resolve`
 
@@ -814,7 +815,7 @@ Module: PRD N.9. Permissions: `ticket.read`, `ticket.create`, `ticket.message`, 
 - **Success:** `200` + ticket with `status: "SELESAI"` and `resolved_at`.
 - **Errors:** `422 BUSINESS_RULE_VIOLATION`, `409 INVALID_TRANSITION`.
 - **Audit:** `STATUS_CHANGE` on `fault_tickets` and on `downtime_records` from the trigger; `TICKET_RESOLVED` and `DOWNTIME_RESOLVED` label those rows.
-- **Side effects (trigger `close_ticket_downtime`):** downtime becomes `RESOLVED` with `resolve_date` and `resolved_hours` only when no other pending/on-progress ticket remains; equipment returns to `ACTIVE` only when no open downtime remains.
+- **Side effects (trigger `close_ticket_downtime`):** downtime becomes `RESOLVED` with `resolve_date` and `resolved_hours` only when no other pending/on-progress ticket remains; equipment returns to `ACTIVE` only when no open downtime remains. Notification fan-out is deferred to Phase 4E.
 - **Acceptance:** resolution without BA is rejected; reopen is impossible in v1; the second ticket does not close downtime early.
 
 ## 10.J Downtime Monitoring
