@@ -44,7 +44,6 @@ function referenceHref(row: NotificationRow): string | null {
     DISTRIBUTION: '/distributions/',
     HANDOVER: '/handovers/',
     TRAINING: '/trainings/',
-    UJI_FUNGSI: '/functional-tests/',
   }
   const route = routes[row.reference_type]
   return route ? route + row.reference_id : null
