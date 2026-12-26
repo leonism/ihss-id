@@ -8,12 +8,13 @@ export default defineEventHandler(async (event) => {
   requirePermission(identity, 'training.schedule')
   requireCsrf(event)
   const body = await readBody(event).catch(() => null) as Record<string, unknown> | null
-  const allowed = ['reference_code','equipment_id','trainer_name','scheduled_date','notes']
+  const allowed = ['reference_code','equipment_id','trainer_name','scheduled_date','notes','participants']
   if (!body || Object.keys(body).some(k => !allowed.includes(k))
     || typeof body.reference_code !== 'string' || typeof body.equipment_id !== 'string'
     || (body.trainer_name !== undefined && typeof body.trainer_name !== 'string')
     || (body.scheduled_date !== undefined && typeof body.scheduled_date !== 'string')
-    || (body.notes !== undefined && typeof body.notes !== 'string')) {
+    || (body.notes !== undefined && typeof body.notes !== 'string')
+    || (body.participants !== undefined && (!Array.isArray(body.participants) || body.participants.length > 100))) {
     fail(event, 400, 'VALIDATION_ERROR', 'Data jadwal pelatihan tidak valid.')
   }
   return commissioningRpc(event, identity, 'trainings.create.v1', body, 'create_training', {
