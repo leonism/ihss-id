@@ -24,7 +24,10 @@ function handleNotificationsUpdated() {
 }
 watch(() => user.value?.id, refreshUnreadNotifications, { immediate: true })
 watch(() => route.fullPath, refreshUnreadNotifications)
-onMounted(() => window.addEventListener('ihss:notifications-updated', handleNotificationsUpdated))
+onMounted(() => {
+  window.addEventListener('ihss:notifications-updated', handleNotificationsUpdated)
+  refreshUnreadNotifications()
+})
 onBeforeUnmount(() => window.removeEventListener('ihss:notifications-updated', handleNotificationsUpdated))
 const links = computed(() => {
   const role = user.value?.role_name
