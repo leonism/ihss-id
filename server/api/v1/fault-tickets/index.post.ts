@@ -22,15 +22,13 @@ export default defineEventHandler(async (event) => {
     ||typeof body.admin_phone!=='string'||body.admin_phone.replace(/\D/g,'').length<8||body.admin_phone.replace(/\D/g,'').length>20) {
     fail(event,400,'VALIDATION_ERROR','Data tiket tidak valid.')
   }
-  const key=getHeader(event,'idempotency-key')
-  if(!key) fail(event,400,'VALIDATION_ERROR','Header Idempotency-Key wajib diisi.')
   const payload={equipment_id:body.equipment_id,facility_id:body.facility_id,fault_type:body.fault_type,description:body.description.trim(),admin_name:body.admin_name.trim(),admin_phone:body.admin_phone}
-  const response=await commissioningRpc(event,identity,'fault-tickets.create.v1',key,payload,'create_fault_ticket',{
+  const response=await commissioningRpc(event,identity,'fault-tickets.create.v1',payload,'create_fault_ticket',{
     p_equipment_id:payload.equipment_id,p_facility_id:payload.facility_id,p_fault_type:payload.fault_type,
     p_description:payload.description,p_admin_name:payload.admin_name,p_admin_phone:payload.admin_phone,
   },201)
-  const row=response.data as {id?:string}
+  const row=(response as {data?:{id?:string}}|null)?.data
   if(row?.id) setHeader(event,'Location','/api/v1/fault-tickets/'+row.id)
   setHeader(event,'Cache-Control','private, no-store, max-age=0')
-  return {success:true,data:response.data,meta:meta(event)}
+  return response
 })
