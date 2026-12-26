@@ -1,8 +1,10 @@
 export const EXPECTED_PROJECT_REF: string
+export const EXPECTED_STAGING_PROJECT_REF: string
 
 export function assertBootstrapTarget(rawUrl: string): {
   isHostedSupabase: boolean
   projectRef: string
+  environment: 'staging' | 'production' | 'local'
 }
 
 export interface ExistingBootstrapProfile {

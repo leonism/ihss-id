@@ -16,12 +16,16 @@ const email = need('BOOTSTRAP_EMAIL').trim().toLowerCase()
 const password = need('BOOTSTRAP_PASSWORD')
 const username = need('BOOTSTRAP_USERNAME').trim()
 const fullName = need('BOOTSTRAP_FULL_NAME').trim()
+const allowStaging = process.env.BOOTSTRAP_ALLOW_STAGING === 'true'
 const allowProduction = process.env.BOOTSTRAP_ALLOW_PRODUCTION === 'true'
 const allowSecond = process.env.BOOTSTRAP_ALLOW_SECOND === 'true'
 const target = assertBootstrapTarget(url)
 
-if (target.isHostedSupabase && !allowProduction) {
-  throw new Error('Refusing hosted project without BOOTSTRAP_ALLOW_PRODUCTION=true')
+if (target.environment === 'staging' && !allowStaging) {
+  throw new Error('Refusing staging project without BOOTSTRAP_ALLOW_STAGING=true')
+}
+if (target.environment === 'production' && !allowProduction) {
+  throw new Error('Refusing production project without BOOTSTRAP_ALLOW_PRODUCTION=true')
 }
 
 const admin = createClient(url, key, {
@@ -53,7 +57,6 @@ async function findProfile(column, value) {
 }
 
 async function main() {
-  // Resolve all database preconditions before creating an Auth account.
   const { data: role, error: roleError } = await admin
     .from('roles')
     .select('id,role_name')
@@ -128,14 +131,12 @@ async function main() {
     if (createdAuthUserHere) {
       const { error: rollbackError } = await admin.auth.admin.deleteUser(createdAuthUserId)
       if (rollbackError) {
-        throw new Error('Profile creation failed and the newly created Auth user could not be rolled back; inspect this local/approved target before retrying')
+        throw new Error('Profile creation failed and the newly created Auth user could not be rolled back; inspect this approved target before retrying')
       }
     }
     throw insertError
   }
 
-  // The users INSERT already emits the canonical row-trigger audit record.
-  // Do not create a duplicate manual role/super-admin audit row here.
   console.log(JSON.stringify({ ok: true, action: 'created', auth_user_id: createdAuthUserId, project_ref: target.projectRef }))
 }
 
