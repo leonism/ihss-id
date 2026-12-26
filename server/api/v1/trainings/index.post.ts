@@ -19,6 +19,6 @@ export default defineEventHandler(async (event) => {
   return commissioningRpc(event, identity, 'trainings.create.v1', body, 'create_training', {
     p_reference_code: body.reference_code, p_equipment_id: body.equipment_id,
     p_trainer_name: body.trainer_name ?? null, p_scheduled_date: body.scheduled_date ?? null,
-    p_notes: body.notes ?? null,
+    p_notes: body.notes ?? null, p_participants: Array.isArray(body.participants) ? body.participants : [],
   }, 201)
 })
