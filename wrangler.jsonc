@@ -7,11 +7,5 @@
   },
   "vars": {
     "NUXT_PUBLIC_APP_ENV": "production"
-  },
-  "services": [
-    {
-      "binding": "IHSS_RATE_LIMITER",
-      "service": "ihss-rate-limiter"
-    }
-  ]
+  }
 }
