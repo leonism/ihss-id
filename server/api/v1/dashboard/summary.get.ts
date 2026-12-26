@@ -1,5 +1,6 @@
 import { fail, meta } from '../../../utils/auth-contract'
 import { requireIdentity } from '../../../utils/identity'
+import { requirePermission } from '../../../utils/rbac'
 import { dashboardSectionsForRole } from '../../../utils/dashboard'
 import { createSupabaseServerClient } from '../../../utils/supabase'
 import { todayWibDate } from '../../../utils/maintenance'
@@ -14,6 +15,7 @@ async function countRows(query: PromiseLike<CountResult>): Promise<number> {
 
 export default defineEventHandler(async (event) => {
   const identity = await requireIdentity(event)
+  requirePermission(identity, 'dashboard.read')
   const available = new Set(dashboardSectionsForRole(identity.role_name, identity.is_super_admin))
   const supabase = createSupabaseServerClient(event)
   const sections: Record<string, Record<string, number>> = {}
