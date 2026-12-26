@@ -176,7 +176,7 @@ BEGIN
 END $$;
 
 \echo 'Schema contract: preventive maintenance completion boundaries'
-DO $
+DO $$
 DECLARE
   v_checklist_type text;
 BEGIN
@@ -225,7 +225,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_PM_DIRECT_WRITE_POLICIES';
   END IF;
-END $;
+END $$;
 
 \echo 'Schema contract: enums'
 DO $$
