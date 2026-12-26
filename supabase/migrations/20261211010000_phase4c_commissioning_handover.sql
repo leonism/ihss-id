@@ -173,7 +173,7 @@ BEGIN
   IF p_reference_code IS NULL OR length(btrim(p_reference_code)) NOT BETWEEN 2 AND 50
      OR p_equipment_id IS NULL OR p_actual_test_date IS NULL OR p_actual_test_date>CURRENT_DATE OR p_test_result IS NULL
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
-     OR p_checklist IS NULL OR jsonb_typeof(p_checklist)<>'array' OR CASE WHEN jsonb_typeof(p_checklist)='array' THEN jsonb_array_length(p_checklist) ELSE 0 END NOT BETWEEN 1 AND 100
+     OR p_checklist IS NULL OR jsonb_typeof(p_checklist)<>'array' OR (CASE WHEN jsonb_typeof(p_checklist)='array' THEN jsonb_array_length(p_checklist) ELSE 0 END) NOT BETWEEN 1 AND 100
      OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_checklist)='array' THEN p_checklist ELSE '[]'::jsonb END) x
        WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'key','')) NOT BETWEEN 1 AND 80
          OR length(COALESCE(x->>'label','')) NOT BETWEEN 1 AND 300
@@ -271,7 +271,7 @@ BEGIN
   IF p_reference_code IS NULL OR length(btrim(p_reference_code)) NOT BETWEEN 2 AND 50
      OR p_equipment_id IS NULL OR (p_trainer_name IS NOT NULL AND length(btrim(p_trainer_name))>200)
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
-     OR p_participants IS NULL OR jsonb_typeof(p_participants)<>'array' OR CASE WHEN jsonb_typeof(p_participants)='array' THEN jsonb_array_length(p_participants) ELSE 0 END NOT BETWEEN 1 AND 100
+     OR p_participants IS NULL OR jsonb_typeof(p_participants)<>'array' OR (CASE WHEN jsonb_typeof(p_participants)='array' THEN jsonb_array_length(p_participants) ELSE 0 END) NOT BETWEEN 1 AND 100
      OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_participants)='array' THEN p_participants ELSE '[]'::jsonb END) x
        WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'name','')) NOT BETWEEN 1 AND 200
          OR (x ? 'role' AND length(COALESCE(x->>'role',''))>100)) THEN
@@ -318,8 +318,8 @@ BEGIN
      OR (p_status IN ('LULUS','GAGAL') AND (p_actual_date IS NULL OR p_actual_date>CURRENT_DATE))
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
      OR p_attendance IS NULL OR jsonb_typeof(p_attendance)<>'array'
-     OR CASE WHEN jsonb_typeof(p_attendance)='array' THEN jsonb_array_length(p_attendance) ELSE 0 END>100
-     OR CASE WHEN jsonb_typeof(p_attendance)='array' THEN jsonb_array_length(p_attendance) ELSE 0 END <> jsonb_array_length(v_row.participants)
+     OR (CASE WHEN jsonb_typeof(p_attendance)='array' THEN jsonb_array_length(p_attendance) ELSE 0 END)>100
+     OR (CASE WHEN jsonb_typeof(p_attendance)='array' THEN jsonb_array_length(p_attendance) ELSE 0 END) <> jsonb_array_length(v_row.participants)
      OR (SELECT count(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_attendance)='array' THEN p_attendance ELSE '[]'::jsonb END) x) <>
         (SELECT count(DISTINCT x->>'name') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_attendance)='array' THEN p_attendance ELSE '[]'::jsonb END) x)
      OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_attendance)='array' THEN p_attendance ELSE '[]'::jsonb END) x
