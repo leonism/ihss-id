@@ -5,6 +5,8 @@ on:
     branches:
       - dev
       - codex/cloudflare-staging-isolation
+      # Temporary pre-merge validation branch; remove after PR #65 is merged.
+      - codex/phase-4e-02-operational-dashboard
     paths:
       - '**'
 
