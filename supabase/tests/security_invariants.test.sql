@@ -13,7 +13,7 @@
 -- the clone probe matrix in docs/REMOTE_SECURITY_REMEDIATION_PLAN.md.
 
 BEGIN;
-SELECT plan(11);
+SELECT plan(15);
 
 -- ---------------------------------------------------------------------------
 -- Canonical invariants
@@ -57,7 +57,37 @@ SELECT is(
   'every public SECURITY DEFINER function pins search_path'
 );
 
--- 4. anon cannot execute any public SECURITY DEFINER function.
+-- 4. Pure SQL storage path helpers pin search_path and retain their expected behavior.
+SELECT is(
+  (SELECT count(*)::int
+     FROM pg_proc p
+     JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname IN ('storage_bucket_type_ok', 'storage_entity_id', 'storage_entity_type')
+      AND p.proconfig @> ARRAY['search_path=""']),
+  3,
+  'all public storage path helper functions pin an empty search_path'
+);
+
+SELECT is(
+  public.storage_bucket_type_ok('evidence', 'TICKET'),
+  true,
+  'storage bucket/type helper accepts the canonical ticket evidence mapping'
+);
+
+SELECT is(
+  public.storage_entity_id('PM/00000000-0000-0000-0000-000000000001/proof.pdf'),
+  '00000000-0000-0000-0000-000000000001'::uuid,
+  'storage entity ID helper parses a canonical entity UUID'
+);
+
+SELECT is(
+  public.storage_entity_type('PM/00000000-0000-0000-0000-000000000001/proof.pdf'),
+  'PM',
+  'storage entity type helper parses the canonical entity prefix'
+);
+
+-- 8. anon cannot execute any public SECURITY DEFINER function.
 SELECT is(
   (SELECT count(*)::int
      FROM pg_proc p
@@ -69,7 +99,7 @@ SELECT is(
   'anon cannot execute public SECURITY DEFINER functions'
 );
 
--- 5. Remote-only: every audit table has RLS enabled (skip on canonical).
+-- 9. Remote-only: every audit table has RLS enabled (skip on canonical).
 -- A set-returning function is not allowed inside CASE, so branch with WHERE.
 SELECT skip('audit.logs absent; remote-only partition RLS check', 1)
  WHERE to_regclass('audit.logs') IS NULL;
@@ -85,7 +115,7 @@ SELECT is(
 )
  WHERE to_regclass('audit.logs') IS NOT NULL;
 
--- 6. Remote-only: anon/authenticated have no audit table grants (skip on canonical).
+-- 10. Remote-only: anon/authenticated have no audit table grants (skip on canonical).
 SELECT skip('audit.logs absent; remote-only audit grant check', 1)
  WHERE to_regclass('audit.logs') IS NULL;
 SELECT is(
@@ -124,7 +154,7 @@ GRANT USAGE ON SCHEMA sec_invariants TO anon;
 GRANT SELECT ON sec_invariants.p TO anon;
 GRANT SELECT ON sec_invariants.p_2026 TO anon;
 
--- 7. The parent policy filters anon reads.
+-- 11. The parent policy filters anon reads.
 SET LOCAL ROLE anon;
 SELECT is(
   (SELECT count(*)::int FROM sec_invariants.p),
@@ -132,7 +162,7 @@ SELECT is(
   'parent RLS policy filters anon rows'
 );
 
--- 8. A child with RLS disabled bypasses the parent policy (documents F-06).
+-- 12. A child with RLS disabled bypasses the parent policy (documents F-06).
 SELECT is(
   (SELECT count(*)::int FROM sec_invariants.p_2026),
   2,
@@ -140,7 +170,7 @@ SELECT is(
 );
 RESET ROLE;
 
--- 9. A child with RLS enabled and no policy denies by default.
+-- 13. A child with RLS enabled and no policy denies by default.
 ALTER TABLE sec_invariants.p_2026 ENABLE ROW LEVEL SECURITY;
 SET LOCAL ROLE anon;
 SELECT is(
@@ -150,7 +180,7 @@ SELECT is(
 );
 RESET ROLE;
 
--- 10. Revoking schema USAGE blocks direct access at the privilege layer.
+-- 14. Revoking schema USAGE blocks direct access at the privilege layer.
 REVOKE USAGE ON SCHEMA sec_invariants FROM anon;
 SET LOCAL ROLE anon;
 SELECT throws_ok(
@@ -165,7 +195,7 @@ RESET ROLE;
 -- Trigger-only definer functions
 -- ---------------------------------------------------------------------------
 
--- 11. anon cannot execute any trigger function in public.
+-- 15. anon cannot execute any trigger function in public.
 -- Trigger functions cannot run outside trigger context, so RPC EXECUTE is
 -- pure attack surface.
 SELECT is(
