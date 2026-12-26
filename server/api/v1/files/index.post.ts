@@ -57,7 +57,9 @@ export default defineEventHandler(async(event)=>{
  const uploadId=crypto.randomUUID()
  const storedFilename=documentType+'__'+uploadId+'__'+filename
  const objectPath=entityType+'/'+entityId+'/'+uploadId+'-'+storedFilename
- const {error:uploadError}=await supabase.storage.from(config.bucket).upload(objectPath,new Blob([file.data],{type:mime}),{contentType:mime,upsert:false})
+ const bytes=new Uint8Array(file.data)
+ const blob=new Blob([bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)],{type:mime})
+ const {error:uploadError}=await supabase.storage.from(config.bucket).upload(objectPath,blob,{contentType:mime,upsert:false})
  if(uploadError){try{await releaseIdempotency(event,claim,true,'FILE_UPLOAD_REJECTED')}catch{};fail(event,503,'DEPENDENCY_UNAVAILABLE','File tidak dapat diunggah.')}
  const {data:attachment,error:attachmentError}=await supabase.from('file_attachments').insert({
   uploaded_by:identity.id,entity_type:entityType,entity_id:entityId,bucket:config.bucket,
