@@ -1,6 +1,6 @@
 # IHSS-ID Staging Acceptance Status
 
-**Snapshot date:** 2026-12-26  
+**Snapshot date:** 2026-12-27  
 **Scope:** repository branch dev and isolated staging only. Production resources, production database, production DNS and main are explicitly out of scope.
 
 ## Executive status
@@ -17,7 +17,7 @@ The application is deployed to the isolated staging Worker and its unauthenticat
 | #65 | Merged | Adds role-scoped operational dashboard counts using caller JWT and existing RLS. |
 | #66 | Merged | Pins search_path on three storage-path helper functions and adds pgTAP coverage. |
 
-PR #64 contains the temporary one-time super-admin bootstrap endpoint and remains open pending secure staging execution and end-to-end verification.
+PR #64 contains the temporary one-time super-admin bootstrap endpoint and remains open pending secure staging execution and end-to-end verification. It must not be merged.
 
 ## Staging resources
 
@@ -53,9 +53,10 @@ Verified counts after the safe seed imports:
 | Facilities | 10 |
 | Equipment | 20 |
 | Maintenance schedules | 12 |
+| Auth users | 0 |
 | Application users | 0 |
 
-The Auth-backed user seed and user-dependent UAT fixtures were not imported. The direct auth.users seed was blocked by the connector's safety controls; no bypass was attempted. Ticket, distribution, notification and workflow UAT fixtures that require users remain pending.
+The Auth-backed user seed and user-dependent UAT fixtures were not imported. Direct insertion into auth.users was rejected by the connector's safety controls and was not bypassed. The current Supabase connection exposes database operations but no supported Auth Admin user-creation action. No user or profile has been fabricated in the database. Ticket, distribution, notification and workflow UAT fixtures that require users remain pending.
 
 ## Database and security
 
@@ -69,18 +70,18 @@ The Auth-backed user seed and user-dependent UAT fixtures were not imported. The
 
 ## Remaining acceptance work
 
-1. Provision the first staging super-admin using the temporary endpoint in PR #64, then remove the endpoint and its one-time token immediately.
+1. Provision the first staging super-admin through a supported Auth Admin path. Do not insert directly into auth.users or weaken the temporary bootstrap guard.
 2. Complete first login, mandatory password change, MFA enrollment and super-admin session validation.
 3. Run authenticated RBAC and facility/jurisdiction-scope tests for all five application roles.
-4. Import user-dependent UAT fixtures through the supported application/Auth flow, not direct auth.users inserts.
+4. Import user-dependent UAT fixtures through the supported application/Auth flow.
 5. Exercise complete operational workflows end to end: equipment, distribution receipts, commissioning, PM completion, fault tickets, notifications and audit history.
 6. Resolve the business/data decisions in OPEN_DECISIONS.md, including authoritative BPS source, utilization KPI definition, scheduled reminders, email delivery, UAT sign-off and export-job behavior.
 7. Repair historical migration version divergence before any linked CLI migration push or production promotion.
 8. Complete independent security review, backup/restore rehearsal and production release approval.
 
-## Tooling blocker
+## Current execution constraint
 
-The connected browser automation service returned an insufficient-credits error for both read-only browser inspection and the protected bootstrap workflow. Until that service has sufficient credits, the one-time token cannot be securely entered into the Cloudflare staging secret store and the bootstrap request cannot be submitted. No Cloudflare or Supabase credentials need to be supplied in chat.
+The user has asked to avoid browser automation and further API-token creation. That preference is being honored. The available connected Supabase tools can query and migrate the database but do not provide Auth Admin account creation; the available Cloudflare API connection does not currently permit the guarded secret mutation needed by PR #64. No attempt will be made to bypass either platform's security controls. No additional credential is requested from the user. Staging work that does not depend on a real authenticated user can continue, but authenticated acceptance remains blocked until a supported Auth Admin execution path is available.
 
 ## Explicit non-claims
 
