@@ -13,7 +13,7 @@
 -- the clone probe matrix in docs/REMOTE_SECURITY_REMEDIATION_PLAN.md.
 
 BEGIN;
-SELECT plan(11);
+SELECT plan(15);
 
 -- ---------------------------------------------------------------------------
 -- Canonical invariants
@@ -57,7 +57,37 @@ SELECT is(
   'every public SECURITY DEFINER function pins search_path'
 );
 
--- 4. anon cannot execute any public SECURITY DEFINER function.
+-- 4. Pure SQL storage path helpers pin search_path and retain their expected behavior.
+SELECT is(
+  (SELECT count(*)::int
+     FROM pg_proc p
+     JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname IN ('storage_bucket_type_ok', 'storage_entity_id', 'storage_entity_type')
+      AND p.proconfig @> ARRAY['search_path=""']),
+  3,
+  'all public storage path helper functions pin an empty search_path'
+);
+
+SELECT is(
+  public.storage_bucket_type_ok('evidence', 'TICKET'),
+  true,
+  'storage bucket/type helper accepts the canonical ticket evidence mapping'
+);
+
+SELECT is(
+  public.storage_entity_id('PM/00000000-0000-0000-0000-000000000001/proof.pdf'),
+  '00000000-0000-0000-0000-000000000001'::uuid,
+  'storage entity ID helper parses a canonical entity UUID'
+);
+
+SELECT is(
+  public.storage_entity_type('PM/00000000-0000-0000-0000-000000000001/proof.pdf'),
+  'PM',
+  'storage entity type helper parses the canonical entity prefix'
+);
+
+-- 8. anon cannot execute any public SECURITY DEFINER function.
 SELECT is(
   (SELECT count(*)::int
      FROM pg_proc p
