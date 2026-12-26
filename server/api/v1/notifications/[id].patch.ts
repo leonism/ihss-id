@@ -1,7 +1,7 @@
-import { fail, ok, requireCsrf } from '../../../../utils/auth-contract'
-import { requireIdentity } from '../../../../utils/identity'
-import { requirePermission } from '../../../../utils/rbac'
-import { createSupabaseServerClient } from '../../../../utils/supabase'
+import { fail, ok, requireCsrf } from '../../../utils/auth-contract'
+import { requireIdentity } from '../../../utils/identity'
+import { requirePermission } from '../../../utils/rbac'
+import { createSupabaseServerClient } from '../../../utils/supabase'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
