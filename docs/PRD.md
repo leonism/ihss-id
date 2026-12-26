@@ -347,18 +347,20 @@ flowchart TD
 | **Notifications** | Fan-out rules | Event-to-role/facility fan-out matrix defined per event type; in-app first, Supabase Email transactional notifications baseline, SMS/external campaigns Phase 3 optional. |
 | **i18n Process** | Translation ownership | `id` and `en` keys required; copy reviewed by product/locale owner; CI checks for missing keys in CI. |
 
-## F.1 Notification Fan-out Matrix (Baseline)
+## F.1 Notification Fan-out Matrix
 
-| Event | Recipients | Channels |
+| Event | Recipients | Channels / implementation |
 |---|---|---|
-| `ticket.created` | Platform Admin (all/national ops), Facility Admin (own ticket) | In-app; email optional |
-| `ticket.responded` | Facility Admin (ticket facility), assigned Field Engineer if any | In-app |
-| `sla.breached` | Platform Admin, escalation contacts | In-app; email optional |
-| `ticket.resolved` | Facility Admin, Platform Admin watchers | In-app |
-| `pm.due_soon` | Facility Admin, assigned Field Engineer | In-app; email optional |
-| `pm.completed` | Facility Admin, Platform Admin (optional digest) | In-app |
-| `delivery.arrived` | Facility Admin, Platform Admin logistics | In-app |
-| `handover.completed` | Facility Admin, Dinas Kesehatan (regional), Platform Admin | In-app; email optional |
+| `ticket.created` | Platform Admin (all/national ops), Facility Admin (own ticket facility) | In-app implemented; email deferred OD-09 |
+| `ticket.responded` | Facility Admin (ticket facility), assigned active Field Engineer if any | In-app implemented |
+| `sla.breached` | Platform Admin, escalation contacts | Deferred until OD-06 scheduler/runtime; email also requires OD-09 |
+| `ticket.resolved` | Facility Admin, Platform Admin watchers | In-app implemented |
+| `pm.due_soon` | Facility Admin, assigned Field Engineer | Deferred until OD-06 scheduler/runtime; email also requires OD-09 |
+| `pm.completed` | Facility Admin, Platform Admin | In-app implemented as `PM_COMPLETED` |
+| `delivery.arrived` | Destination Facility Admin, Platform Admin logistics | In-app implemented |
+| `handover.completed` | Facility Admin, Dinas Kesehatan (matching region/jurisdiction), Platform Admin | In-app implemented; email deferred OD-09 |
+
+The implemented in-app events are persisted synchronously in the domain transaction with a unique event/recipient dedupe key. No WebSocket/Realtime push is claimed. See [Phase 4E-01](PHASE_4E_01_IN_APP_NOTIFICATIONS.md).
 
 ## F.2 Offline Sync Conflict Contract (Baseline)
 
