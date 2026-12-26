@@ -4,6 +4,15 @@ BEGIN;
 
 -- Direct table DML would let a caller forge verification stamps or complete a
 -- handover without satisfying the workflow. Reads remain governed by existing RLS.
+ALTER TABLE public.functional_tests
+  ADD COLUMN checklist jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD CONSTRAINT functional_tests_checklist_array CHECK (jsonb_typeof(checklist)='array' AND jsonb_array_length(checklist)<=100);
+ALTER TABLE public.trainings
+  ADD COLUMN participants jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN attendance jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD CONSTRAINT trainings_participants_array CHECK (jsonb_typeof(participants)='array' AND jsonb_array_length(participants)<=100),
+  ADD CONSTRAINT trainings_attendance_array CHECK (jsonb_typeof(attendance)='array' AND jsonb_array_length(attendance)<=100);
+
 REVOKE INSERT, UPDATE, DELETE ON public.functional_tests FROM PUBLIC, anon, authenticated;
 REVOKE INSERT, UPDATE, DELETE ON public.trainings FROM PUBLIC, anon, authenticated;
 REVOKE INSERT, UPDATE, DELETE ON public.handovers FROM PUBLIC, anon, authenticated;
@@ -145,7 +154,7 @@ REVOKE ALL ON FUNCTION public.validate_equipment_transition() FROM PUBLIC, anon,
 -- failed and superseded attempts are never overwritten.
 CREATE OR REPLACE FUNCTION public.record_functional_test(
   p_reference_code text, p_equipment_id uuid, p_actual_test_date date,
-  p_test_result public.test_result, p_notes text, p_test_doc_object_path text
+  p_test_result public.test_result, p_notes text, p_test_doc_object_path text, p_checklist jsonb
 ) RETURNS SETOF public.functional_tests
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
@@ -156,7 +165,12 @@ BEGIN
   END IF;
   IF p_reference_code IS NULL OR length(btrim(p_reference_code)) NOT BETWEEN 2 AND 50
      OR p_equipment_id IS NULL OR p_actual_test_date IS NULL OR p_test_result IS NULL
-     OR (p_notes IS NOT NULL AND length(p_notes)>4000) THEN
+     OR (p_notes IS NOT NULL AND length(p_notes)>4000)
+     OR p_checklist IS NULL OR jsonb_typeof(p_checklist)<>'array' OR jsonb_array_length(p_checklist)>100
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_checklist) x
+       WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'key','')) NOT BETWEEN 1 AND 80
+         OR length(COALESCE(x->>'label','')) NOT BETWEEN 1 AND 300
+         OR COALESCE(x->>'result','') NOT IN ('PASS','FAIL','NA')) THEN
     RAISE EXCEPTION 'FUNCTIONAL_TEST_INPUT_INVALID' USING ERRCODE='22023';
   END IF;
   SELECT e.facility_id INTO v_facility FROM public.equipment e WHERE e.id=p_equipment_id FOR UPDATE;
@@ -172,8 +186,8 @@ BEGIN
   IF p_test_doc_object_path IS NOT NULL THEN
     RAISE EXCEPTION 'FUNCTIONAL_TEST_EVIDENCE_ATTACH_AFTER_CREATE' USING ERRCODE='22023';
   END IF;
-  INSERT INTO public.functional_tests(reference_code,equipment_id,facility_id,technician_id,actual_test_date,test_result,notes,test_doc_object_path)
-  VALUES(btrim(p_reference_code),p_equipment_id,v_facility,v_actor,p_actual_test_date,p_test_result,NULLIF(btrim(p_notes),''),NULL)
+  INSERT INTO public.functional_tests(reference_code,equipment_id,facility_id,technician_id,actual_test_date,test_result,notes,test_doc_object_path,checklist)
+  VALUES(btrim(p_reference_code),p_equipment_id,v_facility,v_actor,p_actual_test_date,p_test_result,NULLIF(btrim(p_notes),''),NULL,p_checklist)
   RETURNING * INTO v_row;
   RETURN NEXT v_row;
 END;
@@ -231,7 +245,7 @@ $;
 
 -- Training session lifecycle. Verification is a separate privileged action.
 CREATE OR REPLACE FUNCTION public.create_training(
-  p_reference_code text,p_equipment_id uuid,p_trainer_name text,p_scheduled_date date,p_notes text
+  p_reference_code text,p_equipment_id uuid,p_trainer_name text,p_scheduled_date date,p_notes text,p_participants jsonb
 ) RETURNS SETOF public.trainings
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
@@ -242,7 +256,11 @@ BEGIN
   END IF;
   IF p_reference_code IS NULL OR length(btrim(p_reference_code)) NOT BETWEEN 2 AND 50
      OR p_equipment_id IS NULL OR (p_trainer_name IS NOT NULL AND length(btrim(p_trainer_name))>200)
-     OR (p_notes IS NOT NULL AND length(p_notes)>4000) THEN
+     OR (p_notes IS NOT NULL AND length(p_notes)>4000)
+     OR p_participants IS NULL OR jsonb_typeof(p_participants)<>'array' OR jsonb_array_length(p_participants)>100
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_participants) x
+       WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'name','')) NOT BETWEEN 1 AND 200
+         OR (x ? 'role' AND length(COALESCE(x->>'role',''))>100)) THEN
     RAISE EXCEPTION 'TRAINING_INPUT_INVALID' USING ERRCODE='22023';
   END IF;
   SELECT facility_id INTO v_facility FROM public.equipment WHERE id=p_equipment_id FOR UPDATE;
@@ -252,15 +270,15 @@ BEGIN
   IF NOT private.latest_verified_functional_test_pass(p_equipment_id) THEN
     RAISE EXCEPTION 'TRAINING_REQUIRES_VERIFIED_FUNCTIONAL_TEST' USING ERRCODE='23514';
   END IF;
-  INSERT INTO public.trainings(reference_code,equipment_id,facility_id,trainer_name,scheduled_date,status,notes)
-  VALUES(btrim(p_reference_code),p_equipment_id,v_facility,NULLIF(btrim(p_trainer_name),''),p_scheduled_date,'TERJADWAL',NULLIF(btrim(p_notes),''))
+  INSERT INTO public.trainings(reference_code,equipment_id,facility_id,trainer_name,scheduled_date,status,notes,participants)
+  VALUES(btrim(p_reference_code),p_equipment_id,v_facility,NULLIF(btrim(p_trainer_name),''),p_scheduled_date,'TERJADWAL',NULLIF(btrim(p_notes),''),p_participants)
   RETURNING * INTO v_row;
   RETURN NEXT v_row;
 END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.record_training(
-  p_training_id uuid,p_actual_date date,p_status public.training_status,p_training_doc_object_path text,p_notes text
+  p_training_id uuid,p_actual_date date,p_status public.training_status,p_training_doc_object_path text,p_notes text,p_attendance jsonb
 ) RETURNS SETOF public.trainings
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
@@ -274,7 +292,13 @@ BEGIN
   IF v_row.verified_at IS NOT NULL THEN RAISE EXCEPTION 'TRAINING_ALREADY_VERIFIED' USING ERRCODE='23514'; END IF;
   IF p_status NOT IN ('LULUS','GAGAL','BELUM_DILAKSANAKAN','TERJADWAL','MENUNGGU_JADWAL')
      OR (p_status IN ('LULUS','GAGAL') AND p_actual_date IS NULL)
-     OR (p_notes IS NOT NULL AND length(p_notes)>4000) THEN
+     OR (p_notes IS NOT NULL AND length(p_notes)>4000)
+     OR p_attendance IS NULL OR jsonb_typeof(p_attendance)<>'array'
+     OR jsonb_array_length(p_attendance)>100
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_attendance) x
+       WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'name','')) NOT BETWEEN 1 AND 200
+         OR jsonb_typeof(x->'attended')<>'boolean'
+         OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_row.participants) p WHERE p->>'name'=x->>'name')) THEN
     RAISE EXCEPTION 'TRAINING_RESULT_INVALID' USING ERRCODE='22023';
   END IF;
   IF p_training_doc_object_path IS NOT NULL AND NOT EXISTS (
@@ -283,7 +307,8 @@ BEGIN
       AND fa.object_path=p_training_doc_object_path AND fa.size_bytes BETWEEN 1 AND 5242880
   ) THEN RAISE EXCEPTION 'TRAINING_EVIDENCE_INVALID' USING ERRCODE='23514'; END IF;
   UPDATE public.trainings SET actual_date=p_actual_date,status=p_status,
-    training_doc_object_path=p_training_doc_object_path,notes=COALESCE(NULLIF(btrim(p_notes),''),notes)
+    training_doc_object_path=p_training_doc_object_path,attendance=p_attendance,
+    notes=COALESCE(NULLIF(btrim(p_notes),''),notes)
   WHERE id=p_training_id RETURNING * INTO v_row;
   RETURN NEXT v_row;
 END;
@@ -420,19 +445,19 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.record_functional_test(text,uuid,date,public.test_result,text,text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.record_functional_test(text,uuid,date,public.test_result,text,text,jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.verify_functional_test(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.attach_functional_test_evidence(uuid,text) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.create_training(text,uuid,text,date,text) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.record_training(uuid,date,public.training_status,text,text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.create_training(text,uuid,text,date,text,jsonb) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.record_training(uuid,date,public.training_status,text,text,jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.verify_training(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.create_handover(text,uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.complete_handover(uuid,text,text,text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.record_functional_test(text,uuid,date,public.test_result,text,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.record_functional_test(text,uuid,date,public.test_result,text,text,jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_functional_test(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.attach_functional_test_evidence(uuid,text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.create_training(text,uuid,text,date,text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.record_training(uuid,date,public.training_status,text,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_training(text,uuid,text,date,text,jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.record_training(uuid,date,public.training_status,text,text,jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_training(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.create_handover(text,uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.complete_handover(uuid,text,text,text) TO authenticated;
