@@ -1,6 +1,6 @@
 <script setup lang="ts">
 type ChecklistItem={key:string;label:string;result:'PASS'|'FLAGGED'|'NOT_APPLICABLE';notes?:string}
-type FileRow={id:string;file_name:string;mime_type:string;size_bytes:number}
+type FileRow={id:string;file_name:string;mime_type:string;size_bytes:number;can_use_as_proof:boolean}
 type Cycle={id:string;counter:number;maintenance_type:string;due_date:string;status:string;actual_date:string|null;notes:string|null;checklist:ChecklistItem[]|null}
 type Schedule={id:string;equipment_id:string;facility_id:string;maintenance_type:string;counter:number;due_date:string;status:string;actual_date:string|null;completed_by:string|null;notes:string|null;checklist:ChecklistItem[];equipment:{product_code:string;serial_number:string;product_name:string;status:string;maintenance_counter:number;last_maintenance_at:string|null;category:{category_name:string;maintenance_interval_days:number|null}|null}|null;facility:{name:string;facility_code:string;address:string|null}|null;history:Cycle[];files:FileRow[]}
 type CompletionResponse={data:{completed:Cycle;next_schedule:{id:string;counter:number;due_date:string;status:string}}}
@@ -9,6 +9,7 @@ const session=useAuthSession(),csrf=useCookie('ihss_csrf')
 const canRead=computed(()=>session.value?.permissions.includes('pm.read')===true)
 const canComplete=computed(()=>session.value?.permissions.includes('pm.complete')===true)
 const schedule=ref<Schedule|null>(null),loading=ref(true),refreshing=ref(false),stale=ref(false),busy=ref(false)
+const reusableProofFiles=computed(()=>schedule.value?.files.filter(file=>file.can_use_as_proof)??[])
 const error=ref(''),success=ref(''),isOnline=ref(true)
 const nextSchedule=ref<{id:string;counter:number;due_date:string}|null>(null)
 const actualDate=ref(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'}))
@@ -60,7 +61,9 @@ async function completeMaintenance(){
    error.value=message||'Permintaan tidak dapat diproses. Periksa data, bukti dan izin Anda. / Request rejected. Check the data, proof and permissions.'
    if(status===409)await load()
   }else{
-   error.value='Hasil penyelesaian belum dapat dipastikan. Gunakan kembali file dan data yang sama, jangan mengunggah bukti baru. / Completion outcome is uncertain. Retry with the same file and values; do not upload a replacement.'
+   const uncertain='Hasil penyelesaian/unggahan belum dapat dipastikan. Muat ulang daftar bukti; jangan unggah ulang dengan kunci baru. / Upload or completion outcome is uncertain. Refresh the proof list; do not re-upload with a new key.'
+   await load()
+   error.value=uncertain
   }
  }finally{busy.value=false}
 }
@@ -105,7 +108,7 @@ function handleOffline(){isOnline.value=false}
      <button type="button" class="rounded border px-3 py-2 text-sm" @click="addItem">Tambah item / Add item</button>
     </div>
    </section>
-   <section class="space-y-3 rounded-xl border bg-background p-4"><h2 class="font-semibold">Bukti pemeliharaan / Maintenance proof</h2><div v-if="schedule.files.length" class="space-y-2"><div v-for="file in schedule.files" :key="file.id" class="flex items-center justify-between gap-3 text-sm"><span>{{file.file_name}} · {{Math.ceil(file.size_bytes/1024)}} KiB</span><button class="underline" @click="downloadFile(file.id)">Unduh / Download</button></div></div><p v-else class="text-sm text-muted-foreground">Belum ada bukti terdaftar. / No registered proof yet.</p></section>
+   <section class="space-y-3 rounded-xl border bg-background p-4"><h2 class="font-semibold">Bukti pemeliharaan / Maintenance proof</h2><label v-if="schedule.status==='BELUM_SELESAI'&&reusableProofFiles.length" class="block text-sm">Gunakan bukti yang sudah terdaftar / Use an existing proof<select v-model="proofFileId" class="mt-1 block w-full rounded border bg-background p-2" @change="proofFile=null;uploadKey=''"><option value="">Unggah bukti baru / Upload new proof</option><option v-for="file in reusableProofFiles" :key="file.id" :value="file.id">{{file.file_name}}</option></select></label><div v-if="schedule.files.length" class="space-y-2"><div v-for="file in schedule.files" :key="file.id" class="flex items-center justify-between gap-3 text-sm"><span>{{file.file_name}} · {{Math.ceil(file.size_bytes/1024)}} KiB</span><button class="underline" @click="downloadFile(file.id)">Unduh / Download</button></div></div><p v-else class="text-sm text-muted-foreground">Belum ada bukti terdaftar. / No registered proof yet.</p></section>
    <section v-if="canComplete&&schedule.status==='BELUM_SELESAI'&&schedule.equipment&&(schedule.equipment.status==='ACTIVE'||schedule.equipment.status==='UNDER_MAINTENANCE')" class="space-y-3 rounded-xl border bg-background p-4"><h2 class="font-semibold">Selesaikan siklus / Complete cycle</h2><form class="space-y-3" @submit.prevent="completeMaintenance"><label class="block text-sm">Tanggal aktual / Actual date<input v-model="actualDate" type="date" required class="mt-1 block rounded border bg-background p-2"></label><label class="block text-sm">Bukti (PDF/JPEG/PNG, maks. 5 MiB) / Proof<input type="file" accept=".pdf,.jpg,.jpeg,.png" :required="!proofFileId" class="mt-1 block" @change="selectProof"></label><label class="block text-sm">Catatan umum / Overall notes<textarea v-model="overallNotes" maxlength="4000" rows="3" class="mt-1 w-full rounded border bg-background p-2"></textarea></label><button :disabled="busy||!isOnline||(!proofFile&&!proofFileId)" class="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">{{busy?'Memproses… / Processing…':'Selesaikan pemeliharaan / Complete maintenance'}}</button></form></section>
    <section class="space-y-3 rounded-xl border bg-background p-4"><h2 class="font-semibold">Riwayat siklus / Cycle history</h2><div v-if="schedule.history.length===0" class="text-sm text-muted-foreground">Belum ada riwayat. / No history yet.</div><ol v-else class="space-y-2"><li v-for="cycle in schedule.history" :key="cycle.id" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><span><strong>#{{cycle.counter}} · {{cycle.maintenance_type}}</strong><span class="ml-2 text-muted-foreground">{{cycle.actual_date||cycle.due_date}}</span></span><span class="rounded-full border px-2 py-1 text-xs">{{cycle.status}}</span></li></ol></section>
   </template>
