@@ -53,7 +53,7 @@ $sql$, '22023', 'PM_CHECKLIST_INVALID', 'flagged checklist items require notes')
 
 SELECT throws_ok($sql$
   SELECT public.complete_maintenance_schedule(
-    'c0000000-0000-0000-0000-000000000002', CURRENT_DATE + 1,
+    'c0000000-0000-0000-0000-000000000002', (now() AT TIME ZONE 'Asia/Jakarta')::date + 1,
     'b2000000-0000-0000-0000-000000000099',
     '[{"key":"visual","label":"Visual inspection","result":"PASS"}]'::jsonb, NULL
   )
