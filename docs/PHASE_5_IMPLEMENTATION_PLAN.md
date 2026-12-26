@@ -9,7 +9,7 @@ Phase 5 converts the application and its operational workflows into a system tha
 
 It is an engineering and operational programme, not a claim that the product's Phase 1–4 roadmap is complete. Phase 4 business modules remain prerequisites for production acceptance. Phase 5 can build and verify independent release controls, runbooks, test harnesses, environment contracts, and synthetic recovery evidence while those modules continue.
 
-## 1.1 Current repository implementation status (2026-12-09)
+## 1.1 Current repository implementation status (2026-12-26)
 
 **Repository foundations merged; main CI green.**
 
@@ -18,7 +18,7 @@ It is an engineering and operational programme, not a claim that the product's P
 - **PR #45 verification:** all six exact-head CI jobs passed in [run #48226467639](https://github.com/leonism/ihss-id/actions/runs/48226467639). Merge commit: `61402cce45a5b8988fc945747a9768a0cff8438b`.
 - **PR #46 verification:** all six exact-head CI jobs passed in [run #48227665440](https://github.com/leonism/ihss-id/actions/runs/48227665440). Merge commit: `c42232efa5a561a09ce5602be6789cd8c8c4eca8`.
 - **Post-merge verification:** the final `main` commit `c42232efa5a561a09ce5602be6789cd8c8c4eca8` passed all six CI jobs in [run #48228134061](https://github.com/leonism/ihss-id/actions/runs/48228134061), including the clean-room PostgreSQL 17 reset, database lint, pgTAP, seed-repeatability and enforceable schema-contract checks.
-- **Release status: NOT READY / NO-GO.** These merges deliver repository safeguards and operational acceptance plans, not a production deployment or business rollout. Phase 4A-03–4F remain incomplete or require an explicit approved deferral; hosted Supabase reconciliation, real backup/recovery, production configuration, owner decisions, UAT and pilot sign-off remain open.
+- **Release status: NOT READY / NO-GO.** Phase 4A through Phase 4D-02 are implemented and merged (latest: PR #59, merge commit `274c7bf`). Phase 4E notifications/dashboards/reporting and Phase 4F AI/decision support remain incomplete or gated. Repository engineering completion is not production approval: hosted Supabase reconciliation, real backup/recovery, production configuration, owner decisions, UAT and pilot sign-off remain open.
 - **Owner-controlled blockers:** tracked in [Issue #47: Phase 5 production-readiness blockers and owner approvals](https://github.com/leonism/ihss-id/issues/47).
 - **Dependency risk:** the full-tree high-severity build-time `tar@7.5.24` finding remains documented in `DEPENDENCY_SECURITY.md`. The production-only audit is a separate CI gate; do not suppress the full audit or force an unverified major override.
 
@@ -26,7 +26,7 @@ It is an engineering and operational programme, not a claim that the product's P
 
 - Phase 4A-01 durable idempotency foundation is merged to `main` in PR #43 after six of six exact-head CI jobs passed.
 - Phase 4A-02 read-only user APIs are merged to `main` in PR #44 after six of six exact-head CI jobs passed. The slice includes user list/detail/self reads, strict filter parsing, caller-JWT/RLS reads, safe DTOs, tests, and API documentation.
-- Phase 4A-03 through 4A-06 and Phase 4B–4F are not accepted as complete. Continue tracking them in `PHASE_4_IMPLEMENTATION_PLAN.md`; they are not silently reclassified as Phase 5 deliverables.
+- Phase 4A-03 through 4A-06, Phase 4B-01/02, Phase 4C-01/02 and Phase 4D-01/02 are merged to `main` (latest Phase 4 merge: PR #59). Phase 4E and 4F remain incomplete; continue tracking them in `PHASE_4_IMPLEMENTATION_PLAN.md`. They are not silently reclassified as Phase 5 deliverables.
 - The canonical database has a passing clean-room PostgreSQL 17 CI path. This is not proof that the existing hosted Supabase project has been reconciled or remediated.
 - The production deploy workflow is intentionally a guarded no-op. It is not a deployment pipeline.
 - The repository has synthetic PostgreSQL 17 backup/restore rehearsal evidence. No production backup set, hosted clone, or hosted restore has been verified.
