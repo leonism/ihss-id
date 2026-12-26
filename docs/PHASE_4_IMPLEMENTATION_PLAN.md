@@ -1,6 +1,6 @@
 # Phase 4 Implementation Plan
 
-**Status:** Planning baseline for the next engineering phase. Phase 4 development begins in isolated repository branches and disposable CI databases. No live Supabase, Auth/Storage, Cloudflare, DNS, secret or production deployment action is implied.
+**Status:** Active implementation plan. Phase 4 changes are delivered in isolated repository branches and verified against disposable CI databases. No live Supabase, Auth/Storage, Cloudflare, DNS, secret or production deployment action is implied.
 
 ## 1. Purpose and delivery principle
 
@@ -8,7 +8,7 @@ Phase 4 turns the verified engineering foundation into operational product workf
 
 The first delivery stream resumes the dependency order in docs/Implementation.md: super-admin bootstrap and user administration, then reference data, equipment and dependent workflows.
 
-## 1.1 Current implementation status (2026-12-10)
+## 1.1 Current implementation status (2026-12-26)
 
 - **4A-01 durable idempotency foundation:** merged to `main` in PR #43 after all six exact-head CI jobs passed. The private Postgres store, service-only claim/complete/reconciliation RPCs, server helper and unit/pgTAP coverage are accepted. User provisioning integrates the foundation; cleanup runtime and export/job state remain separate work.
 - **4A-02 user read APIs:** merged to `main` in PR #44 after all six exact-head CI jobs passed. `GET /users`, `GET /users/{id}`, and `GET /users/me` use caller-JWT/RLS reads, safe DTOs, strict filters and pagination.
