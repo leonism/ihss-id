@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(21);
+SELECT plan(22);
 
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000001';
 SET LOCAL request.jwt.claim.role = 'authenticated';
@@ -111,6 +111,13 @@ SELECT is((SELECT status FROM public.downtime_records
   'ON_PROGRESS'::public.downtime_status, 'Downtime remains open while another ticket is unresolved');
 SELECT is((SELECT status FROM public.equipment WHERE id='a0000000-0000-0000-0000-000000000001'::uuid),
   'DOWNTIME'::public.equipment_status, 'Equipment remains in DOWNTIME while another ticket is unresolved');
+SELECT ok(EXISTS (
+  SELECT 1 FROM public.equipment_status_history h
+  WHERE h.equipment_id='a0000000-0000-0000-0000-000000000001'::uuid
+    AND h.to_status='DOWNTIME'::public.equipment_status
+    AND h.reference_type='TICKET'
+    AND h.reference_id=(SELECT id FROM public.fault_tickets WHERE description LIKE 'UAT-DOWNTIME-A:%')
+), 'Equipment downtime history references the ticket that opened the shared outage');
 
 SELECT lives_ok($sql$
   SELECT * FROM public.resolve_fault_ticket(
