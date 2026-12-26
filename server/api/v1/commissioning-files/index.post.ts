@@ -44,6 +44,10 @@ export default defineEventHandler(async (event) => {
     fail(event, 400, 'VALIDATION_ERROR', 'Jenis atau ID dokumen tidak valid.')
   }
   requirePermission(identity, type.permission)
+  const expectedFields = entityType === 'HANDOVER' ? ['entity_type','entity_id','document_type'] : ['entity_type','entity_id']
+  if (fields.size !== expectedFields.length || expectedFields.some(name => !fields.has(name))) {
+    fail(event,400,'VALIDATION_ERROR','Metadata dokumen tidak lengkap atau berisi kolom yang tidak dikenal.')
+  }
   if ((entityType === 'HANDOVER' && !['STTB','BASTO','BA_ASPAK'].includes(documentType))
     || (entityType !== 'HANDOVER' && documentType !== '')) fail(event,400,'VALIDATION_ERROR','Jenis dokumen serah terima tidak valid.')
   const file = files[0]!
