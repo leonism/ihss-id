@@ -126,6 +126,8 @@ SELECT lives_ok($sql$
     'Second issue resolved.'
   )
 $sql$, 'Platform Admin can resolve the final ticket with registered BA evidence');
+SELECT diag('ticket states after final resolution: '||COALESCE((SELECT string_agg(description||'='||status::text, '; ' ORDER BY description) FROM public.fault_tickets WHERE equipment_id='a0000000-0000-0000-0000-000000000002'),'none'));
+SELECT diag('unresolved ticket count: '||(SELECT count(*)::text FROM public.fault_tickets WHERE equipment_id='a0000000-0000-0000-0000-000000000002' AND status IN ('PENDING','ON_PROGRESS')));
 SELECT is((SELECT status FROM public.downtime_records
   WHERE equipment_id='a0000000-0000-0000-0000-000000000002'),
   'RESOLVED'::public.downtime_status, 'Downtime closes only after every ticket is resolved');
