@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(35);
+SELECT plan(36);
 
 SELECT ok(NOT has_table_privilege('authenticated','public.notifications','INSERT'),
   'authenticated cannot insert notification rows directly');
@@ -104,6 +104,10 @@ $sql$,'a user can mark their own notification read');
 SELECT ok((SELECT is_read FROM public.notifications
   WHERE dedupe_key='notify:test.read-guard:a1000000-0000-0000-0000-000000000001'),
   'the own notification read state is persisted');
+SELECT lives_ok($sql$
+  UPDATE public.notifications SET is_read=true
+  WHERE dedupe_key='notify:test.read-guard:a1000000-0000-0000-0000-000000000001'
+$sql$,'repeated mark-read is idempotent');
 SELECT throws_ok($sql$
   UPDATE public.notifications SET is_read=false
   WHERE dedupe_key='notify:test.read-guard:a1000000-0000-0000-0000-000000000001'
