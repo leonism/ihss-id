@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(20);
+SELECT plan(21);
 
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000001';
 SET LOCAL request.jwt.claim.role = 'authenticated';
@@ -124,6 +124,13 @@ SELECT is((SELECT status FROM public.downtime_records
   'RESOLVED'::public.downtime_status, 'Downtime closes only after every ticket is resolved');
 SELECT is((SELECT status FROM public.equipment WHERE id='a0000000-0000-0000-0000-000000000001'::uuid),
   'ACTIVE'::public.equipment_status, 'Equipment returns to ACTIVE after the final ticket is resolved');
+SELECT ok(EXISTS (
+  SELECT 1 FROM public.equipment_status_history h
+  WHERE h.equipment_id='a0000000-0000-0000-0000-000000000001'::uuid
+    AND h.to_status='ACTIVE'::public.equipment_status
+    AND h.reference_type='TICKET'
+    AND h.reference_id=(SELECT id FROM public.fault_tickets WHERE description LIKE 'UAT-DOWNTIME-B:%')
+), 'Equipment reactivation history references the final resolved ticket');
 SELECT is((SELECT count(*)::integer FROM public.ticket_messages
   WHERE ticket_id=(SELECT id FROM public.fault_tickets WHERE description LIKE 'UAT-DOWNTIME-A:%')),
   1, 'Ticket message is stored with the authenticated sender');
