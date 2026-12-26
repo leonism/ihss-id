@@ -18,6 +18,6 @@ export default defineEventHandler(async (event) => {
   return commissioningRpc(event, identity, 'functional-tests.record.v1', body, 'record_functional_test', {
     p_reference_code: body.reference_code, p_equipment_id: body.equipment_id,
     p_actual_test_date: body.actual_test_date, p_test_result: body.test_result,
-    p_notes: body.notes ?? null, p_test_doc_object_path: null,
+    p_notes: body.notes ?? null, p_test_doc_object_path: null, p_checklist: Array.isArray(body.checklist) ? body.checklist : [],
   }, 201)
 })
