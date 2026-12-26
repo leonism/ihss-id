@@ -231,7 +231,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.attach_functional_test_evidence(p_test_id uuid,p_object_path text)
 RETURNS SETOF public.functional_tests
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
-AS $
+AS $$
 DECLARE v_row public.functional_tests%ROWTYPE;
 BEGIN
   IF NOT private.is_active_app_user() OR private.current_role_name() NOT IN ('PLATFORM_ADMIN','FIELD_ENGINEER') THEN
@@ -255,7 +255,7 @@ BEGIN
    WHERE id=p_test_id RETURNING * INTO v_row;
   RETURN NEXT v_row;
 END;
-$;
+$$;
 
 -- Training session lifecycle. Verification is a separate privileged action.
 CREATE OR REPLACE FUNCTION public.create_training(
