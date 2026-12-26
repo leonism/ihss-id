@@ -1,18 +1,37 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
-import { assertBootstrapTarget, existingProfileMatches, EXPECTED_PROJECT_REF } from '../scripts/bootstrap-super-admin-guards.mjs'
+import {
+  assertBootstrapTarget,
+  existingProfileMatches,
+  EXPECTED_PROJECT_REF,
+  EXPECTED_STAGING_PROJECT_REF,
+} from '../scripts/bootstrap-super-admin-guards.mjs'
 
 describe('bootstrap project target guard', () => {
-  it('pins hosted production project ref without environment override', () => {
+  it('pins the existing production project and the isolated staging project separately', () => {
     expect(EXPECTED_PROJECT_REF).toBe('uitozuuuvypkqdnslsij')
-    expect(assertBootstrapTarget('https://uitozuuuvypkqdnslsij.supabase.co').isHostedSupabase).toBe(true)
-    expect(() => assertBootstrapTarget('https://other-project.supabase.co')).toThrow(/pinned project ref/)
+    expect(EXPECTED_STAGING_PROJECT_REF).toBe('wkrtnuovjgvwjctuilnh')
+    expect(assertBootstrapTarget('https://uitozuuuvypkqdnslsij.supabase.co')).toMatchObject({
+      isHostedSupabase: true,
+      projectRef: EXPECTED_PROJECT_REF,
+      environment: 'production',
+    })
+    expect(assertBootstrapTarget('https://wkrtnuovjgvwjctuilnh.supabase.co')).toMatchObject({
+      isHostedSupabase: true,
+      projectRef: EXPECTED_STAGING_PROJECT_REF,
+      environment: 'staging',
+    })
+    expect(() => assertBootstrapTarget('https://other-project.supabase.co')).toThrow(/explicitly approved project ref/)
   })
 
   it('allows local Supabase only on loopback hosts', () => {
     expect(assertBootstrapTarget('http://127.0.0.1:54321').projectRef).toBe('local')
     expect(assertBootstrapTarget('http://localhost:54321').projectRef).toBe('local')
-    expect(() => assertBootstrapTarget('https://example.com')).toThrow(/pinned Supabase project/)
+    expect(() => assertBootstrapTarget('https://example.com')).toThrow(/explicitly approved Supabase project/)
+  })
+
+  it('rejects insecure hosted URLs even for approved refs', () => {
+    expect(() => assertBootstrapTarget('http://wkrtnuovjgvwjctuilnh.supabase.co')).toThrow(/must use HTTPS/)
   })
 })
 
@@ -48,7 +67,14 @@ describe('existing bootstrap profile validation', () => {
 describe('bootstrap script safeguards', () => {
   const source = fs.readFileSync('scripts/bootstrap-super-admin.mjs', 'utf8')
 
-  it('does not allow an environment override for the pinned project ref', () => {
+  it('requires an explicit staging opt-in and keeps production opt-in separate', () => {
+    expect(source).toContain("process.env.BOOTSTRAP_ALLOW_STAGING === 'true'")
+    expect(source).toContain("process.env.BOOTSTRAP_ALLOW_PRODUCTION === 'true'")
+    expect(source).toContain("target.environment === 'staging' && !allowStaging")
+    expect(source).toContain("target.environment === 'production' && !allowProduction")
+  })
+
+  it('does not allow an environment override for project refs', () => {
     expect(source).not.toContain('BOOTSTRAP_EXPECTED_PROJECT_REF')
     expect(source).toContain('assertBootstrapTarget(url)')
   })
