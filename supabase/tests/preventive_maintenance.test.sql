@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(32);
+SELECT plan(38);
 
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000003';
@@ -215,5 +215,80 @@ SELECT throws_ok($sql$
 $sql$, '23514', 'PM_ALREADY_COMPLETED', 'a completed PM cycle cannot be completed a second time');
 
 RESET ROLE;
+INSERT INTO storage.objects (id,bucket_id,name,owner,owner_id,metadata)
+VALUES (
+  'b2000000-0000-0000-0000-000000000002',
+  'pm-proofs',
+  'PM/c0000000-0000-0000-0000-000000000002/uat-pm-rollback-proof.pdf',
+  '90000000-0000-0000-0000-000000000003',
+  '90000000-0000-0000-0000-000000000003',
+  '{"mimetype":"application/pdf","size":2048}'::jsonb
+);
+
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000003';
+SET LOCAL request.jwt.claim.role = 'authenticated';
+INSERT INTO public.file_attachments (
+  uploaded_by,bucket,object_path,file_name,mime_type,size_bytes,entity_type,entity_id,checksum_sha256
+) VALUES (
+  'a1000000-0000-0000-0000-000000000003',
+  'pm-proofs',
+  'PM/c0000000-0000-0000-0000-000000000002/uat-pm-rollback-proof.pdf',
+  'uat-pm-rollback-proof.pdf','application/pdf',2048,'PM',
+  'c0000000-0000-0000-0000-000000000002',repeat('c',64)
+);
+
+RESET ROLE;
+CREATE OR REPLACE FUNCTION pg_temp.fail_pm_successor()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+BEGIN
+  IF NEW.equipment_id='a0000000-0000-0000-0000-000000000002' AND NEW.counter=2 THEN
+    RAISE EXCEPTION 'PM_TEST_SUCCESSOR_FAILURE' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+CREATE TRIGGER pm_test_fail_successor
+BEFORE INSERT ON public.maintenance_schedules
+FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_pm_successor();
+
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000003';
+SET LOCAL request.jwt.claim.role = 'authenticated';
+SELECT throws_ok($sql$
+  SELECT public.complete_maintenance_schedule(
+    'c0000000-0000-0000-0000-000000000002', CURRENT_DATE,
+    (SELECT id FROM public.file_attachments
+      WHERE entity_type='PM' AND entity_id='c0000000-0000-0000-0000-000000000002'
+        AND file_name='uat-pm-rollback-proof.pdf'),
+    '[{"key":"visual","label":"Visual inspection","result":"PASS"}]'::jsonb,
+    'Atomic rollback test.'
+  )
+$sql$, '23514', 'PM_TEST_SUCCESSOR_FAILURE', 'successor insertion failure aborts PM completion atomically');
+
+RESET ROLE;
+SELECT is((SELECT status::text FROM public.maintenance_schedules
+  WHERE id='c0000000-0000-0000-0000-000000000002'),
+  'BELUM_SELESAI', 'failed successor creation rolls back the schedule completion');
+SELECT is((SELECT maintenance_counter FROM public.equipment
+  WHERE id='a0000000-0000-0000-0000-000000000002'),
+  0, 'failed successor creation rolls back the equipment counter');
+SELECT is((SELECT status::text FROM public.equipment
+  WHERE id='a0000000-0000-0000-0000-000000000002'),
+  'ACTIVE', 'failed successor creation leaves equipment status unchanged');
+SELECT is((SELECT count(*)::int FROM public.maintenance_schedules
+  WHERE equipment_id='a0000000-0000-0000-0000-000000000002' AND counter=2),
+  0, 'failed successor creation leaves no partial next cycle');
+SELECT is((SELECT count(*)::int FROM public.audit_log
+  WHERE table_name='maintenance_schedules'
+    AND record_id='c0000000-0000-0000-0000-000000000002'
+    AND action='STATUS_CHANGE'),
+  0, 'failed PM transaction leaves no completion audit row');
+
+DROP TRIGGER pm_test_fail_successor ON public.maintenance_schedules;
+DROP FUNCTION pg_temp.fail_pm_successor();
+
 SELECT * FROM finish();
 ROLLBACK;
