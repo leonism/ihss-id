@@ -164,7 +164,7 @@ BEGIN
     RAISE EXCEPTION 'FUNCTIONAL_TEST_RECORD_FORBIDDEN' USING ERRCODE='42501';
   END IF;
   IF p_reference_code IS NULL OR length(btrim(p_reference_code)) NOT BETWEEN 2 AND 50
-     OR p_equipment_id IS NULL OR p_actual_test_date IS NULL OR p_test_result IS NULL
+     OR p_equipment_id IS NULL OR p_actual_test_date IS NULL OR p_actual_test_date>CURRENT_DATE OR p_test_result IS NULL
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
      OR p_checklist IS NULL OR jsonb_typeof(p_checklist)<>'array' OR CASE WHEN jsonb_typeof(p_checklist)='array' THEN jsonb_array_length(p_checklist) ELSE 0 END NOT BETWEEN 1 AND 100
      OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_checklist)='array' THEN p_checklist ELSE '[]'::jsonb END) x
@@ -302,8 +302,8 @@ BEGIN
   SELECT * INTO v_row FROM public.trainings WHERE id=p_training_id FOR UPDATE;
   IF NOT FOUND OR NOT private.can_access_facility(v_row.facility_id) THEN RAISE EXCEPTION 'TRAINING_NOT_FOUND' USING ERRCODE='42501'; END IF;
   IF v_row.verified_at IS NOT NULL THEN RAISE EXCEPTION 'TRAINING_ALREADY_VERIFIED' USING ERRCODE='23514'; END IF;
-  IF p_status NOT IN ('LULUS','GAGAL','BELUM_DILAKSANAKAN','TERJADWAL','MENUNGGU_JADWAL')
-     OR (p_status IN ('LULUS','GAGAL') AND p_actual_date IS NULL)
+  IF p_status IS NULL OR p_status NOT IN ('LULUS','GAGAL','BELUM_DILAKSANAKAN','TERJADWAL','MENUNGGU_JADWAL')
+     OR (p_status IN ('LULUS','GAGAL') AND (p_actual_date IS NULL OR p_actual_date>CURRENT_DATE))
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
      OR p_attendance IS NULL OR jsonb_typeof(p_attendance)<>'array'
      OR CASE WHEN jsonb_typeof(p_attendance)='array' THEN jsonb_array_length(p_attendance) ELSE 0 END>100
@@ -319,7 +319,7 @@ BEGIN
   IF p_training_doc_object_path IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM public.file_attachments fa WHERE fa.entity_type='TRAINING'
       AND fa.entity_id=p_training_id AND fa.bucket='training-docs'
-      AND fa.object_path=p_training_doc_object_path AND fa.size_bytes BETWEEN 1 AND 5242880
+      AND fa.object_path=p_training_doc_object_path AND fa.mime_type IN ('application/pdf','image/jpeg','image/png') AND fa.size_bytes BETWEEN 1 AND 5242880
   ) THEN RAISE EXCEPTION 'TRAINING_EVIDENCE_INVALID' USING ERRCODE='23514'; END IF;
   IF p_status='LULUS' AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_attendance)='array' THEN p_attendance ELSE '[]'::jsonb END) x WHERE x->>'attended'='false') THEN
     RAISE EXCEPTION 'TRAINING_PASS_REQUIRES_FULL_ATTENDANCE' USING ERRCODE='23514';
@@ -412,9 +412,9 @@ BEGIN
      OR (SELECT count(DISTINCT x) FROM unnest(ARRAY[p_sttb_object_path,p_basto_object_path,p_ba_aspak_object_path]) x)<>3 THEN
     RAISE EXCEPTION 'HANDOVER_DOCUMENTS_REQUIRED' USING ERRCODE='23514';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_sttb_object_path AND left(f.file_name,6)='STTB__' AND f.size_bytes BETWEEN 1 AND 5242880)
-     OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_basto_object_path AND left(f.file_name,7)='BASTO__' AND f.size_bytes BETWEEN 1 AND 5242880)
-     OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_ba_aspak_object_path AND left(f.file_name,10)='BA_ASPAK__' AND f.size_bytes BETWEEN 1 AND 5242880) THEN
+  IF NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_sttb_object_path AND left(f.file_name,6)='STTB__' AND f.mime_type IN ('application/pdf','image/jpeg','image/png') AND f.size_bytes BETWEEN 1 AND 5242880)
+     OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_basto_object_path AND left(f.file_name,7)='BASTO__' AND f.mime_type IN ('application/pdf','image/jpeg','image/png') AND f.size_bytes BETWEEN 1 AND 5242880)
+     OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_ba_aspak_object_path AND left(f.file_name,10)='BA_ASPAK__' AND f.mime_type IN ('application/pdf','image/jpeg','image/png') AND f.size_bytes BETWEEN 1 AND 5242880) THEN
     RAISE EXCEPTION 'HANDOVER_DOCUMENT_EVIDENCE_INVALID' USING ERRCODE='23514';
   END IF;
   UPDATE public.handovers SET status='SELESAI',sttb_object_path=p_sttb_object_path,
@@ -459,9 +459,9 @@ BEGIN
        OR NOT private.latest_verified_training_pass(NEW.equipment_id) THEN
       RAISE EXCEPTION 'HANDOVER_COMMISSIONING_INCOMPLETE' USING ERRCODE='23514';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.sttb_object_path AND left(f.file_name,6)='STTB__')
-       OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.basto_object_path AND left(f.file_name,7)='BASTO__')
-       OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.ba_aspak_object_path AND left(f.file_name,10)='BA_ASPAK__') THEN
+    IF NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.sttb_object_path AND left(f.file_name,6)='STTB__' AND f.mime_type IN ('application/pdf','image/jpeg','image/png') AND f.size_bytes BETWEEN 1 AND 5242880)
+       OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.basto_object_path AND left(f.file_name,7)='BASTO__' AND f.mime_type IN ('application/pdf','image/jpeg','image/png') AND f.size_bytes BETWEEN 1 AND 5242880)
+       OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.ba_aspak_object_path AND left(f.file_name,10)='BA_ASPAK__' AND f.mime_type IN ('application/pdf','image/jpeg','image/png') AND f.size_bytes BETWEEN 1 AND 5242880) THEN
       RAISE EXCEPTION 'HANDOVER_DOCUMENT_EVIDENCE_INVALID' USING ERRCODE='23514';
     END IF;
     NEW.completed_at := COALESCE(NEW.completed_at,now());
