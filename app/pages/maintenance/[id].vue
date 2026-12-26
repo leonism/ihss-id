@@ -52,9 +52,10 @@ async function completeMaintenance(){
   success.value='Pemeliharaan selesai dan jadwal berikutnya telah dibuat. / Maintenance completed and the next cycle was generated.'
   completionKey.value='';uploadKey.value='';proofFileId.value='';proofFile.value=null
   await load()
- }catch(err:any){
-  const status=Number(err?.statusCode||err?.status||0)
-  const message=err?.data?.error?.message||err?.data?.message
+ }catch(error:unknown){
+  const apiError=error as {statusCode?:number;status?:number;data?:{error?:{message?:string};message?:string}}
+  const status=Number(apiError.statusCode||apiError.status||0)
+  const message=apiError.data?.error?.message||apiError.data?.message
   if(status>=400&&status<500){
    error.value=message||'Permintaan tidak dapat diproses. Periksa data, bukti dan izin Anda. / Request rejected. Check the data, proof and permissions.'
    if(status===409)await load()
