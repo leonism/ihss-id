@@ -75,7 +75,7 @@ SET LOCAL request.jwt.claim.role = 'authenticated';
 SELECT throws_ok($sql$
   SELECT public.complete_maintenance_schedule(
     (SELECT id FROM public.maintenance_schedules
-      WHERE equipment_id='a0000000-0000-0000-0000-000000000006' AND counter=2),
+      WHERE equipment_id='a0000000-0000-0000-0000-000000000019' AND counter=2),
     CURRENT_DATE - 11,
     'b2000000-0000-0000-0000-000000000099',
     '[{"key":"visual","label":"Visual inspection","result":"PASS"}]'::jsonb, NULL
