@@ -118,4 +118,11 @@ jobs:
             exit 1
           fi
 
-          echo "Staging health, readiness, login UI, protected dashboard redirect, and unauthenticated session checks passed."
+          bootstrap_guard_status="$(curl --silent --show-error --max-time 15 --request POST --header 'Origin: https://ihss-id-staging.gerryleonugroho.workers.dev' --header 'Content-Type: application/json' --data '{}' --output /tmp/ihss-bootstrap-guard.json --write-out '%{http_code}' "$STAGING_URL/api/internal/bootstrap-super-admin")"
+          if [ "$bootstrap_guard_status" != "404" ]; then
+            echo "Expected closed bootstrap endpoint without one-time token to return HTTP 404, got $bootstrap_guard_status" >&2
+            cat /tmp/ihss-bootstrap-guard.json
+            exit 1
+          fi
+
+          echo "Staging health, readiness, login UI, protected dashboard redirect, unauthenticated session, and closed bootstrap guard checks passed."
