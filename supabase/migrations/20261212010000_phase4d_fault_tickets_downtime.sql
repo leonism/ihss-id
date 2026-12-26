@@ -108,44 +108,6 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.close_ticket_downtime()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-DECLARE v_unresolved integer;
-BEGIN
-  IF NEW.status='SELESAI' AND OLD.status='ON_PROGRESS' THEN
-    SELECT count(*) INTO v_unresolved
-    FROM public.fault_tickets t
-    WHERE t.equipment_id=NEW.equipment_id
-      AND t.id<>NEW.id
-      AND t.status IN ('PENDING','ON_PROGRESS');
-
-    -- Keep the single active downtime record open until every ticket for this
-    -- equipment is resolved. The partial unique index prevents duplicates.
-    IF v_unresolved=0 THEN
-      UPDATE public.downtime_records
-      SET status='RESOLVED',
-          resolve_date=CURRENT_DATE,
-          resolved_hours=ROUND(EXTRACT(EPOCH FROM (now()-created_at))/3600.0,2)
-      WHERE equipment_id=NEW.equipment_id AND status='ON_PROGRESS';
-
-      IF NOT EXISTS (
-        SELECT 1 FROM public.downtime_records d
-        WHERE d.equipment_id=NEW.equipment_id AND d.status='ON_PROGRESS'
-      ) THEN
-        UPDATE public.equipment
-        SET status='ACTIVE', status_reason='All fault tickets resolved'
-        WHERE id=NEW.equipment_id AND status='DOWNTIME';
-      END IF;
-    END IF;
-  END IF;
-  RETURN NEW;
-END;
-$$;
-
 CREATE OR REPLACE FUNCTION public.create_fault_ticket(
   p_equipment_id uuid,
   p_facility_id uuid,
@@ -345,6 +307,10 @@ AS $$
 DECLARE v_unresolved integer;
 BEGIN
   IF NEW.status='SELESAI' AND OLD.status='ON_PROGRESS' THEN
+    -- Serialize resolutions for the same asset to avoid concurrent final
+    -- ticket closures both observing the other's uncommitted row.
+    PERFORM 1 FROM public.equipment WHERE id=NEW.equipment_id FOR UPDATE;
+
     SELECT count(*) INTO v_unresolved
     FROM public.fault_tickets t
     WHERE t.equipment_id=NEW.equipment_id
@@ -359,6 +325,8 @@ BEGIN
         SELECT 1 FROM public.downtime_records d
         WHERE d.equipment_id=NEW.equipment_id AND d.status='ON_PROGRESS'
       ) THEN
+        PERFORM pg_catalog.set_config('ihss.equipment_reference_type','TICKET',true);
+        PERFORM pg_catalog.set_config('ihss.equipment_reference_id',NEW.id::text,true);
         UPDATE public.equipment
         SET status='ACTIVE',status_reason='All fault tickets resolved'
         WHERE id=NEW.equipment_id AND status='DOWNTIME';
