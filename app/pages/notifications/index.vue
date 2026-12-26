@@ -108,6 +108,7 @@ async function markRead(row: NotificationRow) {
     })
     row.is_read = true
     unreadCount.value = Math.max(0, unreadCount.value - 1)
+    window.dispatchEvent(new Event('ihss:notifications-updated'))
   } catch {
     error.value = 'Status notifikasi tidak dapat diperbarui. / Notification could not be marked read.'
   } finally {
@@ -127,6 +128,7 @@ async function markAllRead() {
     })
     rows.value = rows.value.map(row => ({ ...row, is_read: true }))
     unreadCount.value = 0
+    window.dispatchEvent(new Event('ihss:notifications-updated'))
     success.value = 'Semua notifikasi ditandai telah dibaca. / All notifications marked as read.'
   } catch {
     error.value = 'Notifikasi belum dapat ditandai sebagai dibaca. / Notifications could not be marked read.'
