@@ -8,7 +8,13 @@ SET search_path = ''
 AS $$
 DECLARE v_actor uuid := private.current_app_user_id();
 BEGIN
-  IF NOT private.is_active_app_user() OR v_actor IS NULL THEN
+  -- Repository seed/reset operations connect as postgres and may insert
+  -- deterministic fixtures without an end-user JWT. Runtime API sessions
+  -- connect as authenticator and must resolve to an active app user.
+  IF v_actor IS NULL AND session_user <> 'postgres' THEN
+    RAISE EXCEPTION 'ACTIVE_USER_REQUIRED' USING ERRCODE='42501';
+  END IF;
+  IF v_actor IS NOT NULL AND NOT private.is_active_app_user() THEN
     RAISE EXCEPTION 'ACTIVE_USER_REQUIRED' USING ERRCODE='42501';
   END IF;
   IF NEW.status <> 'PENDING' OR NEW.responded_at IS NOT NULL OR NEW.resolved_at IS NOT NULL
@@ -17,7 +23,7 @@ BEGIN
      OR NEW.evidence_object_path IS NOT NULL THEN
     RAISE EXCEPTION 'TICKET_MUST_START_PENDING' USING ERRCODE='23514';
   END IF;
-  NEW.reported_by := v_actor;
+  IF v_actor IS NOT NULL THEN NEW.reported_by := v_actor; END IF;
   RETURN NEW;
 END;
 $$;
