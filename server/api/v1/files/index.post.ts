@@ -27,7 +27,9 @@ export default defineEventHandler(async(event)=>{
  const config=TYPES[documentType as keyof typeof TYPES]
  if(!config||config.entity!==entityType)fail(event,400,'VALIDATION_ERROR','Jenis dokumen tidak sesuai dengan entitas.')
  requirePermission(identity,config.permission)
- const file=files[0];const filename=safeFilename(file.filename||'');const mime=file.type||''
+ const file=files[0]
+ if(!file)fail(event,400,'VALIDATION_ERROR','File unggahan tidak ditemukan.')
+ const filename=safeFilename(file.filename||'');const mime=file.type||''
  if(!filename)fail(event,400,'VALIDATION_ERROR','Nama file tidak valid.')
  if(!['application/pdf','image/jpeg','image/png'].includes(mime))fail(event,415,'UNSUPPORTED_MEDIA_TYPE','Hanya PDF, JPEG, atau PNG yang didukung.')
  if(!file.data||file.data.length<1)fail(event,400,'VALIDATION_ERROR','File kosong atau tidak valid.')
