@@ -87,4 +87,20 @@ describe('preventive maintenance pages',()=>{
   const button=[...root.querySelectorAll('button')].find(x=>x.textContent?.includes('Complete maintenance'))
   expect(button?.disabled).toBe(true)
  })
+
+ it('offers previously uploaded proof only when the caller owns it',async()=>{
+  const withProof={...schedule,files:[
+   {id:'b2000000-0000-0000-0000-000000000001',file_name:'pm-proof.pdf',mime_type:'application/pdf',size_bytes:2048,can_use_as_proof:true},
+   {id:'b2000000-0000-0000-0000-000000000002',file_name:'other-user.pdf',mime_type:'application/pdf',size_bytes:2048,can_use_as_proof:false},
+  ]}
+  const fetch=vi.fn().mockResolvedValue({data:withProof})
+  const {root}=mountDetail({
+   session:ref({user:{role_name:'FIELD_ENGINEER'},permissions:['pm.read','pm.complete']}),
+   fetch,route:ref({params:{id:scheduleId}}),
+  })
+  await flush()
+  expect(root.textContent).toContain('Use an existing proof')
+  expect(root.textContent).toContain('pm-proof.pdf')
+  expect(root.textContent).not.toContain('other-user.pdf')
+ })
 })
