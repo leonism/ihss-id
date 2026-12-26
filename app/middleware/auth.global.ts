@@ -42,6 +42,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     && !session.value.permissions.includes('handover.read')) return navigateTo('/dashboard')
   if ((to.path === '/tickets' || to.path.startsWith('/tickets/'))
     && !session.value.permissions.includes('ticket.read')) return navigateTo('/dashboard')
+  if ((to.path === '/maintenance' || to.path.startsWith('/maintenance/'))
+    && !session.value.permissions.includes('pm.read')) return navigateTo('/dashboard')
   if ((to.path === '/downtime' || to.path.startsWith('/downtime/'))
     && !session.value.permissions.includes('downtime.read')) return navigateTo('/dashboard')
   // The API enforces user.read on every call; this guard stops an unauthorized
