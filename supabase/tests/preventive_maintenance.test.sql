@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(38);
+SELECT plan(39);
 
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000003';
@@ -276,6 +276,9 @@ SELECT is((SELECT status::text FROM public.maintenance_schedules
 SELECT is((SELECT maintenance_counter FROM public.equipment
   WHERE id='a0000000-0000-0000-0000-000000000002'),
   0, 'failed successor creation rolls back the equipment counter');
+SELECT is((SELECT last_maintenance_at FROM public.equipment
+  WHERE id='a0000000-0000-0000-0000-000000000002'),
+  NULL::timestamptz, 'failed successor creation rolls back the last maintenance date');
 SELECT is((SELECT status::text FROM public.equipment
   WHERE id='a0000000-0000-0000-0000-000000000002'),
   'ACTIVE', 'failed successor creation leaves equipment status unchanged');
