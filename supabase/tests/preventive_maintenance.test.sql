@@ -239,6 +239,7 @@ INSERT INTO public.file_attachments (
 );
 
 RESET ROLE;
+CREATE TEMP TABLE pm_test_temp_marker(id integer);
 CREATE OR REPLACE FUNCTION pg_temp.fail_pm_successor()
 RETURNS trigger
 LANGUAGE plpgsql
