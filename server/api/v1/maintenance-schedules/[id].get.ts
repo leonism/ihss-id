@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 
   const supabase=createSupabaseServerClient(event)
   const {data:schedule,error}=await supabase.from('maintenance_schedules')
-    .select('id,equipment_id,facility_id,maintenance_type,counter,due_date,status,actual_date,proof_doc_object_path,completed_by,notes,checklist,created_at,updated_at')
+    .select('id,equipment_id,facility_id,maintenance_type,counter,due_date,status,actual_date,completed_by,notes,checklist,created_at,updated_at')
     .eq('id',id).maybeSingle()
   if(error) fail(event,503,'DEPENDENCY_UNAVAILABLE','Detail PM tidak dapat dimuat.')
   if(!schedule) fail(event,404,'NOT_FOUND','Jadwal PM tidak ditemukan atau berada di luar cakupan Anda.')
