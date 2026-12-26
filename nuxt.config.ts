@@ -48,6 +48,8 @@ export default defineNuxtConfig({
                 NUXT_PUBLIC_APP_ENV: 'staging',
                 NUXT_PUBLIC_APP_URL: 'https://ihss-id-staging.gerryleonugroho.workers.dev',
                 NUXT_PUBLIC_SUPABASE_URL: 'https://wkrtnuovjgvwjctuilnh.supabase.co',
+                // Supabase publishable keys are intentionally public client credentials.
+                NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_jzur35JRwk-BssbthmES6Q_tGqxRipE',
               },
               // The first staging upload accidentally attached the rate-limiter
               // Durable Object class to this app Worker. Remove that empty
