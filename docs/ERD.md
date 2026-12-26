@@ -542,7 +542,7 @@ Records each period of device downtime. The baseline creates a row when a Platfo
 
 ## 15. maintenance_schedules (Preventive Maintenance)
 
-Each record represents one PM cycle for a device. On completion, the system auto-creates the next record with counter + 1. Counter is an integer tracking the lifetime number of PM events for the device.
+Each record represents one PM cycle for a device. On completion, the system auto-creates the next record with counter + 1. Counter is an integer tracking the lifetime number of PM events for the device. Only one record per equipment may be `BELUM_SELESAI`; the database enforces this with a partial unique index. Authenticated clients have read-only table access and complete a cycle only through `complete_maintenance_schedule`, which atomically records checklist/proof and invokes the successor trigger.
 
 | Column | Data Type | Constraints | Description |
 | ---------------- | ------------ | -------------------------------------- | ----------------------------------------------------------- |
@@ -554,7 +554,8 @@ Each record represents one PM cycle for a device. On completion, the system auto
 | due_date | DATE | NOT NULL, INDEX | Deadline for this PM cycle |
 | status | ENUM | NOT NULL, DEFAULT 'BELUM_SELESAI' | BELUM_SELESAI \| SELESAI |
 | actual_date | DATE | | Date maintenance was actually performed |
-| proof_doc_object_path | TEXT | | Stable Storage object path of the maintenance proof document |
+| proof_doc_object_path | TEXT | | Internal stable Storage object path; never returned by API |
+| checklist | JSONB | NOT NULL, DEFAULT '[]', CHECK array | Structured checklist items with key, label, result and optional notes; FLAGGED requires notes |
 | completed_by | UUID | `FK → users.id` | User who logged the PM completion |
 | notes | TEXT | | Maintenance notes (condition, issues found, parts replaced) |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Audit |
