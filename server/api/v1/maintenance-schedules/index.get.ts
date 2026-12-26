@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
 
   const today = new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})
   let request = createSupabaseServerClient(event).from('maintenance_schedules')
-    .select('id,equipment_id,facility_id,maintenance_type,counter,due_date,status,actual_date,proof_doc_object_path,completed_by,notes,checklist,created_at,updated_at,equipment:equipment(id,serial_number,product_name,status,maintenance_counter,last_maintenance_at,category:equipment_categories(category_name,maintenance_interval_days)),facility:facilities(id,name,facility_code)',{count:'exact'})
+    .select('id,equipment_id,facility_id,maintenance_type,counter,due_date,status,actual_date,completed_by,notes,checklist,created_at,updated_at,equipment:equipment(id,serial_number,product_name,status,maintenance_counter,last_maintenance_at,category:equipment_categories(category_name,maintenance_interval_days)),facility:facilities(id,name,facility_code)',{count:'exact'})
     .order('due_date',{ascending:sort==='due_date'}).order('id',{ascending:true})
     .range((page-1)*pageSize,page*pageSize-1)
   if (facilityId) request=request.eq('facility_id',facilityId)
