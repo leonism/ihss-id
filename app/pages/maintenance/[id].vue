@@ -53,8 +53,8 @@ async function completeMaintenance(){
   success.value='Pemeliharaan selesai dan jadwal berikutnya telah dibuat. / Maintenance completed and the next cycle was generated.'
   completionKey.value='';uploadKey.value='';proofFileId.value='';proofFile.value=null
   await load()
- }catch(error:unknown){
-  const apiError=error as {statusCode?:number;status?:number;data?:{error?:{message?:string};message?:string}}
+ }catch(cause:unknown){
+  const apiError=cause as {statusCode?:number;status?:number;data?:{error?:{message?:string};message?:string}}
   const status=Number(apiError.statusCode||apiError.status||0)
   const message=apiError.data?.error?.message||apiError.data?.message
   if(status>=400&&status<500){
