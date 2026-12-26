@@ -127,4 +127,4 @@ Architecture decisions that are not yet closed are tracked in [`OPEN_DECISIONS.m
 | [Phase 3.3-E super-admin lifecycle guard](PHASE_3_3_E_SUPER_ADMIN_LIFECYCLE_GUARD.md) | Last active super-admin protection, database-enforced role assignment and regression evidence |
 | [Phase 4 implementation plan](PHASE_4_IMPLEMENTATION_PLAN.md) | Incremental operational delivery sequence, dependencies, acceptance gates and AI readiness |
 | [Phase 4D-01 fault tickets and downtime](PHASE_4D_01_FAULT_TICKETS_DOWNTIME.md) | Ticket creation, evidence, messages, follow-up, resolution, shared downtime integrity, permissions and acceptance evidence |
-| [Phase 4D-02 preventive maintenance](PHASE_4D_02_PREVENTIVE_MAINTENANCE.md) | PM checklist, proof ownership, guarded completion, successor cycle, equipment counter/reactivation, acceptance evidence and OD-17 boundary |
+| [Phase 4D-02 preventive maintenance](PHASE_4D_02_PREVENTIVE_MAINTENANCE.md) | PM checklist, proof ownership, guarded completion, successor cycle, equipment counter/reactivation, acceptance evidence and OD-17/OD-18 boundaries |
