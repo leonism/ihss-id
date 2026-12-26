@@ -174,15 +174,15 @@ SELECT is(
 -- ---------------------------------------------------------------------------
 -- Downtime duplicate guard
 -- ---------------------------------------------------------------------------
-INSERT INTO fault_tickets (
-  id, equipment_id, facility_id, reported_by, fault_type, description,
-  admin_name, admin_phone
-) VALUES (
-  '55555555-5555-5555-5555-555555555555',
+SET LOCAL request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
+SET LOCAL request.jwt.claim.role = 'authenticated';
+SET LOCAL ROLE authenticated;
+SELECT * FROM public.create_fault_ticket(
   '44444444-4444-4444-4444-444444444444',
   '22222222-2222-2222-2222-222222222222',
-  '88888888-8888-8888-8888-888888888888', 'HARDWARE', 'Test fault', 'Admin', '0812'
+  'HARDWARE','Test fault','Admin','081234567890'
 );
+RESET ROLE;
 
 SELECT throws_ok(
   $$ INSERT INTO fault_tickets (
@@ -204,7 +204,7 @@ INSERT INTO downtime_records (
 ) VALUES (
   '44444444-4444-4444-4444-444444444444',
   '22222222-2222-2222-2222-222222222222',
-  '55555555-5555-5555-5555-555555555555',
+  (SELECT id FROM fault_tickets WHERE description='Test fault'),
   'HARDWARE'
 );
 
