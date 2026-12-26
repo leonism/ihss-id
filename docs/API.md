@@ -1403,7 +1403,8 @@ All mutations require the session CSRF headers and an `Idempotency-Key`. They us
 
 | Method | Endpoint | Permission | Purpose |
 |---|---|---|---|
-| GET | `/api/v1/commissioning/equipment-options?stage=test\|training\|handover` | `equipment.read` | Scoped equipment choices for each commissioning stage |\n| GET | `/api/v1/functional-tests` | `test.read` | Scoped, paginated test attempts and equipment summary |
+| GET | `/api/v1/commissioning/equipment-options?stage=test\|training\|handover` | `equipment.read` | Scoped equipment choices for each commissioning stage |
+| GET | `/api/v1/functional-tests` | `test.read` | Scoped, paginated test attempts and equipment summary |
 | POST | `/api/v1/functional-tests` | `test.record` | Append a test attempt with checklist and outcome |
 | POST | `/api/v1/functional-tests/{id}/verify` | `test.verify` | Verify the latest LULUS attempt after evidence registration |
 | GET | `/api/v1/trainings` | `training.read` | Scoped training sessions, participants and attendance |
