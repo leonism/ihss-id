@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(33);
+SELECT plan(35);
 
 SELECT ok(NOT has_table_privilege('authenticated','public.notifications','INSERT'),
   'authenticated cannot insert notification rows directly');
