@@ -49,6 +49,11 @@ export default defineNuxtConfig({
                 NUXT_PUBLIC_APP_URL: 'https://ihss-id-staging.gerryleonugroho.workers.dev',
                 NUXT_PUBLIC_SUPABASE_URL: 'https://wkrtnuovjgvwjctuilnh.supabase.co',
               },
+              // The first staging upload accidentally attached the rate-limiter
+              // Durable Object class to this app Worker. Remove that empty
+              // staging-only namespace during the app deployment; the real
+              // RateLimitCounter namespace lives on ihss-rate-limiter-staging.
+              migrations: [{ tag: 'v2', deleted_classes: ['RateLimitCounter'] }],
             }
           : {}),
         services: [
