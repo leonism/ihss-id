@@ -14,7 +14,7 @@ SELECT ok(NOT has_table_privilege('authenticated','public.handovers','INSERT'),
 SELECT ok(NOT has_table_privilege('authenticated','public.handovers','UPDATE'),
   'authenticated cannot complete handovers directly');
 
-SELECT ok(has_function_privilege('authenticated','public.record_functional_test(text,uuid,date,test_result,text,text,jsonb)','EXECUTE'),
+SELECT ok(has_function_privilege('authenticated','public.record_functional_test(text,uuid,date,public.test_result,text,text,jsonb)','EXECUTE'),
   'authenticated can record a functional test through the guarded RPC');
 SELECT ok(has_function_privilege('authenticated','public.verify_functional_test(uuid)','EXECUTE'),
   'authenticated can call verification RPC subject to its platform-admin guard');
@@ -22,7 +22,7 @@ SELECT ok(has_function_privilege('authenticated','public.attach_functional_test_
   'authenticated can attach evidence to its exact functional test attempt');
 SELECT ok(has_function_privilege('authenticated','public.create_training(text,uuid,text,date,text,jsonb)','EXECUTE'),
   'authenticated can schedule training through the guarded RPC');
-SELECT ok(has_function_privilege('authenticated','public.record_training(uuid,date,training_status,text,text,jsonb)','EXECUTE'),
+SELECT ok(has_function_privilege('authenticated','public.record_training(uuid,date,public.training_status,text,text,jsonb)','EXECUTE'),
   'authenticated can record training outcome through the guarded RPC');
 SELECT ok(has_function_privilege('authenticated','public.verify_training(uuid)','EXECUTE'),
   'authenticated can call training verification RPC subject to its platform-admin guard');
