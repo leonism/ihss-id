@@ -5,6 +5,7 @@ type Cycle={id:string;counter:number;maintenance_type:string;due_date:string;sta
 type Schedule={id:string;equipment_id:string;facility_id:string;maintenance_type:string;counter:number;due_date:string;status:string;actual_date:string|null;completed_by:string|null;notes:string|null;checklist:ChecklistItem[];equipment:{product_code:string;serial_number:string;product_name:string;status:string;maintenance_counter:number;last_maintenance_at:string|null;category:{category_name:string;maintenance_interval_days:number|null}|null}|null;facility:{name:string;facility_code:string;address:string|null}|null;history:Cycle[];files:FileRow[]}
 type CompletionResponse={data:{completed:Cycle;next_schedule:{id:string;counter:number;due_date:string;status:string}}}
 const route=useRoute(),id=String(route.params.id)
+function todayWibDate(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+'-'+v.month+'-'+v.day}
 const session=useAuthSession(),csrf=useCookie('ihss_csrf')
 const canRead=computed(()=>session.value?.permissions.includes('pm.read')===true)
 const canComplete=computed(()=>session.value?.permissions.includes('pm.complete')===true)
@@ -12,7 +13,7 @@ const schedule=ref<Schedule|null>(null),loading=ref(true),refreshing=ref(false),
 const reusableProofFiles=computed(()=>schedule.value?.files.filter(file=>file.can_use_as_proof)??[])
 const error=ref(''),success=ref(''),isOnline=ref(true)
 const nextSchedule=ref<{id:string;counter:number;due_date:string}|null>(null)
-const actualDate=ref(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'}))
+const actualDate=ref(todayWibDate())
 const overallNotes=ref(''),proofFile=ref<File|null>(null),proofFileId=ref('')
 const checklist=ref<ChecklistItem[]>([{key:'inspection-1',label:'',result:'PASS'}])
 const completionKey=ref(''),uploadKey=ref('')
@@ -71,7 +72,7 @@ async function downloadFile(fileId:string){
  try{const r=await $fetch<{data:{download_url:string}}>('/api/v1/files/'+fileId+'/download',{retry:0});window.location.assign(r.data.download_url)}
  catch{error.value='File tidak dapat diunduh. / File could not be downloaded.'}
 }
-function isOverdue(){return !!schedule.value&&schedule.value.status==='BELUM_SELESAI'&&schedule.value.due_date<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})}
+function isOverdue(){return !!schedule.value&&schedule.value.status==='BELUM_SELESAI'&&schedule.value.due_date<todayWibDate()}
 watch([actualDate,overallNotes,checklist,proofFileId,proofFile],()=>{if(!busy.value)completionKey.value=''},{deep:true})
 watch(canRead,(allowed)=>{if(allowed&&!schedule.value)load()},{immediate:true})
 onMounted(()=>{isOnline.value=navigator.onLine;window.addEventListener('online',handleOnline);window.addEventListener('offline',handleOffline)})
