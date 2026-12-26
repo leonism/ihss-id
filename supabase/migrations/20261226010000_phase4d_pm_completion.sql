@@ -25,7 +25,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_pm_one_open_schedule_per_equipment
 
 -- The only application write path is the guarded completion RPC. Seed and
 -- trigger-owned successor writes run with the table owner privileges.
-REVOKE INSERT, UPDATE, DELETE ON TABLE public.maintenance_schedules FROM authenticated;
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.maintenance_schedules FROM anon, authenticated;
 DROP POLICY IF EXISTS pm_insert ON public.maintenance_schedules;
 DROP POLICY IF EXISTS pm_update ON public.maintenance_schedules;
 DROP POLICY IF EXISTS pm_delete ON public.maintenance_schedules;
