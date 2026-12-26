@@ -459,9 +459,9 @@ BEGIN
        OR NOT private.latest_verified_training_pass(NEW.equipment_id) THEN
       RAISE EXCEPTION 'HANDOVER_COMMISSIONING_INCOMPLETE' USING ERRCODE='23514';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.sttb_object_path)
-       OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.basto_object_path)
-       OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.ba_aspak_object_path) THEN
+    IF NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.sttb_object_path AND left(f.file_name,6)='STTB__')
+       OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.basto_object_path AND left(f.file_name,7)='BASTO__')
+       OR NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=NEW.id AND f.bucket='handover-docs' AND f.object_path=NEW.ba_aspak_object_path AND left(f.file_name,10)='BA_ASPAK__') THEN
       RAISE EXCEPTION 'HANDOVER_DOCUMENT_EVIDENCE_INVALID' USING ERRCODE='23514';
     END IF;
     NEW.completed_at := COALESCE(NEW.completed_at,now());
