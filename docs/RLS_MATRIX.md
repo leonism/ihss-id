@@ -62,8 +62,8 @@ Legend: **R** = read policy exists; **I/U/D** = insert/update/delete policy; **�
 | `functional_tests` | R | FE assigned or admin | FE assigned or admin | — | `can_access_facility(facility_id)` |
 | `trainings` | R | FE assigned or admin | FE assigned or admin | — | `can_access_facility(facility_id)` |
 | `handovers` | R | admin | admin | — | `can_access_facility(facility_id)` |
-| `fault_tickets` | R | FA own facility or admin | admin | — | `can_view_ticket(id)` |
-| `ticket_messages` | R | ticket scope + sender = self | — | — | `can_view_ticket(ticket_id)` |
+| `fault_tickets` | R | — | — | — | `can_view_ticket(id)`; all writes use guarded RPCs: create/evidence for FA own facility or admin; progress/resolve Platform Admin only |
+| `ticket_messages` | R | — | — | — | `can_view_ticket(ticket_id)`; immutable message creation uses `post_ticket_message` RPC |
 | `downtime_records` | R | — | — | — | `can_access_facility(facility_id)`; triggers write as definer |
 | `maintenance_schedules` | R | admin | admin + FA own + FE assigned | — | `can_access_facility(facility_id)` |
 | `notifications` | R | — | own rows | — | `user_id = current_app_user_id()` |
@@ -73,9 +73,9 @@ Legend: **R** = read policy exists; **I/U/D** = insert/update/delete policy; **�
 
 ### 3.1 Notes that matter
 
-1. `fault_tickets_update` is Platform Admin only. A Facility Admin cannot edit a ticket after creation; messages are the facility channel.
-2. `ticket_messages` has no update or delete policy. The thread is immutable.
-3. `downtime_records` has no DML grant for app roles. Only `SECURITY DEFINER` triggers write it.
+1. `fault_tickets` has no authenticated INSERT/UPDATE/DELETE grants. `create_fault_ticket`, `attach_ticket_evidence`, `progress_fault_ticket`, and `resolve_fault_ticket` are the only write paths. Facility Admins can create and attach evidence only within their facility; only Platform Admin can progress or resolve.
+2. `ticket_messages` has no authenticated INSERT/UPDATE/DELETE grants. `post_ticket_message` creates immutable messages after checking ticket scope and sender identity.
+3. `downtime_records` has no DML grant for app roles. Only `SECURITY DEFINER` ticket triggers write it; closing one ticket does not resolve shared downtime while another ticket remains open.
 4. `maintenance_schedules` insert is Platform Admin only; the successor row is created by the PM trigger as the table owner.
 5. `users_read` was tightened to own profile or Platform Admin; same-facility peers cannot read each other's email or phone.
 6. `notifications` update is limited to own rows; `user_id` cannot be changed to another user because the `WITH CHECK` repeats the ownership predicate.

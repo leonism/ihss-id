@@ -783,21 +783,22 @@ Module: PRD N.9. Permissions: `ticket.read`, `ticket.create`, `ticket.message`, 
 ### I2 `POST /fault-tickets`
 
 - **Headers:** CSRF; `Idempotency-Key` **required** (offline replay depends on it).
-- **Body:** `{ "equipment_id", "facility_id", "fault_type", "description", "admin_name", "admin_phone", "evidence_file_id" }`.
-- **Validation:** `fault_type` in `HARDWARE`, `SOFTWARE`, `POWER_BATTERY`, `OTHER`; description 10–2,000 chars; `admin_name` and `admin_phone` required; equipment's facility must equal `facility_id` (trigger `TICKET_EQUIPMENT_FACILITY_MISMATCH`); the caller must access the facility; evidence recommended, required when `fault_type = 'OTHER'`; `ticket_number`, `status`, `sla_deadline`, `reported_by` are server-owned.
+- **Body:** `{ "equipment_id", "facility_id", "fault_type", "description", "admin_name", "admin_phone" }`.
+- **Validation:** `fault_type` in `HARDWARE`, `SOFTWARE`, `POWER_BATTERY`, `OTHER`; description 10–2,000 chars; `admin_name` and `admin_phone` required; equipment's facility must equal `facility_id` (trigger `TICKET_EQUIPMENT_FACILITY_MISMATCH`); the caller must access the facility; evidence is uploaded after ticket creation; it is required before progress when `fault_type = 'OTHER'`; `ticket_number`, `status`, `sla_deadline`, `reported_by` are server-owned.
 - **Success:** `201` + `Location` + ticket. `sla_deadline` defaults to `created_at + 24 hours` from the column default.
 - **Errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`, `409 DUPLICATE_RECORD`.
-- **Audit:** one `CREATE` on `fault_tickets` and one on `file_attachments`; `TICKET_CREATED` and `FILE_UPLOAD` label them.
-- **Side effects:** Platform Admin notification queued.
+- **Audit:** one `CREATE` on `fault_tickets`; evidence upload creates one `file_attachments` row with `FILE_UPLOAD`.
+- **Side effects:** notification fan-out is deferred to Phase 4E; no notification is claimed by this endpoint.
 - **Acceptance:** a ticket for another facility's equipment is rejected; a client-supplied `status` is rejected; replay with the same key returns the same ticket, not a second one.
 
 ### I5 `POST /fault-tickets/{id}/messages`
 
-- **Validation:** actor can view the ticket; message 1–4,000 chars; attachment optional; sender set from the session; a Facility Admin may message only own-facility tickets; a Field Engineer has no `ticket.message` permission in v1.
+- **Validation:** actor can view the ticket; message 1–4,000 chars; attachment optional and must be a registered `TICKET`/`evidence` file for the same ticket; sender set from the session; a Facility Admin may message only own-facility tickets; a Field Engineer has no `ticket.message` permission in v1.
 - **Success:** `201` + message.
 - **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `400 VALIDATION_ERROR`.
 - **Audit:** one `CREATE` on `ticket_messages`; `TICKET_MESSAGE_POSTED` labels that row.
-- **Acceptance:** thread is chronological; no endpoint updates or deletes a message; the counterparty is notified once.
+- **Side effects:** notification fan-out is deferred to Phase 4E; no message notification is claimed by this endpoint.
+- **Acceptance:** thread is chronological; no endpoint updates or deletes a message.
 
 ### I6 `POST /fault-tickets/{id}/follow-up`
 
@@ -805,8 +806,8 @@ Module: PRD N.9. Permissions: `ticket.read`, `ticket.create`, `ticket.message`, 
 - **Success:** `200` + ticket with `status: "ON_PROGRESS"` and `responded_at`.
 - **Errors:** `409 INVALID_TRANSITION`, `422 BUSINESS_RULE_VIOLATION`, `403 FORBIDDEN`.
 - **Audit:** `STATUS_CHANGE` on `fault_tickets`; `TICKET_FOLLOWUP_ASSIGNED` labels that row.
-- **Side effects (triggers):** `open_ticket_downtime` inserts one `downtime_records` row (`ON_PROGRESS`) and sets equipment `ACTIVE → DOWNTIME`. Duplicate active downtime is suppressed by the partial unique index.
-- **Acceptance:** progress without a follow-up action is rejected; two tickets for the same equipment produce one active downtime; the facility is notified.
+- **Side effects (triggers):** `open_ticket_downtime` inserts one `downtime_records` row (`ON_PROGRESS`) and sets equipment `ACTIVE → DOWNTIME`. Duplicate active downtime is suppressed by the partial unique index. SLA escalation jobs remain deferred until OD-06 runtime ownership is approved.
+- **Acceptance:** progress without a follow-up action is rejected; OTHER requires registered evidence; two tickets for the same equipment produce one active downtime; notifications are deferred to Phase 4E.
 
 ### I7 `POST /fault-tickets/{id}/resolve`
 
@@ -814,7 +815,7 @@ Module: PRD N.9. Permissions: `ticket.read`, `ticket.create`, `ticket.message`, 
 - **Success:** `200` + ticket with `status: "SELESAI"` and `resolved_at`.
 - **Errors:** `422 BUSINESS_RULE_VIOLATION`, `409 INVALID_TRANSITION`.
 - **Audit:** `STATUS_CHANGE` on `fault_tickets` and on `downtime_records` from the trigger; `TICKET_RESOLVED` and `DOWNTIME_RESOLVED` label those rows.
-- **Side effects (trigger `close_ticket_downtime`):** downtime becomes `RESOLVED` with `resolve_date` and `resolved_hours`; equipment returns to `ACTIVE` only when no other pending/on-progress ticket and no open downtime remains.
+- **Side effects (trigger `close_ticket_downtime`):** downtime becomes `RESOLVED` with `resolve_date` and `resolved_hours` only when no other pending/on-progress ticket remains; equipment returns to `ACTIVE` only when no open downtime remains. Notification fan-out is deferred to Phase 4E.
 - **Acceptance:** resolution without BA is rejected; reopen is impossible in v1; the second ticket does not close downtime early.
 
 ## 10.J Downtime Monitoring
@@ -873,43 +874,38 @@ Module: PRD N.12. Permissions: `notification.read`, `notification.update`. Scope
 
 ## 10.M Files
 
-Module: cross-cutting. Permission follows the owning entity. **No public bucket, no client-supplied path.**
+Module: cross-cutting. Permission follows the owning entity. **No public bucket, no client-supplied object path, and no signed upload URL is exposed.**
 
-| # | Endpoint | Status | Permission | Body |
+| # | Endpoint | Status | Permission | Body / query |
 |---|---|---|---|---|
-| M1 | `POST /files/upload-intents` | S | Entity permission | `entity_type`, `entity_id`, `file_name`, `mime_type`, `size_bytes`, `checksum_sha256` |
-| M2 | `POST /files` | S | Entity permission | `intent_id`, `object_path`, `checksum_sha256` |
-| M3 | `GET /files/{id}` | S | Entity scope | — |
-| M4 | `GET /files/{id}/download` | S | Entity scope | — |
+| M1 | `POST /files` | S | Entity permission | multipart: `entity_type`, `entity_id`, `document_type`, `file` |
+| M2 | `GET /files` | S | Entity read permission | `entity_type`, `entity_id` |
+| M3 | `GET /files/{id}/download` | S | Entity read permission | — |
+| M4 | `GET /files/{id}` | P | Entity scope | metadata-only endpoint not exposed separately |
 | M5 | `DELETE /files/{id}` | P | `PLATFORM_ADMIN` | retention decision OD-08 |
 
-### M1 `POST /files/upload-intents`
+### M1 `POST /files`
 
-- **Headers:** CSRF; `Idempotency-Key` **required**.
-- **Validation:** `entity_type` in `EQUIPMENT`, `TICKET`, `PM`, `HANDOVER`, `DISTRIBUTION`, `TRAINING`, `UJI_FUNGSI`; entity exists and is in the caller's scope; the caller holds the write permission for that entity; `mime_type` in the usable intersection of the metadata constraint and the bucket list (`application/pdf`, `image/jpeg`, `image/png`; DOC/DOCX are allowed by metadata but no bucket accepts them); `size_bytes > 0`, ≤5 MB (application limit), and ≤ the bucket ceiling (1 MB for `qr-codes`); `file_name` sanitised, no path separators; derived `object_path = <entity_type>/<entity_id>/<uuid>-<safe_name>`.
-- **Success:** `201` with `{ "intent_id", "bucket", "object_path", "upload_url", "expires_at" }`. The current distribution-receipt implementation is server-mediated and does not expose a signed upload URL to the browser. Other generic file intents remain governed by their own implementation status.
-- **Errors:** `415 UNSUPPORTED_MEDIA_TYPE`, `413 PAYLOAD_TOO_LARGE`, `403 FORBIDDEN`, `404 NOT_FOUND`, and `422 BUSINESS_RULE_VIOLATION` when the entity type has no bucket. A private `distribution-receipts` bucket is now defined by the Phase 4C-01 repository migration; `UJI_FUNGSI` uploads remain blocked until the functional-testing slice adds its workflow-specific evidence lifecycle.
-- **Audit:** none until registration.
-- **Side effects:** none server-side; no metadata row yet.
-- **Acceptance:** a rejected file never receives a URL; a caller cannot obtain a URL for an entity outside scope; a path from another entity type is refused by `storage_bucket_type_ok`.
+- **Headers:** CSRF; `Idempotency-Key` required.
+- **Supported entity/document pairs:** `TICKET/TICKET_EVIDENCE` → private `evidence`; `TICKET/TICKET_MESSAGE` → private `evidence`; `TICKET/TICKET_BA_PENYELESAIAN` → private `service-reports`; `PM/PM_PROOF` → private `pm-proofs`.
+- **Validation:** entity exists and is visible under caller-JWT/RLS; document type matches entity and current workflow status; permission is checked server-side; exactly one PDF/JPEG/PNG file; filename sanitised; extension, MIME and file signature agree; size 1 byte–5 MiB.
+- **Storage:** the server generates the object path and unique filename, uploads through the caller-scoped Storage client, and registers metadata through caller-JWT/RLS. For `TICKET_EVIDENCE`, the same workflow then attaches the registered path to the ticket through a guarded RPC. Upload outcomes that cannot be confirmed are quarantined under the same idempotency key for reconciliation.
+- **Success:** `201` with safe file metadata and `Location: /api/v1/files/{id}`. No upload capability or signed URL is returned.
+- **Errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT/INVALID_TRANSITION`, `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`, `503 RECONCILIATION_REQUIRED`.
+- **Audit:** one `CREATE` on `file_attachments`; no duplicate manual audit row.
+- **Retention:** no automatic object deletion is claimed; OD-08 remains open.
 
-### M2 `POST /files`
+### M2 `GET /files`
 
-- **Validation:** intent belongs to the caller and is unused; object exists at the recorded path in the recorded bucket; uploaded size and MIME match; checksum matches when supplied; the intent has not expired (then `409 CONFLICT` and the client requests a new intent).
-- **Success:** `201` + file metadata; `Location: /api/v1/files/{id}`.
-- **Errors:** `409 CONFLICT`, `400 VALIDATION_ERROR`, `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`.
-- **Audit:** one `CREATE` on `file_attachments`; `FILE_UPLOAD` labels that row. No second row.
-- **Side effects:** a new `file_attachments` row. If a file with the same `(entity_type, entity_id, file_name)` is current, the previous row is marked `is_current = false` and `version` is incremented in the same transaction.
-- **Acceptance:** an unregistered object cannot be attached to a record; a second registration of the same intent returns `409`.
+- **Query:** `entity_type` and `entity_id` are required. Current read scope is implemented for `TICKET` and `PM`.
+- **Validation:** caller holds `ticket.read` or `pm.read`; RLS enforces entity scope.
+- **Success:** `200` with safe metadata only; no signed URL.
 
-### M4 `GET /files/{id}/download`
+### M3 `GET /files/{id}/download`
 
-- **Success:** `200` with `{ "download_url", "expires_at", "file_name", "mime_type", "size_bytes" }`; URL TTL 3600 seconds.
-- **Errors:** `404 NOT_FOUND` outside entity scope.
-- **Audit:** `FILE_DOWNLOAD` recorded as a daily aggregate per file and user, not per click (AUDIT.md §7).
-- **Side effects:** signed URL issued; never stored in the database or logs.
-- **Acceptance:** the URL stops working after one hour; a caller outside scope cannot obtain one; no public bucket URL exists.
-
+- **Validation:** metadata row is visible under caller-JWT/RLS; entity read permission is required.
+- **Success:** `200` with `download_url`, `expires_in_seconds: 300`, filename, MIME type and size. The bucket remains private and the signed URL is not persisted.
+- **Audit:** file-download daily aggregation remains deferred; this endpoint does not claim an audit aggregate.
 ## 10.N Audit
 
 Module: PRD N.13. Application permissions: only super-admin receives `audit.read` and `audit.export`. Database RLS independently permits ordinary PLATFORM_ADMIN and KEMENKES to read only their own `auth` events plus approved shared reference-data rows (`regions`,`equipment_categories`,`roles`); all other roles have no direct audit-log read. Export is super-admin-only.

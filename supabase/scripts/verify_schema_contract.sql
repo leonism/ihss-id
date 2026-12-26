@@ -151,6 +151,14 @@ BEGIN
      OR has_table_privilege('authenticated','public.handovers','DELETE') THEN
     RAISE EXCEPTION 'SCHEMA_CONTRACT_COMMISSIONING_DIRECT_DML_GRANTED';
   END IF;
+  IF has_table_privilege('authenticated','public.fault_tickets','INSERT')
+     OR has_table_privilege('authenticated','public.fault_tickets','UPDATE')
+     OR has_table_privilege('authenticated','public.fault_tickets','DELETE')
+     OR has_table_privilege('authenticated','public.ticket_messages','INSERT')
+     OR has_table_privilege('authenticated','public.ticket_messages','UPDATE')
+     OR has_table_privilege('authenticated','public.ticket_messages','DELETE') THEN
+    RAISE EXCEPTION 'SCHEMA_CONTRACT_TICKET_DIRECT_DML_GRANTED';
+  END IF;
   IF has_table_privilege('authenticated','public.equipment_status_history','INSERT')
      OR has_table_privilege('authenticated','public.equipment_status_history','UPDATE')
      OR has_table_privilege('authenticated','public.equipment_status_history','DELETE') THEN
@@ -258,7 +266,12 @@ DECLARE
     'public.record_training',
     'public.verify_training',
     'public.create_handover',
-    'public.complete_handover'
+    'public.complete_handover',
+    'public.create_fault_ticket',
+    'public.attach_ticket_evidence',
+    'public.post_ticket_message',
+    'public.progress_fault_ticket',
+    'public.resolve_fault_ticket'
   ];
   f text;
 BEGIN

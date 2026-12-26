@@ -26,6 +26,12 @@ const links = computed(() => {
   if (session.value?.permissions?.includes('handover.read')) {
     base.push({ to: '/handovers', label: 'Serah Terima / Handover' })
   }
+  if (session.value?.permissions?.includes('ticket.read')) {
+    base.push({ to: '/tickets', label: 'Laporan Kendala / Fault Tickets' })
+  }
+  if (session.value?.permissions?.includes('downtime.read')) {
+    base.push({ to: '/downtime', label: 'Downtime' })
+  }
   return base
 })
 </script>
