@@ -166,14 +166,14 @@ BEGIN
   IF (SELECT status FROM public.equipment WHERE id=p_equipment_id) NOT IN ('DELIVERED','INSTALLATION','FUNCTIONAL_TEST') THEN
     RAISE EXCEPTION 'FUNCTIONAL_TEST_EQUIPMENT_STATE_INVALID' USING ERRCODE='23514';
   END IF;
-  IF p_test_doc_object_path IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM public.file_attachments fa WHERE fa.entity_type='UJI_FUNGSI'
-      AND fa.entity_id IS NOT NULL AND fa.bucket='uji-fungsi-docs'
-      AND fa.object_path=p_test_doc_object_path AND fa.mime_type IN ('application/pdf','image/jpeg','image/png')
-      AND fa.size_bytes BETWEEN 1 AND 5242880
-  ) THEN RAISE EXCEPTION 'FUNCTIONAL_TEST_EVIDENCE_INVALID' USING ERRCODE='23514'; END IF;
+  -- Evidence is attached after the attempt is created so its entity_id can
+  -- be bound to the generated functional_test UUID without accepting a path
+  -- belonging to another attempt.
+  IF p_test_doc_object_path IS NOT NULL THEN
+    RAISE EXCEPTION 'FUNCTIONAL_TEST_EVIDENCE_ATTACH_AFTER_CREATE' USING ERRCODE='22023';
+  END IF;
   INSERT INTO public.functional_tests(reference_code,equipment_id,facility_id,technician_id,actual_test_date,test_result,notes,test_doc_object_path)
-  VALUES(btrim(p_reference_code),p_equipment_id,v_facility,v_actor,p_actual_test_date,p_test_result,NULLIF(btrim(p_notes),''),p_test_doc_object_path)
+  VALUES(btrim(p_reference_code),p_equipment_id,v_facility,v_actor,p_actual_test_date,p_test_result,NULLIF(btrim(p_notes),''),NULL)
   RETURNING * INTO v_row;
   RETURN NEXT v_row;
 END;
@@ -199,6 +199,35 @@ BEGIN
   RETURN NEXT v_row;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION public.attach_functional_test_evidence(p_test_id uuid,p_object_path text)
+RETURNS SETOF public.functional_tests
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $
+DECLARE v_row public.functional_tests%ROWTYPE;
+BEGIN
+  IF NOT private.is_active_app_user() OR private.current_role_name() NOT IN ('PLATFORM_ADMIN','FIELD_ENGINEER') THEN
+    RAISE EXCEPTION 'FUNCTIONAL_TEST_EVIDENCE_FORBIDDEN' USING ERRCODE='42501';
+  END IF;
+  SELECT * INTO v_row FROM public.functional_tests WHERE id=p_test_id FOR UPDATE;
+  IF NOT FOUND OR NOT private.can_access_facility(v_row.facility_id) THEN
+    RAISE EXCEPTION 'FUNCTIONAL_TEST_NOT_FOUND' USING ERRCODE='42501';
+  END IF;
+  IF v_row.verified_at IS NOT NULL OR v_row.test_doc_object_path IS NOT NULL THEN
+    RAISE EXCEPTION 'FUNCTIONAL_TEST_EVIDENCE_LOCKED' USING ERRCODE='23514';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.file_attachments f
+     WHERE f.entity_type='UJI_FUNGSI' AND f.entity_id=p_test_id
+       AND f.bucket='uji-fungsi-docs' AND f.object_path=p_object_path
+       AND f.mime_type IN ('application/pdf','image/jpeg','image/png')
+       AND f.size_bytes BETWEEN 1 AND 5242880
+  ) THEN RAISE EXCEPTION 'FUNCTIONAL_TEST_EVIDENCE_INVALID' USING ERRCODE='23514'; END IF;
+  UPDATE public.functional_tests SET test_doc_object_path=p_object_path
+   WHERE id=p_test_id RETURNING * INTO v_row;
+  RETURN NEXT v_row;
+END;
+$;
 
 -- Training session lifecycle. Verification is a separate privileged action.
 CREATE OR REPLACE FUNCTION public.create_training(
@@ -393,6 +422,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.record_functional_test(text,uuid,date,public.test_result,text,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.verify_functional_test(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.attach_functional_test_evidence(uuid,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.create_training(text,uuid,text,date,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.record_training(uuid,date,public.training_status,text,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.verify_training(uuid) FROM PUBLIC, anon;
@@ -400,6 +430,7 @@ REVOKE ALL ON FUNCTION public.create_handover(text,uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.complete_handover(uuid,text,text,text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.record_functional_test(text,uuid,date,public.test_result,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_functional_test(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.attach_functional_test_evidence(uuid,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.create_training(text,uuid,text,date,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.record_training(uuid,date,public.training_status,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_training(uuid) TO authenticated;
