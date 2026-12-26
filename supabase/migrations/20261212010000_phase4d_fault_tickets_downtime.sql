@@ -8,10 +8,17 @@ SET search_path = ''
 AS $$
 DECLARE v_actor uuid := private.current_app_user_id();
 BEGIN
-  -- Repository seed/reset operations connect as postgres and may insert
-  -- deterministic fixtures without an end-user JWT. Runtime API sessions
-  -- connect as authenticator and must resolve to an active app user.
-  IF v_actor IS NULL AND session_user <> 'postgres' THEN
+  -- Repository seed/reset operations use a privileged database login and
+  -- may insert deterministic fixtures without an end-user JWT. PostgREST
+  -- sessions must still resolve to an active app user, even when tests or a
+  -- privileged SQL session use SET ROLE to emulate an application role.
+  IF v_actor IS NULL AND (
+    COALESCE(current_setting('role', true), '') IN ('anon','authenticated','authenticator','service_role')
+    OR NOT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_roles r
+      WHERE r.rolname = session_user AND (r.rolsuper OR r.rolbypassrls)
+    )
+  ) THEN
     RAISE EXCEPTION 'ACTIVE_USER_REQUIRED' USING ERRCODE='42501';
   END IF;
   IF v_actor IS NOT NULL AND NOT private.is_active_app_user() THEN
