@@ -95,7 +95,10 @@ jobs:
             binding.binding === 'IHSS_RATE_LIMITER' && binding.service === 'ihss-rate-limiter-staging'
           ))
           assert.ok(!config.services?.some((binding) => binding.service === 'ihss-rate-limiter'))
-          console.log('Generated staging Wrangler config targets only the isolated staging Worker, Supabase project, and rate limiter.')
+          assert.ok(config.migrations?.some((migration) =>
+            migration.tag === 'v2' && migration.deleted_classes?.includes('RateLimitCounter')
+          ))
+          console.log('Generated staging Wrangler config targets only the isolated staging Worker, Supabase project, and rate limiter, and cleans up the accidental app-worker Durable Object binding.')
           NODE
 
       - name: Worker config validation and dry-run
