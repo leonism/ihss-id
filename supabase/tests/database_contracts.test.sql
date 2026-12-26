@@ -3,7 +3,7 @@
 -- pgTAP is provided by the Supabase CLI local stack.
 
 BEGIN;
-SELECT plan(26);
+SELECT plan(27);
 
 -- ---------------------------------------------------------------------------
 -- Schema contract
@@ -177,11 +177,13 @@ SELECT is(
 SET LOCAL request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
 SET LOCAL request.jwt.claim.role = 'authenticated';
 SET LOCAL ROLE authenticated;
-SELECT * FROM public.create_fault_ticket(
-  '44444444-4444-4444-4444-444444444444',
-  '22222222-2222-2222-2222-222222222222',
-  'HARDWARE','Test fault','Admin','081234567890'
-);
+SELECT lives_ok($sql$
+  SELECT * FROM public.create_fault_ticket(
+    '44444444-4444-4444-4444-444444444444',
+    '22222222-2222-2222-2222-222222222222',
+    'HARDWARE','Test fault','Admin','081234567890'
+  )
+$sql$, 'ticket fixture is created through the guarded RPC');
 RESET ROLE;
 
 SELECT throws_ok(
