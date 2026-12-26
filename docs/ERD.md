@@ -676,6 +676,7 @@ Indexes are designed to optimize the four most common query patterns: (1) facili
 | idx_pm_due_date | maintenance_schedules | (due_date, status) | COMPOSITE B-TREE | PM due-alert job: find BELUM_SELESAI schedules near due_date |
 | idx_pm_equipment_counter | maintenance_schedules | (equipment_id, counter DESC) | COMPOSITE B-TREE | Fetch latest PM record per device |
 | idx_pm_facility | maintenance_schedules | (facility_id, status, due_date ASC) | COMPOSITE B-TREE | Facility PM list ordered by urgency |
+| idx_pm_one_open_schedule_per_equipment | maintenance_schedules | (equipment_id) WHERE status=BELUM_SELESAI | UNIQUE PARTIAL | Enforce one open PM cycle per equipment |
 | idx_notifications_user | notifications | (user_id, is_read, created_at DESC) | COMPOSITE B-TREE | Notification feed and unread badge count per user |
 | idx_messages_ticket | ticket_messages | (ticket_id, created_at ASC) | COMPOSITE B-TREE | Thread retrieval in chronological order |
 | idx_audit_table_record | audit_log | (table_name, record_id, created_at) | COMPOSITE B-TREE | Audit history lookup for any specific record |
@@ -711,7 +712,7 @@ RLS is enabled on every `public` table. Identity is derived only from the verifi
 | `fault_tickets` | `can_view_ticket` | Facility Admin creates own-facility ticket; Platform Admin progresses/closes | none |
 | `ticket_messages` | ticket scope | ticket scope, sender must be the caller | none |
 | `downtime_records` | facility scope | system triggers only; app role has no DML | none |
-| `maintenance_schedules` | facility scope | Platform Admin, own-facility Facility Admin, assigned Field Engineer | none |
+| `maintenance_schedules` | facility scope | No authenticated direct DML; completion through `complete_maintenance_schedule` RPC for Platform Admin, own-facility Facility Admin and assigned Field Engineer | none |
 | `notifications` | own rows | caller may mark own rows read | none |
 | `audit_log` | Super-admin full; ordinary PLATFORM_ADMIN/KEMENKES own auth events + approved shared-reference rows only; all other roles denied | append-only, no app-role DML | none |\n| `equipment_status_history` | Equipment facility/assignment scope | append-only, no app-role DML | none |
 | `file_attachments` | uploader or owning entity scope | uploader or Platform Admin | Platform Admin |
@@ -759,7 +760,7 @@ Time-sensitive operations (SLA enforcement, PM reminders, notification dispatch)
 | sla.breached (target) | Scheduled scan is proposed; no runtime until OD-06 is resolved | Deferred | **Not implemented.** `AUTO_SLA` remains unused; no breach flag or notification is claimed |
 | ticket.resolved | POST /api/v1/fault-tickets/{id}/resolve — registered BA Penyelesaian required | Database trigger; Phase 4E NotificationWorker (deferred) | Resolve shared downtime only when no other pending/on-progress ticket remains; update equipment.status → ACTIVE only after no active downtime remains. Notification fan-out is deferred |
 | pm.due_soon | Cloudflare Cron Triggers daily 06:00 WIB (23:00 UTC previous day) — scan pm WHERE due_date = today+14 AND status=BELUM_SELESAI | NotificationWorker | Insert notifications for Facility Admin and assigned engineer per facility |
-| pm.completed | POST /preventive-maintenance/:id/checklist — checklist saved | PMSchedulerWorker | Insert new maintenance_schedules record: counter+1, due_date = now + interval, status=BELUM_SELESAI; update equipment.last_maintenance_at |
+| pm.completed | POST `/api/v1/maintenance-schedules/{id}/completion` — guarded completion RPC | `complete_pm_cycle` database trigger | Mark cycle SELESAI, persist checklist/proof reference, increment maintenance counter, stamp actual date, reactivate equipment from UNDER_MAINTENANCE and insert the next cycle; notifications/reminders remain deferred to Phase 4E / OD-06 |
 | delivery.arrived | POST `/api/v1/distributions/{id}/receipt` — destination receipt confirmed | Caller-scoped receipt RPC + database triggers | `Set distributions.status → SELESAI; update every linked equipment row ON_DELIVERY → DELIVERED and assign destination facility_id; write equipment status history and audit rows atomically. Notification fan-out is deferred to Phase 4E / OD-09.` |
 | handover.completed | PATCH /serah-terima/:id/complete — status set to SELESAI | AspakWorker, NotificationWorker | `Update equipment.status → ACTIVE; update equipment.aspak_registered = true; queue ASPAK export job; notify Dinas Kesehatan` |
 
