@@ -242,14 +242,14 @@ RESET ROLE;
 CREATE OR REPLACE FUNCTION pg_temp.fail_pm_successor()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
   IF NEW.equipment_id='a0000000-0000-0000-0000-000000000002' AND NEW.counter=2 THEN
     RAISE EXCEPTION 'PM_TEST_SUCCESSOR_FAILURE' USING ERRCODE='23514';
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 CREATE TRIGGER pm_test_fail_successor
 BEFORE INSERT ON public.maintenance_schedules
 FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_pm_successor();
