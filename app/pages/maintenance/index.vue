@@ -41,7 +41,7 @@ function handleOffline(){isOnline.value=false}
  </header>
  <p v-if="!canRead" role="alert" class="rounded-xl border bg-background p-5">Anda tidak memiliki izin melihat PM. / You cannot view preventive maintenance.</p>
  <template v-else>
-  <p v-if="!isOnline" role="status" class="rounded-lg border p-3 text-sm">Anda sedang offline. Data dapat menjadi usang; sinkronisasi akan dilakukan setelah koneksi pulih. / You are offline. Data may be stale; refresh after reconnecting.</p>
+  <p v-if="!isOnline" role="status" class="rounded-lg border p-3 text-sm">Anda sedang offline. Data dapat menjadi usang; daftar akan dimuat ulang setelah koneksi pulih. / You are offline. Data may be stale; the list will refresh after reconnecting.</p>
   <p v-if="error" role="alert" class="rounded-lg border border-destructive/40 p-3 text-sm">{{error}}</p>
   <p v-if="stale" class="rounded-lg border p-3 text-sm">Menampilkan data terakhir yang berhasil dimuat. / Showing the last successfully loaded data.</p>
   <section class="flex flex-wrap items-end gap-3 rounded-xl border bg-background p-4">
