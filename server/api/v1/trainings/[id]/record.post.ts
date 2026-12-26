@@ -9,12 +9,13 @@ export default defineEventHandler(async (event) => {
   requireCsrf(event)
   const id = requireCommissioningUuid(getRouterParam(event, 'id'))
   const body = await readBody(event).catch(() => null) as Record<string, unknown> | null
-  const allowed = ['actual_date','status','training_doc_object_path','notes']
+  const allowed = ['actual_date','status','training_doc_object_path','notes','attendance']
   if (!body || Object.keys(body).some(k => !allowed.includes(k))
     || (body.actual_date !== null && body.actual_date !== undefined && typeof body.actual_date !== 'string')
     || !['MENUNGGU_JADWAL','TERJADWAL','LULUS','GAGAL','BELUM_DILAKSANAKAN'].includes(String(body.status))
     || (body.training_doc_object_path !== null && body.training_doc_object_path !== undefined && typeof body.training_doc_object_path !== 'string')
-    || (body.notes !== undefined && typeof body.notes !== 'string')) fail(event, 400, 'VALIDATION_ERROR', 'Hasil pelatihan tidak valid.')
+    || (body.notes !== undefined && typeof body.notes !== 'string')
+    || (body.attendance !== undefined && (!Array.isArray(body.attendance) || body.attendance.length > 100))) fail(event, 400, 'VALIDATION_ERROR', 'Hasil pelatihan tidak valid.')
   const payload = { training_id: id, ...body }
   return commissioningRpc(event, identity, 'trainings.record.v1', payload, 'record_training', {
     p_training_id: id, p_actual_date: body.actual_date ?? null, p_status: body.status,
