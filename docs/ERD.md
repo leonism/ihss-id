@@ -563,19 +563,22 @@ Each record represents one PM cycle for a device. On completion, the system auto
 
 ## 16. notifications
 
-Persistent store for all in-app notifications. The WebSocket layer pushes new records to connected clients in real time. The bell icon badge count = COUNT WHERE user_id = current AND is_read = false.
+Persistent store for caller-owned in-app notifications. The application fetches through authenticated APIs and refreshes the unread count on navigation/read actions; WebSocket/Realtime push is not implemented or claimed. Authenticated users may read their own rows and may only transition `is_read` from false to true. Direct insert/delete and mutation of notification content/recipient are denied.
 
 | Column | Data Type | Constraints | Description |
 | -------------- | ------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Notification identifier |
 | user_id | UUID | `FK → users.id, NOT NULL, INDEX` | Target user for this notification |
-| type | ENUM | NOT NULL | PM_DUE \| TICKET_CREATED \| TICKET_RESPONDED \| TICKET_RESOLVED \| SLA_BREACH \| DELIVERY_ARRIVED \| HANDOVER_COMPLETE |
-| title | VARCHAR(200) | NOT NULL | Short notification title shown in bell dropdown |
-| body | TEXT | NOT NULL | Full notification message body |
-| reference_id | UUID | | ID of the related entity (ticket_id, pm_id, distribution_id, etc.) |
-| reference_type | VARCHAR(50) | | Entity type: TICKET \| PM \| DISTRIBUTION \| HANDOVER \| TRAINING |
-| is_read | BOOLEAN | NOT NULL, DEFAULT false | Read status — updated when user opens notification |
+| type | ENUM | NOT NULL | PM_DUE \| PM_COMPLETED \| TICKET_CREATED \| TICKET_RESPONDED \| TICKET_RESOLVED \| SLA_BREACH \| DELIVERY_ARRIVED \| HANDOVER_COMPLETE |
+| title | VARCHAR(200) | NOT NULL | Short bilingual notification title |
+| body | TEXT | NOT NULL | Notification message body |
+| reference_id | UUID | | ID of the related entity (ticket, PM schedule, distribution, handover) |
+| reference_type | VARCHAR(50) | | Entity type: TICKET \| PM \| DISTRIBUTION \| HANDOVER \| TRAINING \| UJI_FUNGSI |
+| is_read | BOOLEAN | NOT NULL, DEFAULT false | One-way read state |
+| dedupe_key | VARCHAR(200) | UNIQUE | Internal event/recipient key; never exposed by API |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Notification generation timestamp |
+
+Database triggers synchronously fan out supported ticket, delivery receipt, handover and PM completion events. The key is `notify:{event_name}:{entity_id}:{user_id}`. Scheduled SLA/PM reminders remain deferred until OD-06 is resolved; email delivery remains deferred under OD-09.
 
 ## 17. audit_log
 
