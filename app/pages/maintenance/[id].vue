@@ -59,8 +59,8 @@ async function completeMaintenance(){
   const status=Number(apiError.statusCode||apiError.status||0)
   const message=apiError.data?.error?.message||apiError.data?.message
   if(status>=400&&status<500){
-   error.value=message||'Permintaan tidak dapat diproses. Periksa data, bukti dan izin Anda. / Request rejected. Check the data, proof and permissions.'
    if(status===409)await load()
+   error.value=message||'Permintaan tidak dapat diproses. Periksa data, bukti dan izin Anda. / Request rejected. Check the data, proof and permissions.'
   }else{
    const uncertain='Hasil penyelesaian/unggahan belum dapat dipastikan. Muat ulang daftar bukti; jangan unggah ulang dengan kunci baru. / Upload or completion outcome is uncertain. Refresh the proof list; do not re-upload with a new key.'
    await load()
