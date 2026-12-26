@@ -42,7 +42,7 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 DECLARE v_seed_mode boolean := private.current_app_user_id() IS NULL AND session_user='postgres'
   AND COALESCE(current_setting('role',true),'') NOT IN ('anon','authenticated','authenticator','service_role');
 BEGIN
