@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   const id=getRouterParam(event,'id')||''
   if(!isMaintenanceUuid(id)) fail(event,400,'VALIDATION_ERROR','ID jadwal PM tidak valid.')
 
-  let input
+  let input: ReturnType<typeof parseMaintenanceCompletion>
   try {
     input=parseMaintenanceCompletion(await readBody(event))
   } catch (error) {
