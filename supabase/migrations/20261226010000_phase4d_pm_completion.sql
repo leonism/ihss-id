@@ -251,7 +251,7 @@ BEGIN
   FROM public.maintenance_schedules
   WHERE equipment_id=v_schedule.equipment_id
     AND counter=v_schedule.counter+1;
-  IF NOT FOUND THEN
+  IF NOT FOUND OR v_next.status<>'BELUM_SELESAI' THEN
     RAISE EXCEPTION 'PM_SUCCESSOR_NOT_CREATED' USING ERRCODE='23514';
   END IF;
 
