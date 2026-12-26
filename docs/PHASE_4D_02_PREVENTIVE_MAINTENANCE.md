@@ -1,6 +1,6 @@
 # Phase 4D-02: Preventive Maintenance Completion
 
-**Status:** Implementation in progress on `codex/phase-4d-02-preventive-maintenance`. Acceptance requires all six repository CI gates to pass on the exact PR head and merge to `main`.
+**Status:** Merged to `main` in PR #59 on 2026-12-26. Merge commit: `274c7bfde7f372db79df9bc5c436f8c82805cdfb`. Exact-head CI #402 passed all six gates, including 49 Vitest files / 305 tests and 15 pgTAP files / 375 assertions. Post-merge main CI #403 is recorded in the Phase 4 implementation plan.
 
 ## 1. Objective
 
