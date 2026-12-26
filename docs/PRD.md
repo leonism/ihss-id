@@ -688,15 +688,15 @@ Each module below specifies its screens, operations, validation, permissions, no
 | Aspect | Specification |
 |---|---|
 | Purpose | Inform the right user about an event without duplicating messages |
-| Screens | Bell menu, notification list, notification detail, preferences |
-| Operations | View, mark read, mark all read, follow deep link, change channel preference |
-| Validation | Only own rows; `is_read` transition is one-way |
-| Rules | In-app always; email per event matrix; no email for low-priority events; fan-out key `notify:{event_id}:{user_id}` guarantees one delivery attempt per user per event |
+| Screens | Notification navigation with unread count, notification list and referenced-resource deep links; preferences deferred |
+| Operations | View, mark read, mark all read, follow deep link |
+| Validation | Only own rows; `is_read` transition is one-way; content and recipient are immutable |
+| Rules | In-app fan-out is persisted synchronously for implemented events; dedupe key `notify:{event_name}:{entity_id}:{user_id}` guarantees one row per recipient/event. Email is deferred under OD-09. SLA and PM due reminders are deferred under OD-06. No WebSocket/Realtime delivery is claimed. |
 | Permissions | `notification.read`, `notification.update` (own) |
-| Notifications | All domain events in section N.1–N.11 and [F.1](#f1-notification-fan-out-matrix-baseline) |
-| Audit | `NOTIFICATION_SENT`, `NOTIFICATION_FAILED` (system actor) |
-| Errors | `FORBIDDEN` for another user's notification |
-| Acceptance | An event produces one row per recipient; a retried job does not duplicate; unread count matches rows; email failure does not roll back the domain transaction |
+| Notifications | Implemented events are listed in [F.1](#f1-notification-fan-out-matrix); deferred scheduler events remain explicit |
+| Audit | No separate notification/read audit event in v1 (AUDIT.md §3.3); notification rows persist the event |
+| Errors | `404` for another user's notification; `VALIDATION_ERROR` for unsupported read-state mutation |
+| Acceptance | An implemented event produces one row per recipient; retry does not duplicate; unread count matches own rows; no other user's row is readable or mutable |
 
 ## N.13 Audit Log Viewer
 
