@@ -62,7 +62,6 @@ async function downloadFile(fileId:string){
 function isOverdue(){return !!schedule.value&&schedule.value.status==='BELUM_SELESAI'&&schedule.value.due_date<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})}
 watch([actualDate,overallNotes,checklist,proofFileId],()=>{if(!busy.value)completionKey.value=''},{deep:true})
 watch(canRead,(allowed)=>{if(allowed&&!schedule.value)load()},{immediate:true})
-onMounted(load)
 </script>
 <template>
 <section class="space-y-6">
