@@ -77,5 +77,6 @@ Vitest covers validation helpers and PM directory/detail permission, rendering a
 - **OD-06:** no scheduled PM reminders, SLA scans or background job is claimed until runtime ownership, scheduler, secret handling, alerting and runbook are approved.
 - **OD-08:** no automatic proof-object deletion or retention purge.
 - **OD-17 (new):** persistent offline PM completion queue is deferred until local data protection, encryption/key lifecycle, cache limits, expiry, logout cleanup and shared-device policy are approved. The application must not mark a locally queued record complete before server confirmation.
+- **OD-18 (new):** PM schedule deferral is not exposed until allowed roles, deferral window, reason/evidence, approval requirements, maximum deferrals, audit mapping and successor-interval semantics are approved.
 - No equipment-specific checklist template is invented without a facility-approved SOP.
 - No hosted Supabase migration, Auth/Storage mutation, Cloudflare deployment, DNS, secrets or production resource changes are included.
