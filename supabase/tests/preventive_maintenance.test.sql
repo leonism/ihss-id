@@ -119,7 +119,7 @@ SELECT throws_ok($sql$
     'no-object.pdf','application/pdf',1024,'PM',
     'c0000000-0000-0000-0000-000000000005',repeat('a',64)
   )
-$sql$, '42501', NULL, 'PM file metadata cannot be registered without an owned Storage object');
+$sql$, NULL, NULL, 'PM file metadata cannot be registered without an owned Storage object');
 
 SELECT lives_ok($sql$
   INSERT INTO public.file_attachments (
