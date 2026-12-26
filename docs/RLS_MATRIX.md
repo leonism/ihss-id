@@ -66,7 +66,7 @@ Legend: **R** = read policy exists; **I/U/D** = insert/update/delete policy; **�
 | `ticket_messages` | R | — | — | — | `can_view_ticket(ticket_id)`; immutable message creation uses `post_ticket_message` RPC |
 | `downtime_records` | R | — | — | — | `can_access_facility(facility_id)`; triggers write as definer |
 | `maintenance_schedules` | R | — | — | — | `pm_read` via `can_access_facility(facility_id)`; completion only through `complete_maintenance_schedule` RPC (Platform Admin, own-facility FA, assigned FE) |
-| `notifications` | R | — | own rows | — | `user_id = current_app_user_id()` |
+| `notifications` | R | — | own rows (read-only transition) | — | `user_id = current_app_user_id()`; trigger permits only `is_read: false → true` and rejects content/recipient mutation |
 | `audit_log` | R | — | — | — | super-admin: full; KEMENKES/ordinary PLATFORM_ADMIN: own `auth` rows + approved shared reference (`regions`,`equipment_categories`,`roles`) |
 | `file_attachments` | R | uploader or entity scope | uploader or admin | admin | `can_access_attachment` |
 | `equipment_status_history` | R | — | — | — | `can_access_equipment(equipment_id)` |
