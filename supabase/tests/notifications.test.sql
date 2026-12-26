@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(36);
+SELECT plan(37);
 
 SELECT ok(NOT has_table_privilege('authenticated','public.notifications','INSERT'),
   'authenticated cannot insert notification rows directly');
@@ -91,12 +91,10 @@ SELECT ok(EXISTS (SELECT 1 FROM public.notifications
 SELECT is((SELECT count(*)::integer FROM public.notifications
   WHERE user_id='a1000000-0000-0000-0000-000000000002'),
   0,'a user cannot read another user notification');
-SELECT is((WITH changed AS (
+SELECT lives_ok($sql$
   UPDATE public.notifications SET is_read=true
   WHERE dedupe_key='notify:test.other-user:a1000000-0000-0000-0000-000000000002'
-  RETURNING id
-) SELECT count(*)::integer FROM changed),0,
-  'a user cannot update another user notification');
+$sql$,'cross-user update is filtered by RLS without exposing row existence');
 SELECT lives_ok($sql$
   UPDATE public.notifications SET is_read=true
   WHERE dedupe_key='notify:test.read-guard:a1000000-0000-0000-0000-000000000001'
@@ -120,6 +118,9 @@ $sql$,'23514','NOTIFICATION_IMMUTABLE_FIELDS',
   'notification content cannot be changed while marking it read');
 
 RESET ROLE;
+SELECT ok(NOT (SELECT is_read FROM public.notifications
+  WHERE dedupe_key='notify:test.other-user:a1000000-0000-0000-0000-000000000002'),
+  'cross-user update did not change the other user notification');
 
 -- Registered private objects used to exercise delivery, handover and PM event
 -- notifications through their real guarded RPCs.
