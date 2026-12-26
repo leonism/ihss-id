@@ -27,7 +27,6 @@ function applyFilters(){pageNo.value=1;loaded.value=false;load(true)}
 function changePage(next:number){if(next<1||next>totalPages.value)return;pageNo.value=next;load(true)}
 function isOverdue(row:Schedule){return row.status==='BELUM_SELESAI'&&row.due_date<new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})}
 watch(canRead,(allowed)=>{if(allowed&&!loaded.value)load(true)},{immediate:true})
-onMounted(()=>load(true))
 </script>
 <template>
 <section class="space-y-6">
