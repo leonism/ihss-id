@@ -298,6 +298,42 @@ END;
 $$;
 
 -- Keep downtime open while any other ticket for the same equipment remains open.
+CREATE OR REPLACE FUNCTION public.open_ticket_downtime()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE v_equipment_status public.equipment_status;
+BEGIN
+  IF NEW.status='ON_PROGRESS' AND OLD.status='PENDING' THEN
+    -- Serialize competing ticket progressions for the same asset.
+    SELECT status INTO v_equipment_status
+    FROM public.equipment
+    WHERE id=NEW.equipment_id
+    FOR UPDATE;
+
+    INSERT INTO public.downtime_records (
+      equipment_id,facility_id,ticket_id,status,problem_type,
+      follow_up_action,follow_up_note,trigger_type
+    ) VALUES (
+      NEW.equipment_id,NEW.facility_id,NEW.id,'ON_PROGRESS',
+      NEW.fault_type::text,NEW.follow_up_action::text,NEW.follow_up_note,'MANUAL'
+    ) ON CONFLICT DO NOTHING;
+
+    IF v_equipment_status='ACTIVE' THEN
+      PERFORM pg_catalog.set_config('ihss.equipment_reference_type','TICKET',true);
+      PERFORM pg_catalog.set_config('ihss.equipment_reference_id',NEW.id::text,true);
+      UPDATE public.equipment
+      SET status='DOWNTIME',
+          status_reason='Fault follow-up assigned for ticket '||NEW.ticket_number
+      WHERE id=NEW.equipment_id AND status='ACTIVE';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.close_ticket_downtime()
 RETURNS TRIGGER
 LANGUAGE plpgsql
