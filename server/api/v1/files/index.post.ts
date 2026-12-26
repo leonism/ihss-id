@@ -60,7 +60,7 @@ export default defineEventHandler(async(event)=>{
  const bytes=new Uint8Array(file.data)
  const blob=new Blob([bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)],{type:mime})
  const {error:uploadError}=await supabase.storage.from(config.bucket).upload(objectPath,blob,{contentType:mime,upsert:false})
- if(uploadError){try{await releaseIdempotency(event,claim,true,'FILE_UPLOAD_REJECTED')}catch{};fail(event,503,'DEPENDENCY_UNAVAILABLE','File tidak dapat diunggah.')}
+ if(uploadError){try{await releaseIdempotency(event,claim,false,'FILE_UPLOAD_OUTCOME_UNKNOWN')}catch{};fail(event,503,'RECONCILIATION_REQUIRED','Hasil unggahan belum dapat dipastikan. Periksa daftar file sebelum mencoba kembali.')}
  const {data:attachment,error:attachmentError}=await supabase.from('file_attachments').insert({
   uploaded_by:identity.id,entity_type:entityType,entity_id:entityId,bucket:config.bucket,
   object_path:objectPath,file_name:storedFilename,mime_type:mime,size_bytes:file.data.length,checksum_sha256:checksum,
