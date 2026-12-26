@@ -143,12 +143,12 @@ Structured helpdesk ticketing system replacing informal WhatsApp-based fault rep
 | Detail Tiket — Informasi Kerusakan | Full info: Nomor Tiket, Deskripsi, Product Name, Status, Product Code, Tindak Lanjut, Serial Number, Terakhir Maintenance, Jenis Kendala, Nama Admin, Nomor Telepon Admin, Files (download link). Buttons: 'Lihat Histori Tanggapan' (messaging), 'Selesai'. |
 | Histori Tanggapan (Messaging) | Threaded chat between Facility Admin and Platform Admin within each ticket. Each message: sender, timestamp, text, optional file attachment. |
 | Platform Admin Actions | `Assign follow-up: Service (on-site repair) / Return (device replacement) / Diskusi (further discussion). This triggers: ticket → On Progress, Downtime record auto-created.` |
-| Ticket Closure | BA Penyelesaian Keluhan must be uploaded by Platform Admin before the 'Selesai' button is enabled. Both parties can initiate the BA process. |
-| SLA Enforcement | 24-hour countdown starts at ticket creation. If no Platform Admin response: auto-escalate, auto-create Downtime record, flag ticket in admin view. |
+| Ticket Closure | A registered BA Penyelesaian Keluhan must be uploaded by Platform Admin before the 'Selesai' action is enabled. Only Platform Admin can resolve a ticket in v1. |
+| SLA Enforcement | 24-hour deadline is recorded at ticket creation and shown in the ticket view. Automatic escalation, SLA breach flags and scheduled downtime creation are target behavior only; no scheduler is deployed until OD-06 runtime ownership, secrets, alerting and runbook are approved. |
 
 ## C.8 Monitoring Downtime
 
-Provides real-time visibility into all devices currently in a downtime state, triggered either by fault ticket follow-up assignment or SLA breach.
+Provides role-scoped visibility into downtime records created by ticket follow-up assignment. Automatic SLA-triggered downtime remains a target only until OD-06 is resolved.
 
 | Field | Description |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -207,7 +207,8 @@ flowchart TD
     A[Facility Admin creates fault ticket\nevidence + details] --> B[Ticket Pending\nSLA 24h starts]
     B --> C{Platform Admin responds\nwithin 24h?}
     C -->|Yes| D[Assign follow-up\nService/Return/Diskusi]
-    C -->|No| E[SLA breach / auto-escalation]
+    C -->|No| E[Pending SLA review
+No scheduler until OD-06]
     E --> D
     D --> F[Ticket On Progress\nDowntime record created]
     F --> G[Histori Tanggapan messaging\nresolution coordination]
@@ -216,14 +217,14 @@ flowchart TD
 ```
 
 10. Facility Admin notices equipment malfunction. Opens Laporan Kendala → 'Buat Laporan'.
-11. Fills modal: selects device, chooses fault type, writes description, enters admin name and phone, uploads photo/video evidence. Click 'Selesai'.
-12. System creates ticket #YYYYMMNN with status Pending. SLA 24hr countdown starts. Platform Admin receives in-app notification.
-13. Platform Admin opens a ticket within 24 hours (or SLA breach auto-escalates). Reviews evidence. Assigns follow-up action: Service / Return / Diskusi. Adds note.
-14. Ticket status → On Progress. System auto-creates Downtime records for the device. Facility Admin notified.
-15. Platform Admin and Facility Admin communicate via 'Histori Tanggapan' messaging thread (with optional attachments).
+11. Fills the form: selects device, chooses fault type, writes description, enters admin name and phone, and submits the ticket. Evidence is uploaded immediately after creation through the private file workflow; OTHER tickets cannot be progressed until evidence is registered.
+12. System creates ticket #YYYYMMNN with status Pending and records a 24-hour SLA deadline. In-app notification fan-out is deferred to Phase 4E.
+13. Platform Admin reviews the ticket and assigns follow-up action: Service / Return / Diskusi. Adds an optional note and active assignee. Automatic SLA escalation is not active until OD-06 is resolved.
+14. Ticket status → On Progress. System creates at most one active Downtime record per equipment and moves ACTIVE equipment to DOWNTIME. Notification fan-out is deferred to Phase 4E.
+15. Platform Admin and Facility Admin communicate via the immutable 'Histori Tanggapan' messaging thread (with optional registered private attachments).
 16. Issue resolved (service completed, device replaced, etc.). Both parties agree on a resolution.
-17. BA Penyelesaian Keluhan document created and uploaded by Platform Admin into ticket.
-18. Ticket marked 'Selesai'. Downtime record closed; resolved_hours calculated. Facility Admin notified. Device returns to ACTIVE status.
+17. BA Penyelesaian Keluhan document is uploaded by Platform Admin into the ticket through the private file workflow.
+18. Platform Admin marks the ticket 'Selesai'. Shared downtime remains open while any other ticket for the equipment is pending/on progress. The final resolution closes downtime and calculates resolved_hours; equipment returns to ACTIVE only after no active downtime remains. Notification fan-out is deferred to Phase 4E.
 
 ## D.3 Preventive Maintenance Flow
 
