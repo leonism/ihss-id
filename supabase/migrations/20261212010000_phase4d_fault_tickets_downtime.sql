@@ -7,6 +7,8 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE v_actor uuid := private.current_app_user_id();
+  v_seed_mode boolean := v_actor IS NULL AND session_user='postgres'
+    AND COALESCE(current_setting('role',true),'') NOT IN ('anon','authenticated','authenticator','service_role');
 BEGIN
   -- Repository seed/reset operations use a privileged database login and
   -- may insert deterministic fixtures without an end-user JWT. PostgREST
@@ -27,7 +29,7 @@ BEGIN
   IF NEW.status <> 'PENDING' OR NEW.responded_at IS NOT NULL OR NEW.resolved_at IS NOT NULL
      OR NEW.follow_up_action IS NOT NULL OR NEW.follow_up_note IS NOT NULL
      OR NEW.assigned_to IS NOT NULL OR NEW.ba_penyelesaian_object_path IS NOT NULL
-     OR NEW.evidence_object_path IS NOT NULL THEN
+     OR (NEW.evidence_object_path IS NOT NULL AND NOT v_seed_mode) THEN
     RAISE EXCEPTION 'TICKET_MUST_START_PENDING' USING ERRCODE='23514';
   END IF;
   IF v_actor IS NOT NULL THEN NEW.reported_by := v_actor; END IF;
@@ -40,7 +42,9 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $$
+AS $
+DECLARE v_seed_mode boolean := private.current_app_user_id() IS NULL AND session_user='postgres'
+  AND COALESCE(current_setting('role',true),'') NOT IN ('anon','authenticated','authenticator','service_role');
 BEGIN
   IF NEW.id IS DISTINCT FROM OLD.id
      OR NEW.ticket_number IS DISTINCT FROM OLD.ticket_number
@@ -82,14 +86,14 @@ BEGIN
       END IF;
       NEW.responded_at := COALESCE(OLD.responded_at, now());
     ELSE
-      IF NEW.ba_penyelesaian_object_path IS NULL OR NOT EXISTS (
+      IF NEW.ba_penyelesaian_object_path IS NULL OR (NOT EXISTS (
         SELECT 1 FROM public.file_attachments f
         WHERE f.entity_type='TICKET' AND f.entity_id=OLD.id
           AND f.bucket='service-reports'
           AND f.object_path=NEW.ba_penyelesaian_object_path
           AND f.mime_type IN ('application/pdf','image/jpeg','image/png')
           AND f.size_bytes BETWEEN 1 AND 5242880
-      ) THEN
+      ) AND NOT v_seed_mode) THEN
         RAISE EXCEPTION 'TICKET_CLOSURE_REQUIRES_BA_PENYELESAIAN' USING ERRCODE='23514';
       END IF;
       IF NEW.follow_up_action IS DISTINCT FROM OLD.follow_up_action
