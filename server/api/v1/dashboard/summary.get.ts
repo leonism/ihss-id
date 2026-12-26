@@ -1,6 +1,6 @@
 import { fail, meta } from '../../../utils/auth-contract'
 import { requireIdentity } from '../../../utils/identity'
-import { permissionsForRole } from '../../../utils/permissions'
+import { dashboardSectionsForRole } from '../../../utils/dashboard'
 import { createSupabaseServerClient } from '../../../utils/supabase'
 import { todayWibDate } from '../../../utils/maintenance'
 
@@ -14,7 +14,7 @@ async function countRows(query: PromiseLike<CountResult>): Promise<number> {
 
 export default defineEventHandler(async (event) => {
   const identity = await requireIdentity(event)
-  const permissions = new Set(permissionsForRole(identity.role_name, identity.is_super_admin))
+  const available = new Set(dashboardSectionsForRole(identity.role_name, identity.is_super_admin))
   const supabase = createSupabaseServerClient(event)
   const sections: Record<string, Record<string, number>> = {}
   const tasks: Promise<void>[] = []
@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
   const now = new Date().toISOString()
 
   // Every aggregate uses the caller's session and Postgres RLS.
-  if (permissions.has('equipment.read')) {
+  if (available.has('equipment')) {
     tasks.push((async () => {
       const [total, active, underMaintenance, downtime] = await Promise.all([
         countRows(supabase.from('equipment').select('id', { count: 'exact', head: true })),
@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
     })())
   }
 
-  if (permissions.has('pm.read')) {
+  if (available.has('maintenance')) {
     tasks.push((async () => {
       const [pending, overdue] = await Promise.all([
         countRows(supabase.from('maintenance_schedules').select('id', { count: 'exact', head: true }).eq('status', 'BELUM_SELESAI')),
@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
     })())
   }
 
-  if (permissions.has('ticket.read')) {
+  if (available.has('tickets')) {
     tasks.push((async () => {
       const [open, slaBreached] = await Promise.all([
         countRows(supabase.from('fault_tickets').select('id', { count: 'exact', head: true }).in('status', ['PENDING', 'ON_PROGRESS'])),
@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
     })())
   }
 
-  if (permissions.has('distribution.read')) {
+  if (available.has('distributions')) {
     tasks.push((async () => {
       const onDelivery = await countRows(
         supabase.from('distributions').select('id', { count: 'exact', head: true }).eq('status', 'ON_DELIVERY'),
@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
     })())
   }
 
-  if (permissions.has('reference.read')) {
+  if (available.has('facilities')) {
     tasks.push((async () => {
       const active = await countRows(
         supabase.from('facilities').select('id', { count: 'exact', head: true }).eq('is_active', true),
@@ -72,7 +72,7 @@ export default defineEventHandler(async (event) => {
     })())
   }
 
-  if (permissions.has('notification.read')) {
+  if (available.has('notifications')) {
     tasks.push((async () => {
       const unread = await countRows(
         supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('is_read', false),
