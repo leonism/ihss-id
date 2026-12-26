@@ -13,16 +13,18 @@ const notification = {
   is_read: false,
   created_at: '2026-12-26T01:00:00.000Z',
 }
-const response = {
-  data: [notification],
-  meta: { pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 }, unread_count: 1 },
+function response() {
+  return {
+    data: [{ ...notification }],
+    meta: { pagination: { page: 1, page_size: 25, total: 1, total_pages: 1 }, unread_count: 1 },
+  }
 }
 
 describe('notification center page', () => {
   beforeEach(() => { document.body.innerHTML = '' })
 
   it('loads scoped notifications and links to the referenced resource', async () => {
-    const fetch = vi.fn().mockResolvedValue(response)
+    const fetch = vi.fn().mockResolvedValue(response())
     const { root } = mount({
       session: ref({ user: { role_name: 'FACILITY_ADMIN' }, permissions: ['notification.read', 'notification.update'] }),
       fetch,
@@ -39,7 +41,7 @@ describe('notification center page', () => {
 
   it('marks one notification read and updates the unread count', async () => {
     const fetch = vi.fn()
-      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(response())
       .mockResolvedValueOnce({ success: true, data: { id: notification.id, is_read: true } })
     const { root } = mount({
       session: ref({ user: { role_name: 'FACILITY_ADMIN' }, permissions: ['notification.read', 'notification.update'] }),
@@ -59,7 +61,7 @@ describe('notification center page', () => {
 
   it('marks all notifications read and synchronizes the shell event', async () => {
     const fetch = vi.fn()
-      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(response())
       .mockResolvedValueOnce(null)
     const dispatch = vi.spyOn(window, 'dispatchEvent')
     const { root } = mount({
@@ -89,7 +91,7 @@ describe('notification center page', () => {
   })
 
   it('preserves last successful rows and identifies stale data after a refresh failure', async () => {
-    const fetch = vi.fn().mockResolvedValueOnce(response).mockRejectedValueOnce({ statusCode: 503 })
+    const fetch = vi.fn().mockResolvedValueOnce(response()).mockRejectedValueOnce({ statusCode: 503 })
     const { root } = mount({
       session: ref({ user: { role_name: 'FACILITY_ADMIN' }, permissions: ['notification.read'] }),
       fetch,
