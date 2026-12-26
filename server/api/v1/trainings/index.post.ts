@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
     || (body.trainer_name !== undefined && typeof body.trainer_name !== 'string')
     || (body.scheduled_date !== undefined && typeof body.scheduled_date !== 'string')
     || (body.notes !== undefined && typeof body.notes !== 'string')
-    || (body.participants !== undefined && (!Array.isArray(body.participants) || body.participants.length > 100))) {
+    || (!Array.isArray(body.participants) || body.participants.length < 1 || body.participants.length > 100)) {
     fail(event, 400, 'VALIDATION_ERROR', 'Data jadwal pelatihan tidak valid.')
   }
   return commissioningRpc(event, identity, 'trainings.create.v1', body, 'create_training', {
