@@ -65,7 +65,7 @@ The Auth-backed user seed and user-dependent UAT fixtures were not imported. The
 - Supabase critical security issue check: none reported.
 - Three mutable-search-path warnings were removed by migration 20261226121247 and verified on staging.
 - 22 authenticated-executable SECURITY DEFINER RPC warnings remain. They were reviewed as intentional caller-JWT RPC entry points with function-level active-user, role, facility/scope, state-transition or super-admin guards and pinned empty search_path. The review is documented in SECURITY_ADVISOR_TRIAGE.md. They should not be indiscriminately revoked because application workflows call these RPCs with caller identity.
-- Other performance findings remain separately triaged: 14 unindexed foreign keys, 1 RLS init-plan warning, 9 multiple-permissive-policy warnings and 48 unused-index notices. No bulk index or policy changes were made without query-plan evidence.
+- Other performance findings remain separately triaged: 14 unindexed foreign keys, 1 RLS init-plan warning, 9 multiple-permissive-policy warnings and 47 unused-index notices. No bulk index or policy changes were made without query-plan evidence.
 
 ## Remaining acceptance work
 
