@@ -8,11 +8,12 @@ export default defineEventHandler(async (event) => {
   requirePermission(identity, 'test.record')
   requireCsrf(event)
   const body = await readBody(event).catch(() => null) as Record<string, unknown> | null
-  const allowed = ['reference_code','equipment_id','actual_test_date','test_result','notes']
+  const allowed = ['reference_code','equipment_id','actual_test_date','test_result','notes','checklist']
   if (!body || Object.keys(body).some(k => !allowed.includes(k))
     || typeof body.reference_code !== 'string' || typeof body.equipment_id !== 'string'
     || typeof body.actual_test_date !== 'string' || !['LULUS','GAGAL','PENDING'].includes(String(body.test_result))
-    || (body.notes !== undefined && typeof body.notes !== 'string')) {
+    || (body.notes !== undefined && typeof body.notes !== 'string')
+    || (body.checklist !== undefined && (!Array.isArray(body.checklist) || body.checklist.length > 100))) {
     fail(event, 400, 'VALIDATION_ERROR', 'Data uji fungsi tidak valid.')
   }
   return commissioningRpc(event, identity, 'functional-tests.record.v1', body, 'record_functional_test', {
