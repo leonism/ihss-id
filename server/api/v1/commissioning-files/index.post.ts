@@ -37,12 +37,15 @@ export default defineEventHandler(async (event) => {
   for (const part of parts || []) if (part.name && !part.filename && part.data) fields.set(part.name, new TextDecoder().decode(part.data))
   if (files.length !== 1 || (parts || []).length !== fields.size + 1) fail(event, 400, 'VALIDATION_ERROR', 'Unggah tepat satu berkas dan metadata yang diperlukan.')
   const entityType = fields.get('entity_type') || ''
+  const documentType = fields.get('document_type') || ''
   const entityId = fields.get('entity_id') || ''
   const type = TYPES[entityType as keyof typeof TYPES]
   if (!type || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(entityId)) {
     fail(event, 400, 'VALIDATION_ERROR', 'Jenis atau ID dokumen tidak valid.')
   }
   requirePermission(identity, type.permission)
+  if ((entityType === 'HANDOVER' && !['STTB','BASTO','BA_ASPAK'].includes(documentType))
+    || (entityType !== 'HANDOVER' && documentType !== '')) fail(event,400,'VALIDATION_ERROR','Jenis dokumen serah terima tidak valid.')
   const file = files[0]!
   const filename = safeName(file.filename || '')
   const mime = String(file.type || '').toLowerCase()
@@ -55,13 +58,14 @@ export default defineEventHandler(async (event) => {
   const { data: entity, error: entityError } = await supabase.from(type.table).select('id').eq('id',entityId).maybeSingle()
   if (entityError) fail(event,503,'DEPENDENCY_UNAVAILABLE','Entitas dokumen tidak dapat diverifikasi.')
   if (!entity) fail(event,404,'NOT_FOUND','Entitas tidak ditemukan atau berada di luar cakupan Anda.')
+  const storedFilename = entityType === 'HANDOVER' ? documentType + '__' + filename : filename
   const checksum = await sha256(bytes)
   const key = getHeader(event,'idempotency-key')
   if (!key) fail(event,400,'VALIDATION_ERROR','Header Idempotency-Key wajib diisi.')
   let decision: IdempotencyDecision
   try {
     decision = await claimIdempotency(event,identity,'commissioning.files.upload.v1',key,{
-      entity_type:entityType,entity_id:entityId,file_name:filename,mime_type:mime,size_bytes:bytes.byteLength,checksum_sha256:checksum,
+      entity_type:entityType,entity_id:entityId,document_type:documentType,file_name:storedFilename,mime_type:mime,size_bytes:bytes.byteLength,checksum_sha256:checksum,
     })
   } catch (error) {
     if (error instanceof TypeError) fail(event,400,'VALIDATION_ERROR','Idempotency-Key tidak valid.')
@@ -72,7 +76,7 @@ export default defineEventHandler(async (event) => {
   if (decision.status === 'IN_PROGRESS') { setHeader(event,'Retry-After',decision.retryAfterSeconds); fail(event,409,'IN_PROGRESS','Unggahan masih diproses.') }
   if (decision.status === 'RECONCILIATION_REQUIRED') fail(event,409,'RECONCILIATION_REQUIRED','Unggahan sebelumnya memerlukan rekonsiliasi.')
   const claim = decision as IdempotencyClaim
-  const objectPath = entityType + '/' + entityId + '/' + crypto.randomUUID() + '-' + filename
+  const objectPath = entityType + '/' + entityId + '/' + crypto.randomUUID() + '-' + storedFilename
   const blob = new Blob([bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)],{type:mime})
   const { error: uploadError } = await supabase.storage.from(type.bucket).upload(objectPath,blob,{contentType:mime,upsert:false})
   if (uploadError) {
@@ -80,7 +84,7 @@ export default defineEventHandler(async (event) => {
     fail(event,503,'RECONCILIATION_REQUIRED','Hasil unggahan belum dapat dipastikan. Periksa dokumen sebelum mencoba kembali.')
   }
   const { data: attachment, error: insertError } = await supabase.from('file_attachments').insert({
-    uploaded_by:identity.id,bucket:type.bucket,object_path:objectPath,file_name:filename,mime_type:mime,
+    uploaded_by:identity.id,bucket:type.bucket,object_path:objectPath,file_name:storedFilename,mime_type:mime,
     size_bytes:bytes.byteLength,entity_type:entityType,entity_id:entityId,checksum_sha256:checksum,
   }).select('id,bucket,object_path,file_name,mime_type,size_bytes,entity_type,entity_id,checksum_sha256,created_at').single()
   if (insertError || !attachment) {
