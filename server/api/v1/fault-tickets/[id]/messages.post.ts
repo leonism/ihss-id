@@ -19,11 +19,9 @@ export default defineEventHandler(async(event)=>{
   if(!data||data.entity_type!=='TICKET'||data.entity_id!==id||data.bucket!=='evidence')fail(event,404,'NOT_FOUND','Lampiran tidak ditemukan atau berada di luar cakupan tiket.')
   attachmentPath=data.object_path
  }
- const key=getHeader(event,'idempotency-key');if(!key)fail(event,400,'VALIDATION_ERROR','Header Idempotency-Key wajib diisi.')
  const payload={ticket_id:id,message:body.message.trim(),attachment_file_id:body.attachment_file_id||null}
- const response=await commissioningRpc(event,identity,'fault-tickets.message.v1',key,payload,'post_ticket_message',{
+ const response=await commissioningRpc(event,identity,'fault-tickets.message.v1',payload,'post_ticket_message',{
   p_ticket_id:id,p_message:payload.message,p_attachment_object_path:attachmentPath,
  },201)
- setHeader(event,'Cache-Control','private, no-store, max-age=0')
- return {success:true,data:response.data,meta:meta(event)}
+ return response
 })
