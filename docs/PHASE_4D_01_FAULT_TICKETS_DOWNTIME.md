@@ -66,7 +66,7 @@ Platform Admin progresses a PENDING ticket to ON_PROGRESS with a follow-up actio
 
 ## 4. Shared downtime integrity
 
-The database enforces at most one ON_PROGRESS downtime record per equipment with the existing partial unique index.
+The database enforces at most one ON_PROGRESS downtime record per equipment with the existing partial unique index. Ticket progressions are serialized on the equipment row, and the first transition to DOWNTIME records the opening ticket as the equipment-history reference.
 
 The close trigger was corrected to count other PENDING/ON_PROGRESS tickets before resolving the shared downtime record:
 
