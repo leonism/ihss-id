@@ -66,6 +66,7 @@ The first implementation slice is user administration. It is split to avoid maki
 - OD-04: do not calculate service-utilization KPIs without a named approved numerator/denominator source.
 - OD-06: no scheduled SLA/PM/export job until runtime owner, scheduler, secret handling, alerting and runbook are settled.
 - OD-17: no persistent offline PM completion queue until local data protection, encryption/key lifecycle, cache limits, expiry, logout cleanup and device-sharing policy are approved. Online PM completion is implemented; offline queued completion is not claimed.
+- OD-18: no PM schedule deferral endpoint until allowed roles, permitted deferral window, mandatory reason/evidence, approval rules, maximum deferrals, audit mapping and successor-interval behavior are approved.
 - OD-08: no automatic Storage deletion without an approved retention schedule and legal-hold handling.
 - OD-09: no bulk email rollout until provider capacity, throttling, retries and deliverability are tested.
 - OD-10: business acceptance requires scheduled UAT and named sign-off.
