@@ -347,18 +347,20 @@ flowchart TD
 | **Notifications** | Fan-out rules | Event-to-role/facility fan-out matrix defined per event type; in-app first, Supabase Email transactional notifications baseline, SMS/external campaigns Phase 3 optional. |
 | **i18n Process** | Translation ownership | `id` and `en` keys required; copy reviewed by product/locale owner; CI checks for missing keys in CI. |
 
-## F.1 Notification Fan-out Matrix (Baseline)
+## F.1 Notification Fan-out Matrix
 
-| Event | Recipients | Channels |
+| Event | Recipients | Channels / implementation |
 |---|---|---|
-| `ticket.created` | Platform Admin (all/national ops), Facility Admin (own ticket) | In-app; email optional |
-| `ticket.responded` | Facility Admin (ticket facility), assigned Field Engineer if any | In-app |
-| `sla.breached` | Platform Admin, escalation contacts | In-app; email optional |
-| `ticket.resolved` | Facility Admin, Platform Admin watchers | In-app |
-| `pm.due_soon` | Facility Admin, assigned Field Engineer | In-app; email optional |
-| `pm.completed` | Facility Admin, Platform Admin (optional digest) | In-app |
-| `delivery.arrived` | Facility Admin, Platform Admin logistics | In-app |
-| `handover.completed` | Facility Admin, Dinas Kesehatan (regional), Platform Admin | In-app; email optional |
+| `ticket.created` | Platform Admin (all/national ops), Facility Admin (own ticket facility) | In-app implemented; email deferred OD-09 |
+| `ticket.responded` | Facility Admin (ticket facility), assigned active Field Engineer if any | In-app implemented |
+| `sla.breached` | Platform Admin, escalation contacts | Deferred until OD-06 scheduler/runtime; email also requires OD-09 |
+| `ticket.resolved` | Facility Admin, Platform Admin watchers | In-app implemented |
+| `pm.due_soon` | Facility Admin, assigned Field Engineer | Deferred until OD-06 scheduler/runtime; email also requires OD-09 |
+| `pm.completed` | Facility Admin, Platform Admin | In-app implemented as `PM_COMPLETED` |
+| `delivery.arrived` | Destination Facility Admin, Platform Admin logistics | In-app implemented |
+| `handover.completed` | Facility Admin, Dinas Kesehatan (matching region/jurisdiction), Platform Admin | In-app implemented; email deferred OD-09 |
+
+The implemented in-app events are persisted synchronously in the domain transaction with a unique event/recipient dedupe key. No WebSocket/Realtime push is claimed. See [Phase 4E-01](PHASE_4E_01_IN_APP_NOTIFICATIONS.md).
 
 ## F.2 Offline Sync Conflict Contract (Baseline)
 
@@ -688,15 +690,15 @@ Each module below specifies its screens, operations, validation, permissions, no
 | Aspect | Specification |
 |---|---|
 | Purpose | Inform the right user about an event without duplicating messages |
-| Screens | Bell menu, notification list, notification detail, preferences |
-| Operations | View, mark read, mark all read, follow deep link, change channel preference |
-| Validation | Only own rows; `is_read` transition is one-way |
-| Rules | In-app always; email per event matrix; no email for low-priority events; fan-out key `notify:{event_id}:{user_id}` guarantees one delivery attempt per user per event |
+| Screens | Notification navigation with unread count, notification list and referenced-resource deep links; preferences deferred |
+| Operations | View, mark read, mark all read, follow deep link |
+| Validation | Only own rows; `is_read` transition is one-way; content and recipient are immutable |
+| Rules | In-app fan-out is persisted synchronously for implemented events; dedupe key `notify:{event_name}:{entity_id}:{user_id}` guarantees one row per recipient/event. Email is deferred under OD-09. SLA and PM due reminders are deferred under OD-06. No WebSocket/Realtime delivery is claimed. |
 | Permissions | `notification.read`, `notification.update` (own) |
-| Notifications | All domain events in section N.1–N.11 and [F.1](#f1-notification-fan-out-matrix-baseline) |
-| Audit | `NOTIFICATION_SENT`, `NOTIFICATION_FAILED` (system actor) |
-| Errors | `FORBIDDEN` for another user's notification |
-| Acceptance | An event produces one row per recipient; a retried job does not duplicate; unread count matches rows; email failure does not roll back the domain transaction |
+| Notifications | Implemented events are listed in [F.1](#f1-notification-fan-out-matrix); deferred scheduler events remain explicit |
+| Audit | No separate notification/read audit event in v1 (AUDIT.md §3.3); notification rows persist the event |
+| Errors | `404` for another user's notification; `VALIDATION_ERROR` for unsupported read-state mutation |
+| Acceptance | An implemented event produces one row per recipient; retry does not duplicate; unread count matches own rows; no other user's row is readable or mutable |
 
 ## N.13 Audit Log Viewer
 

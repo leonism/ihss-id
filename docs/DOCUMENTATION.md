@@ -128,3 +128,4 @@ Architecture decisions that are not yet closed are tracked in [`OPEN_DECISIONS.m
 | [Phase 4 implementation plan](PHASE_4_IMPLEMENTATION_PLAN.md) | Incremental operational delivery sequence, dependencies, acceptance gates and AI readiness |
 | [Phase 4D-01 fault tickets and downtime](PHASE_4D_01_FAULT_TICKETS_DOWNTIME.md) | Ticket creation, evidence, messages, follow-up, resolution, shared downtime integrity, permissions and acceptance evidence |
 | [Phase 4D-02 preventive maintenance](PHASE_4D_02_PREVENTIVE_MAINTENANCE.md) | PM checklist, proof ownership, guarded completion, successor cycle, equipment counter/reactivation, acceptance evidence and OD-17/OD-18 boundaries |
+| [Phase 4E-01 in-app notifications](PHASE_4E_01_IN_APP_NOTIFICATIONS.md) | Synchronous event fan-out, recipient scopes, deduplication, own-row APIs, one-way read controls and OD-06/OD-09 deferrals |

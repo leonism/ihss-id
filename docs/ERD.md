@@ -563,19 +563,22 @@ Each record represents one PM cycle for a device. On completion, the system auto
 
 ## 16. notifications
 
-Persistent store for all in-app notifications. The WebSocket layer pushes new records to connected clients in real time. The bell icon badge count = COUNT WHERE user_id = current AND is_read = false.
+Persistent store for caller-owned in-app notifications. The application fetches through authenticated APIs and refreshes the unread count on navigation/read actions; WebSocket/Realtime push is not implemented or claimed. Authenticated users may read their own rows and may only transition `is_read` from false to true. Direct insert/delete and mutation of notification content/recipient are denied.
 
 | Column | Data Type | Constraints | Description |
 | -------------- | ------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | id | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Notification identifier |
 | user_id | UUID | `FK → users.id, NOT NULL, INDEX` | Target user for this notification |
-| type | ENUM | NOT NULL | PM_DUE \| TICKET_CREATED \| TICKET_RESPONDED \| TICKET_RESOLVED \| SLA_BREACH \| DELIVERY_ARRIVED \| HANDOVER_COMPLETE |
-| title | VARCHAR(200) | NOT NULL | Short notification title shown in bell dropdown |
-| body | TEXT | NOT NULL | Full notification message body |
-| reference_id | UUID | | ID of the related entity (ticket_id, pm_id, distribution_id, etc.) |
+| type | ENUM | NOT NULL | PM_DUE \| PM_COMPLETED \| TICKET_CREATED \| TICKET_RESPONDED \| TICKET_RESOLVED \| SLA_BREACH \| DELIVERY_ARRIVED \| HANDOVER_COMPLETE |
+| title | VARCHAR(200) | NOT NULL | Short bilingual notification title |
+| body | TEXT | NOT NULL | Notification message body |
+| reference_id | UUID | | ID of the related entity (ticket, PM schedule, distribution, handover) |
 | reference_type | VARCHAR(50) | | Entity type: TICKET \| PM \| DISTRIBUTION \| HANDOVER \| TRAINING |
-| is_read | BOOLEAN | NOT NULL, DEFAULT false | Read status — updated when user opens notification |
+| is_read | BOOLEAN | NOT NULL, DEFAULT false | One-way read state |
+| dedupe_key | VARCHAR(200) | UNIQUE | Internal event/recipient key; never exposed by API |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | Notification generation timestamp |
+
+Database triggers synchronously fan out supported ticket, delivery receipt, handover and PM completion events. The key is `notify:{event_name}:{entity_id}:{user_id}`. Scheduled SLA/PM reminders remain deferred until OD-06 is resolved; email delivery remains deferred under OD-09.
 
 ## 17. audit_log
 
@@ -751,18 +754,18 @@ Object paths follow `<entity_type>/<entity_id>/<filename>`. Storage policies cal
 
 # Event-Driven Architecture
 
-Time-sensitive operations (SLA enforcement, PM reminders, notification dispatch) are handled by Supabase Realtime for in-app updates and Cloudflare Queues/Cron Triggers for background jobs. This decouples the API from long-running side effects.
+Implemented in-app notifications are inserted synchronously by database triggers in the same transaction as their domain event. The application refreshes the unread count through the authenticated API; WebSocket/Realtime push is not implemented. Scheduled SLA enforcement and PM reminders require OD-06 runtime ownership and are not claimed.
 
 | Event Name | Triggered By | Consuming Worker | Database Mutations & Side Effects |
 | ------------------ | ------------------------------------------------------------------------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| ticket.created | POST /api/v1/fault-tickets — fault ticket inserted | Phase 4E NotificationWorker (deferred); SLA runtime blocked by OD-06 | Ticket row and audit trigger only. Notification fan-out is deferred; no SLA timer runs until runtime ownership is approved |
-| ticket.responded | POST /api/v1/fault-tickets/{id}/follow-up — follow_up_action set | Database trigger; Phase 4E NotificationWorker (deferred) | `Insert one active downtime_records row; update fault_tickets.status → ON_PROGRESS; update equipment.status → DOWNTIME when currently ACTIVE`. Notification fan-out is deferred |
+| ticket.created | POST /api/v1/fault-tickets — fault ticket inserted | `private.notify_ticket_created` database trigger | Inserts one deduplicated in-app notification for Platform Admin and Facility Admin of the ticket facility; email is deferred under OD-09 |
+| ticket.responded | POST /api/v1/fault-tickets/{id}/follow-up — follow_up_action set | Downtime trigger and `private.notify_ticket_responded` | Creates shared downtime as applicable and sends one in-app notification to the facility admin and assigned active Field Engineer, if any |
 | sla.breached (target) | Scheduled scan is proposed; no runtime until OD-06 is resolved | Deferred | **Not implemented.** `AUTO_SLA` remains unused; no breach flag or notification is claimed |
-| ticket.resolved | POST /api/v1/fault-tickets/{id}/resolve — registered BA Penyelesaian required | Database trigger; Phase 4E NotificationWorker (deferred) | Resolve shared downtime only when no other pending/on-progress ticket remains; update equipment.status → ACTIVE only after no active downtime remains. Notification fan-out is deferred |
-| pm.due_soon | Cloudflare Cron Triggers daily 06:00 WIB (23:00 UTC previous day) — scan pm WHERE due_date = today+14 AND status=BELUM_SELESAI | NotificationWorker | Insert notifications for Facility Admin and assigned engineer per facility |
-| pm.completed | POST `/api/v1/maintenance-schedules/{id}/completion` — guarded completion RPC | `complete_pm_cycle` database trigger | Mark cycle SELESAI, persist checklist/proof reference, increment maintenance counter, stamp actual date, reactivate equipment from UNDER_MAINTENANCE and insert the next cycle; notifications/reminders remain deferred to Phase 4E / OD-06 |
-| delivery.arrived | POST `/api/v1/distributions/{id}/receipt` — destination receipt confirmed | Caller-scoped receipt RPC + database triggers | `Set distributions.status → SELESAI; update every linked equipment row ON_DELIVERY → DELIVERED and assign destination facility_id; write equipment status history and audit rows atomically. Notification fan-out is deferred to Phase 4E / OD-09.` |
-| handover.completed | PATCH /serah-terima/:id/complete — status set to SELESAI | AspakWorker, NotificationWorker | `Update equipment.status → ACTIVE; update equipment.aspak_registered = true; queue ASPAK export job; notify Dinas Kesehatan` |
+| ticket.resolved | POST /api/v1/fault-tickets/{id}/resolve — registered BA Penyelesaian required | Downtime trigger and `private.notify_ticket_resolved` | Resolves shared downtime only when no other active ticket remains; sends an in-app notification to Facility Admin and Platform Admin |
+| pm.due_soon | Proposed scheduled scan: due_date = today+14 and status=BELUM_SELESAI | Deferred under OD-06 | **Not implemented.** No scheduler/runtime or reminder notification is claimed |
+| pm.completed | POST `/api/v1/maintenance-schedules/{id}/completion` — guarded completion RPC | `complete_pm_cycle` and `private.notify_pm_completed` database triggers | Marks cycle SELESAI, persists checklist/proof reference, increments maintenance counter, stamps actual date, reactivates equipment from UNDER_MAINTENANCE, inserts the next cycle and emits a deduplicated in-app notification |
+| delivery.arrived | POST `/api/v1/distributions/{id}/receipt` — destination receipt confirmed | Caller-scoped receipt RPC, lifecycle triggers and `private.notify_delivery_arrived` | Sets distributions.status → SELESAI; advances linked equipment to DELIVERED and destination facility; writes history/audit and a deduplicated in-app notification atomically |
+| handover.completed | POST /api/v1/handovers/{id}/complete — guarded completion command | `apply_handover_completion` and `private.notify_handover_completed` database triggers | Activates equipment and sets ASPAK registration; sends deduplicated in-app notifications to Platform Admin, matching Dinas jurisdiction and destination Facility Admin. ASPAK export remains separately gated |
 
 # Key SQL Patterns
 
