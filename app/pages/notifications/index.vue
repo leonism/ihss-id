@@ -108,6 +108,15 @@ async function markRead(row: NotificationRow) {
     })
     row.is_read = true
     unreadCount.value = Math.max(0, unreadCount.value - 1)
+    if (readFilter.value === 'false') {
+      rows.value = rows.value.filter(item => item.id !== row.id)
+      total.value = Math.max(0, total.value - 1)
+      totalPages.value = total.value ? Math.ceil(total.value / 25) : 0
+      if (rows.value.length === 0 && pageNo.value > 1) {
+        pageNo.value -= 1
+        await load(true)
+      }
+    }
     window.dispatchEvent(new Event('ihss:notifications-updated'))
   } catch {
     error.value = 'Status notifikasi tidak dapat diperbarui. / Notification could not be marked read.'
@@ -126,7 +135,13 @@ async function markAllRead() {
       headers: { 'x-csrf-token': csrf.value || '' },
       retry: 0,
     })
-    rows.value = rows.value.map(row => ({ ...row, is_read: true }))
+    if (readFilter.value === 'false') {
+      rows.value = []
+      total.value = 0
+      totalPages.value = 0
+    } else {
+      rows.value = rows.value.map(row => ({ ...row, is_read: true }))
+    }
     unreadCount.value = 0
     window.dispatchEvent(new Event('ihss:notifications-updated'))
     success.value = 'Semua notifikasi ditandai telah dibaca. / All notifications marked as read.'
