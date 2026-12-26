@@ -673,7 +673,7 @@ Indexes are designed to optimize the four most common query patterns: (1) facili
 | idx_ticket_assigned | fault_tickets | (assigned_to, status) | COMPOSITE B-TREE | Platform Admin view: tickets assigned to them |
 | idx_downtime_equipment | downtime_records | (equipment_id, status) | COMPOSITE B-TREE | Check if device is currently in downtime |
 | idx_downtime_facility | downtime_records | (facility_id, status) | COMPOSITE B-TREE | Facility-level downtime dashboard |
-| idx_pm_due_date | maintenance_schedules | (due_date, status) | COMPOSITE B-TREE | PM due-alert job: find BELUM_SELESAI schedules near due_date |
+| idx_pm_due_date | maintenance_schedules | (due_date, status) | COMPOSITE B-TREE | PM due-date directory and overdue filter |
 | idx_pm_equipment_counter | maintenance_schedules | (equipment_id, counter DESC) | COMPOSITE B-TREE | Fetch latest PM record per device |
 | idx_pm_facility | maintenance_schedules | (facility_id, status, due_date ASC) | COMPOSITE B-TREE | Facility PM list ordered by urgency |
 | idx_pm_one_open_schedule_per_equipment | maintenance_schedules | (equipment_id) WHERE status=BELUM_SELESAI | UNIQUE PARTIAL | Enforce one open PM cycle per equipment |
