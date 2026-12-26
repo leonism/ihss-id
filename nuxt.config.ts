@@ -53,7 +53,10 @@ export default defineNuxtConfig({
               // Durable Object class to this app Worker. Remove that empty
               // staging-only namespace during the app deployment; the real
               // RateLimitCounter namespace lives on ihss-rate-limiter-staging.
-              migrations: [{ tag: 'v2', deleted_classes: ['RateLimitCounter'] }],
+              migrations: [
+                { tag: 'v1', new_sqlite_classes: ['RateLimitCounter'] },
+                { tag: 'v2', deleted_classes: ['RateLimitCounter'] },
+              ],
             }
           : {}),
         services: [
