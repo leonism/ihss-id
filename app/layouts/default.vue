@@ -1,6 +1,31 @@
 <script setup lang="ts">
 const session = useAuthSession()
+const route = useRoute()
 const user = computed(() => session.value?.user)
+const unreadNotifications = ref(0)
+const canReadNotifications = computed(() => session.value?.permissions?.includes('notification.read') === true)
+async function refreshUnreadNotifications() {
+  if (!canReadNotifications.value) {
+    unreadNotifications.value = 0
+    return
+  }
+  try {
+    const response = await $fetch<{ meta: { unread_count: number } }>('/api/v1/notifications', {
+      query: { page: 1, page_size: 1 },
+      retry: 0,
+    })
+    unreadNotifications.value = response.meta.unread_count
+  } catch {
+    // Keep the shell usable when the notification service is unavailable.
+  }
+}
+function handleNotificationsUpdated() {
+  refreshUnreadNotifications()
+}
+watch(() => user.value?.id, refreshUnreadNotifications, { immediate: true })
+watch(() => route.fullPath, refreshUnreadNotifications)
+onMounted(() => window.addEventListener('ihss:notifications-updated', handleNotificationsUpdated))
+onBeforeUnmount(() => window.removeEventListener('ihss:notifications-updated', handleNotificationsUpdated))
 const links = computed(() => {
   const role = user.value?.role_name
   const base = [
@@ -8,6 +33,9 @@ const links = computed(() => {
     { to: '/profile', label: 'Profil Saya / My Profile' },
   ]
   if (role === 'PLATFORM_ADMIN') base.push({ to: '/admin/users', label: 'Pengguna / Users' })
+  if (canReadNotifications.value) {
+    base.push({ to: '/notifications', label: unreadNotifications.value > 0 ? `Notifikasi / Notifications (${unreadNotifications.value})` : 'Notifikasi / Notifications' })
+  }
   if (session.value?.permissions?.includes('reference.read')) {
     base.push({ to: '/reference-data', label: 'Data Referensi / Reference Data' })
   }
