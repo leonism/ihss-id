@@ -31,11 +31,11 @@ SELECT ok(has_function_privilege('authenticated','public.create_handover(text,uu
 SELECT ok(has_function_privilege('authenticated','public.complete_handover(uuid,text,text,text)','EXECUTE'),
   'authenticated can call guarded handover completion RPC');
 
-SELECT ok(NOT has_function_privilege('anon','public.record_functional_test(text,uuid,date,test_result,text,text)','EXECUTE'),
+SELECT ok(NOT has_function_privilege('anon','public.record_functional_test(text,uuid,date,public.test_result,text,text,jsonb)','EXECUTE'),
   'anonymous callers cannot record functional tests');
 SELECT ok(NOT has_function_privilege('anon','public.verify_functional_test(uuid)','EXECUTE'),
   'anonymous callers cannot verify functional tests');
-SELECT ok(NOT has_function_privilege('anon','public.create_training(text,uuid,text,date,text)','EXECUTE'),
+SELECT ok(NOT has_function_privilege('anon','public.create_training(text,uuid,text,date,text,jsonb)','EXECUTE'),
   'anonymous callers cannot create training records');
 SELECT ok(NOT has_function_privilege('anon','public.create_handover(text,uuid)','EXECUTE'),
   'anonymous callers cannot create handovers');
@@ -58,5 +58,6 @@ SELECT throws_ok($sql$ SELECT * FROM public.create_handover('HANDOVER-FORBIDDEN'
 SELECT throws_ok($sql$ SELECT * FROM public.complete_handover('d0000000-0000-0000-0000-000000000099'::uuid, 'a', 'b', 'c') $sql$,
   '42501', NULL, 'Facility Admin cannot complete a handover');
 
+RESET ROLE;
 SELECT * FROM finish();
 ROLLBACK;
