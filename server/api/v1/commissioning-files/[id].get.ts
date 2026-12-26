@@ -1,7 +1,7 @@
-import { fail, ok } from '../../../utils/auth-contract'
-import { requireIdentity } from '../../../utils/identity'
-import { requirePermission } from '../../../utils/rbac'
-import { createSupabaseServerClient } from '../../../utils/supabase'
+import { fail, ok } from '../../../../utils/auth-contract'
+import { requireIdentity } from '../../../../utils/identity'
+import { requirePermission } from '../../../../utils/rbac'
+import { createSupabaseServerClient } from '../../../../utils/supabase'
 
 export default defineEventHandler(async (event) => {
   const identity = await requireIdentity(event)
