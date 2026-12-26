@@ -214,7 +214,7 @@ SELECT throws_ok(
      ) VALUES (
        '44444444-4444-4444-4444-444444444444',
        '22222222-2222-2222-2222-222222222222',
-       '55555555-5555-5555-5555-555555555555',
+       (SELECT id FROM fault_tickets WHERE description='Test fault'),
        'HARDWARE'
      ) $$,
   '23505',
