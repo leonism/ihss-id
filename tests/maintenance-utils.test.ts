@@ -5,6 +5,7 @@ import {
   parseMaintenanceCompletion,
   parseMaintenanceDate,
   parseMaintenancePage,
+  todayWibDate,
 } from '../server/utils/maintenance'
 
 const file='b2000000-0000-0000-0000-000000000001'
@@ -79,6 +80,10 @@ describe('preventive maintenance contract helpers',()=>{
       actual_date:'2026-12-15',proof_file_id:file,
       checklist:[{key:'visual',label:'Visual inspection',result:'UNKNOWN'}],
     })).toThrow(MaintenanceValidationError)
+  })
+
+  it('formats PM dates in Asia/Jakarta rather than the runtime timezone',()=>{
+    expect(todayWibDate(new Date('2026-12-25T18:00:00.000Z'))).toBe('2026-12-26')
   })
 
   it('bounds pagination',()=>{
