@@ -18,6 +18,6 @@ export default defineEventHandler(async (event) => {
   const payload = { training_id: id, ...body }
   return commissioningRpc(event, identity, 'trainings.record.v1', payload, 'record_training', {
     p_training_id: id, p_actual_date: body.actual_date ?? null, p_status: body.status,
-    p_training_doc_object_path: body.training_doc_object_path ?? null, p_notes: body.notes ?? null,
+    p_training_doc_object_path: body.training_doc_object_path ?? null, p_notes: body.notes ?? null, p_attendance: Array.isArray(body.attendance) ? body.attendance : [],
   })
 })
