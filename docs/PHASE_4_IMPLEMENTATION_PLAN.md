@@ -1,6 +1,6 @@
 # Phase 4 Implementation Plan
 
-**Status:** Active implementation plan. Phase 4 changes are delivered in isolated repository branches and verified against disposable CI databases. No live Supabase, Auth/Storage, Cloudflare, DNS, secret or production deployment action is implied.
+**Status:** Active implementation plan for dev and isolated staging. Staging-only Supabase migrations, Auth/Storage operations, Cloudflare Worker deployments and staging secrets are authorized under the project owner's standing authorization and must pass the staging validation gates. Production Supabase/Auth/Storage, production DNS, production secrets, and main remain out of scope.
 
 ## 1. Purpose and delivery principle
 
@@ -25,7 +25,7 @@ The first delivery stream resumes the dependency order in docs/Implementation.md
 - **4E-01 in-app notifications:** merged to `dev` in PR #61 (`a3cb35d`). It adds synchronous, deduplicated event fan-out for ticket create/respond/resolve, delivery receipt, handover completion and PM completion; own-row list/read/read-all APIs; a bilingual notification center and unread navigation count; one-way read-state enforcement and RLS/pgTAP coverage. SLA/PM due reminders remain blocked by OD-06; email remains blocked by OD-09; channel preferences and WebSocket/Realtime delivery are not claimed. See `PHASE_4E_01_IN_APP_NOTIFICATIONS.md`.
 - **4E-02 operational dashboard foundation:** merged to `dev` in PR #65 (`61b43a2`). It provides caller-JWT/RLS-scoped record counts for equipment, PM, tickets, distributions, facilities and unread notifications, omitting sections outside the role permission matrix. It explicitly does not calculate service-utilization KPIs (OD-04). CSV/PDF exports and asynchronous job state remain gated by OD-11; email and scheduled reminders remain gated by OD-09/OD-06. See `PHASE_4E_02_OPERATIONAL_DASHBOARD.md`.
 - **4F:** AI implementation remains gated by data quality, approved source datasets, KPI definitions, approved guidance corpus and evaluation. Do not invent BPS geography or operational performance labels.
-- **Hosted environment boundary:** this programme uses repository migrations and disposable CI databases. No hosted Supabase/Auth/Storage mutation, remote migration, export, reset, restore, or Cloudflare deployment is authorized by this work.
+- **Hosted environment boundary:** isolated staging Supabase/Auth/Storage and Cloudflare Worker operations are authorized when they use additive, reviewed migrations and are verified on staging. Production Supabase/Auth/Storage, production DNS, production secrets and main are never modified by this programme. No destructive staging reset, truncate or deletion is permitted without a verified backup and rollback path.
 
 ## 2. Workstreams and sequence
 
