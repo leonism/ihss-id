@@ -40,7 +40,7 @@ export function parseMaintenanceDate(value: unknown): string {
 
 export function parseMaintenancePage(value: unknown, fallback: number, max: number): number {
   if (value === undefined || value === null || value === '') return fallback
-  if (typeof value === 'string' && !/^\\d+$/.test(value)) {
+  if (typeof value === 'string' && !/^\d+$/.test(value)) {
     throw new MaintenanceValidationError('Pagination tidak valid.')
   }
   const parsed = Number(value)
