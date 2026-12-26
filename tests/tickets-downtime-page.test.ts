@@ -47,8 +47,21 @@ describe('ticket and downtime pages',()=>{
   expect(fetch).toHaveBeenCalledWith('/api/v1/fault-tickets/'+ticketId,{retry:0})
   expect(root.textContent).toContain('TK-UAT-001')
   expect(root.textContent).toContain('Technician scheduled.')
-  expect(root.textContent).toContain('Start follow-up')
+  expect(root.textContent).not.toContain('Start follow-up')
   expect(root.textContent).toContain('Resolve')
+ })
+
+
+ it('shows the progress action only for a pending ticket',async()=>{
+  const pending={...ticket,status:'PENDING',follow_up_action:null,follow_up_note:null,responded_at:null}
+  const fetch=vi.fn()
+   .mockResolvedValueOnce({data:pending})
+   .mockResolvedValueOnce({data:[]})
+   .mockResolvedValueOnce({data:[]})
+  const {root}=mountTicketDetail({session:ref({user:{role_name:'PLATFORM_ADMIN'},permissions:['ticket.read','ticket.progress']}),fetch,route:ref({params:{id:ticketId}})})
+  await flush()
+  expect(root.textContent).toContain('Start follow-up')
+  expect(root.textContent).not.toContain('Resolve')
  })
 
  it('loads read-only downtime monitoring for an authorized role',async()=>{
