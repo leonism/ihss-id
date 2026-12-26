@@ -80,3 +80,23 @@ Vitest covers validation helpers and PM directory/detail permission, rendering a
 - **OD-18 (new):** PM schedule deferral is not exposed until allowed roles, deferral window, reason/evidence, approval requirements, maximum deferrals, audit mapping and successor-interval semantics are approved.
 - No equipment-specific checklist template is invented without a facility-approved SOP.
 - No hosted Supabase migration, Auth/Storage mutation, Cloudflare deployment, DNS, secrets or production resource changes are included.
+
+## 8. UAT acceptance checklist
+
+Run against an approved disposable or staging environment with synthetic accounts and equipment. Do not use production records or real operational proof documents until the environment owner approves.
+
+1. Platform Admin can list all PM schedules, paginate, filter by status and overdue state, and open cycle detail.
+2. Field Engineer sees only schedules within active facility assignments; Facility Admin sees only their facility; Dinas/Kemenkes read scope remains jurisdiction-limited.
+3. An assigned Field Engineer uploads a valid PDF/JPEG/PNG proof and completes a checklist with PASS and FLAGGED items; each FLAGGED item requires a note.
+4. Missing proof, unregistered file metadata, a file owned by another user, invalid MIME/signature and a file over 5 MiB are rejected.
+5. Empty checklist, duplicate keys, unknown fields, invalid result values and missing flagged-item notes are rejected.
+6. Future actual dates and dates before the previous completed cycle are rejected.
+7. Successful completion changes the schedule to SELESAI, increments the equipment counter once, records the actual date, reactivates UNDER_MAINTENANCE equipment, writes one history/audit event and creates exactly one successor with the category interval.
+8. Retrying the same request with the same idempotency key returns the original result; a second independent completion attempt cannot create another successor.
+9. Facility Admin cannot complete an out-of-scope cycle; Dinas/Kemenkes users can read but cannot complete.
+10. A caller can reuse their own previously uploaded proof after refreshing the detail page; another user's proof is not offered for selection.
+11. Authorized users can download registered proof through a short-lived signed URL; an out-of-scope user cannot.
+12. When offline, the page displays an offline notice and disables completion; reconnecting refreshes server state. No offline completion is queued or shown as complete.
+13. If successor generation fails, the schedule, equipment counter/date/status, successor row and completion audit all roll back together.
+
+Record the tester, synthetic role/facility, build SHA, test date and pass/fail evidence before declaring the workflow UAT-accepted.
