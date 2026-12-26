@@ -166,11 +166,12 @@ BEGIN
   IF p_reference_code IS NULL OR length(btrim(p_reference_code)) NOT BETWEEN 2 AND 50
      OR p_equipment_id IS NULL OR p_actual_test_date IS NULL OR p_test_result IS NULL
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
-     OR p_checklist IS NULL OR jsonb_typeof(p_checklist)<>'array' OR jsonb_array_length(p_checklist)>100
+     OR p_checklist IS NULL OR jsonb_typeof(p_checklist)<>'array' OR jsonb_array_length(p_checklist) NOT BETWEEN 1 AND 100
      OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_checklist) x
        WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'key','')) NOT BETWEEN 1 AND 80
          OR length(COALESCE(x->>'label','')) NOT BETWEEN 1 AND 300
-         OR COALESCE(x->>'result','') NOT IN ('PASS','FAIL','NA')) THEN
+         OR COALESCE(x->>'result','') NOT IN ('PASS','FAIL','NA'))
+     OR (p_test_result='LULUS' AND EXISTS (SELECT 1 FROM jsonb_array_elements(p_checklist) x WHERE x->>'result'='FAIL')) THEN
     RAISE EXCEPTION 'FUNCTIONAL_TEST_INPUT_INVALID' USING ERRCODE='22023';
   END IF;
   SELECT e.facility_id INTO v_facility FROM public.equipment e WHERE e.id=p_equipment_id FOR UPDATE;
@@ -204,7 +205,9 @@ BEGIN
   END IF;
   SELECT * INTO v_row FROM public.functional_tests WHERE id=p_test_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'FUNCTIONAL_TEST_NOT_FOUND' USING ERRCODE='P0002'; END IF;
-  IF v_row.test_result <> 'LULUS' OR v_row.test_doc_object_path IS NULL THEN
+  IF v_row.test_result <> 'LULUS' OR v_row.test_doc_object_path IS NULL
+     OR jsonb_array_length(v_row.checklist)=0
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_row.checklist) x WHERE x->>'result'='FAIL') THEN
     RAISE EXCEPTION 'FUNCTIONAL_TEST_VERIFY_REQUIRES_PASS_AND_EVIDENCE' USING ERRCODE='23514';
   END IF;
   IF EXISTS (SELECT 1 FROM public.functional_tests f WHERE f.equipment_id=v_row.equipment_id
@@ -259,7 +262,7 @@ BEGIN
   IF p_reference_code IS NULL OR length(btrim(p_reference_code)) NOT BETWEEN 2 AND 50
      OR p_equipment_id IS NULL OR (p_trainer_name IS NOT NULL AND length(btrim(p_trainer_name))>200)
      OR (p_notes IS NOT NULL AND length(p_notes)>4000)
-     OR p_participants IS NULL OR jsonb_typeof(p_participants)<>'array' OR jsonb_array_length(p_participants)>100
+     OR p_participants IS NULL OR jsonb_typeof(p_participants)<>'array' OR jsonb_array_length(p_participants) NOT BETWEEN 1 AND 100
      OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_participants) x
        WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'name','')) NOT BETWEEN 1 AND 200
          OR (x ? 'role' AND length(COALESCE(x->>'role',''))>100)) THEN
@@ -309,7 +312,7 @@ BEGIN
         (SELECT count(DISTINCT x->>'name') FROM jsonb_array_elements(p_attendance) x)
      OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_attendance) x
        WHERE jsonb_typeof(x)<>'object' OR length(COALESCE(x->>'name','')) NOT BETWEEN 1 AND 200
-         OR jsonb_typeof(x->'attended')<>'boolean'
+         OR COALESCE(jsonb_typeof(x->'attended'),'')<>'boolean'
          OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_row.participants) p WHERE p->>'name'=x->>'name')) THEN
     RAISE EXCEPTION 'TRAINING_RESULT_INVALID' USING ERRCODE='22023';
   END IF;
@@ -318,6 +321,9 @@ BEGIN
       AND fa.entity_id=p_training_id AND fa.bucket='training-docs'
       AND fa.object_path=p_training_doc_object_path AND fa.size_bytes BETWEEN 1 AND 5242880
   ) THEN RAISE EXCEPTION 'TRAINING_EVIDENCE_INVALID' USING ERRCODE='23514'; END IF;
+  IF p_status='LULUS' AND EXISTS (SELECT 1 FROM jsonb_array_elements(p_attendance) x WHERE x->>'attended'='false') THEN
+    RAISE EXCEPTION 'TRAINING_PASS_REQUIRES_FULL_ATTENDANCE' USING ERRCODE='23514';
+  END IF;
   UPDATE public.trainings SET actual_date=p_actual_date,status=p_status,
     training_doc_object_path=p_training_doc_object_path,attendance=p_attendance,
     notes=COALESCE(NULLIF(btrim(p_notes),''),notes)
@@ -338,7 +344,9 @@ BEGIN
   SELECT * INTO v_row FROM public.trainings WHERE id=p_training_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'TRAINING_NOT_FOUND' USING ERRCODE='P0002'; END IF;
   IF v_row.status <> 'LULUS' OR v_row.training_doc_object_path IS NULL
-     OR jsonb_array_length(v_row.participants) <> jsonb_array_length(v_row.attendance) THEN
+     OR jsonb_array_length(v_row.participants)=0
+     OR jsonb_array_length(v_row.participants) <> jsonb_array_length(v_row.attendance)
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_row.attendance) x WHERE x->>'attended'='false') THEN
     RAISE EXCEPTION 'TRAINING_VERIFY_REQUIRES_PASS_ATTENDANCE_AND_EVIDENCE' USING ERRCODE='23514';
   END IF;
   IF EXISTS (SELECT 1 FROM public.trainings t WHERE t.equipment_id=v_row.equipment_id
@@ -400,7 +408,8 @@ BEGIN
      OR NOT private.latest_verified_training_pass(v_row.equipment_id) THEN
     RAISE EXCEPTION 'HANDOVER_COMMISSIONING_INCOMPLETE' USING ERRCODE='23514';
   END IF;
-  IF p_sttb_object_path IS NULL OR p_basto_object_path IS NULL OR p_ba_aspak_object_path IS NULL THEN
+  IF p_sttb_object_path IS NULL OR p_basto_object_path IS NULL OR p_ba_aspak_object_path IS NULL
+     OR (SELECT count(DISTINCT x) FROM unnest(ARRAY[p_sttb_object_path,p_basto_object_path,p_ba_aspak_object_path]) x)<>3 THEN
     RAISE EXCEPTION 'HANDOVER_DOCUMENTS_REQUIRED' USING ERRCODE='23514';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.file_attachments f WHERE f.entity_type='HANDOVER' AND f.entity_id=v_row.id AND f.bucket='handover-docs' AND f.object_path=p_sttb_object_path AND f.size_bytes BETWEEN 1 AND 5242880)
@@ -442,7 +451,8 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
 BEGIN
   IF NEW.status='SELESAI' AND OLD.status IS DISTINCT FROM 'SELESAI' THEN
-    IF NEW.sttb_object_path IS NULL OR NEW.basto_object_path IS NULL OR NEW.ba_aspak_object_path IS NULL OR NEW.verified_by IS NULL THEN
+    IF NEW.sttb_object_path IS NULL OR NEW.basto_object_path IS NULL OR NEW.ba_aspak_object_path IS NULL OR NEW.verified_by IS NULL
+       OR (SELECT count(DISTINCT x) FROM unnest(ARRAY[NEW.sttb_object_path,NEW.basto_object_path,NEW.ba_aspak_object_path]) x)<>3 THEN
       RAISE EXCEPTION 'HANDOVER_DOCUMENTS_REQUIRED' USING ERRCODE='23514';
     END IF;
     IF NOT private.latest_verified_functional_test_pass(NEW.equipment_id)
