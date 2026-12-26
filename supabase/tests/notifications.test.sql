@@ -132,8 +132,23 @@ VALUES
   ('b3000000-0000-0000-0000-000000000002','pm-proofs',
    'PM/c0000000-0000-0000-0000-000000000001/pm-proof.pdf',
    '90000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-000000000001',
+   '{"mimetype":"application/pdf","size":2048}'::jsonb),
+  ('b3000000-0000-0000-0000-000000000003','handover-docs',
+   'HANDOVER/f1000000-0000-0000-0000-000000000002/STTB__receipt.pdf',
+   '90000000-0000-0000-0000-000000000005','90000000-0000-0000-0000-000000000005',
+   '{"mimetype":"application/pdf","size":2048}'::jsonb),
+  ('b3000000-0000-0000-0000-000000000004','handover-docs',
+   'HANDOVER/f1000000-0000-0000-0000-000000000002/BASTO__receipt.pdf',
+   '90000000-0000-0000-0000-000000000005','90000000-0000-0000-0000-000000000005',
+   '{"mimetype":"application/pdf","size":2048}'::jsonb),
+  ('b3000000-0000-0000-0000-000000000005','handover-docs',
+   'HANDOVER/f1000000-0000-0000-0000-000000000002/BA_ASPAK__receipt.pdf',
+   '90000000-0000-0000-0000-000000000005','90000000-0000-0000-0000-000000000005',
    '{"mimetype":"application/pdf","size":2048}'::jsonb);
 
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000001';
+SET LOCAL request.jwt.claim.role = 'authenticated';
 INSERT INTO public.file_attachments (
   id,uploaded_by,bucket,object_path,file_name,mime_type,size_bytes,entity_type,entity_id,checksum_sha256
 ) VALUES
@@ -142,7 +157,17 @@ INSERT INTO public.file_attachments (
    'receipt.pdf','application/pdf',2048,'DISTRIBUTION','d0000000-0000-0000-0000-000000000003',repeat('a',64)),
   ('ab000000-0000-0000-0000-000000000002','a1000000-0000-0000-0000-000000000001',
    'pm-proofs','PM/c0000000-0000-0000-0000-000000000001/pm-proof.pdf',
-   'pm-proof.pdf','application/pdf',2048,'PM','c0000000-0000-0000-0000-000000000001',repeat('b',64)),
+   'pm-proof.pdf','application/pdf',2048,'PM','c0000000-0000-0000-0000-000000000001',repeat('b',64));
+
+RESET ROLE;
+SET LOCAL request.jwt.claim.sub = '';
+SET LOCAL request.jwt.claim.role = '';
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000005';
+SET LOCAL request.jwt.claim.role = 'authenticated';
+INSERT INTO public.file_attachments (
+  id,uploaded_by,bucket,object_path,file_name,mime_type,size_bytes,entity_type,entity_id,checksum_sha256
+) VALUES
   ('ab000000-0000-0000-0000-000000000003','a1000000-0000-0000-0000-000000000005',
    'handover-docs','HANDOVER/f1000000-0000-0000-0000-000000000002/STTB__receipt.pdf',
    'STTB__receipt.pdf','application/pdf',2048,'HANDOVER','f1000000-0000-0000-0000-000000000002',repeat('c',64)),
@@ -153,6 +178,9 @@ INSERT INTO public.file_attachments (
    'handover-docs','HANDOVER/f1000000-0000-0000-0000-000000000002/BA_ASPAK__receipt.pdf',
    'BA_ASPAK__receipt.pdf','application/pdf',2048,'HANDOVER','f1000000-0000-0000-0000-000000000002',repeat('e',64));
 
+RESET ROLE;
+SET LOCAL request.jwt.claim.sub = '';
+SET LOCAL request.jwt.claim.role = '';
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub = '90000000-0000-0000-0000-000000000001';
 SET LOCAL request.jwt.claim.role = 'authenticated';
