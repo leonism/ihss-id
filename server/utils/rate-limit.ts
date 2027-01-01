@@ -72,8 +72,9 @@ async function callRateLimitService(
   }
 
   const secret = requireHmacSecret(event)
+  const hashedKey = await hashRateLimitKey(key, secret)
   const payload = JSON.stringify({
-    key: await hashRateLimitKey(key, secret),
+    key: hashedKey,
     token,
     max,
     windowMs,
@@ -85,7 +86,7 @@ async function callRateLimitService(
   }
   const response = service
     ? await service.fetch(`https://ihss-rate-limiter/${action}`, init)
-    : await durableObjects!.getByName(JSON.parse(payload).key).fetch(
+    : await durableObjects!.getByName(hashedKey).fetch(
         new Request(`https://rate-limit.internal/${action}`, init),
       )
 
