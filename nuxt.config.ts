@@ -42,27 +42,23 @@ export default defineNuxtConfig({
       wrangler: {
         ...(isStagingDeployment
           ? {
-              name: 'ihss-id-staging',
+              name: 'ihss-id',
               vars: {
                 NUXT_PUBLIC_APP_ENV: 'staging',
-                NUXT_PUBLIC_APP_URL: 'https://ihss-id-staging.gerryleonugroho.workers.dev',
+                NUXT_PUBLIC_APP_URL: 'https://ihss-id.gerryleonugroho.workers.dev',
                 NUXT_PUBLIC_SUPABASE_URL: 'https://wkrtnuovjgvwjctuilnh.supabase.co',
                 // Supabase publishable keys are intentionally public client credentials.
                 NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_jzur35JRwk-BssbthmES6Q_tGqxRipE',
               },
-              // Keep staging rate limiting inside the app Worker. The class
-              // uses a dedicated SQLite Durable Object namespace, avoiding a
-              // second Worker and service binding. v1/v2 preserve the earlier
-              // accidental namespace lifecycle; v3 creates the active class.
+              // Keep rate limiting inside the existing ihss-id Worker. Its clean
+              // Durable Object namespace is created once with the v1 migration.
               durable_objects: {
                 bindings: [
                   { name: 'IHSS_RATE_LIMIT_COUNTER', class_name: 'IHSSRateLimitCounter' },
                 ],
               },
               migrations: [
-                { tag: 'v1', new_sqlite_classes: ['RateLimitCounter'] },
-                { tag: 'v2', deleted_classes: ['RateLimitCounter'] },
-                { tag: 'v3', new_sqlite_classes: ['IHSSRateLimitCounter'] },
+                { tag: 'v1', new_sqlite_classes: ['IHSSRateLimitCounter'] },
               ],
             }
           : {}),
