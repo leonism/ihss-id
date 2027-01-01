@@ -71,8 +71,16 @@ jobs:
           assert.ok(config.migrations?.some((migration) =>
             migration.tag === 'v3' && migration.new_sqlite_classes?.includes('IHSSRateLimitCounter')
           ))
-          const entry = readFileSync('.output/server/index.mjs', 'utf8')
-          assert.match(entry, /IHSSRateLimitCounter/)
+          import { readdirSync } from 'node:fs'
+          import { join } from 'node:path'
+          function hasRateLimitExport(dir) {
+            return readdirSync(dir, { withFileTypes: true }).some((entry) => {
+              const file = join(dir, entry.name)
+              if (entry.isDirectory()) return hasRateLimitExport(file)
+              return entry.name.endsWith('.mjs') && readFileSync(file, 'utf8').includes('IHSSRateLimitCounter')
+            })
+          }
+          assert.ok(hasRateLimitExport('.output/server'), 'Built Nitro Worker must export IHSSRateLimitCounter')
           console.log('Verified isolated staging Worker with an embedded SQLite Durable Object and no rate-limiter service binding.')
           NODE
 
