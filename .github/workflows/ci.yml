@@ -91,17 +91,24 @@ jobs:
           assert.equal(config.vars?.NUXT_PUBLIC_APP_ENV, 'staging')
           assert.equal(config.vars?.NUXT_PUBLIC_APP_URL, 'https://ihss-id-staging.gerryleonugroho.workers.dev')
           assert.equal(config.vars?.NUXT_PUBLIC_SUPABASE_URL, 'https://wkrtnuovjgvwjctuilnh.supabase.co')
-          assert.ok(config.services?.some((binding) =>
-            binding.binding === 'IHSS_RATE_LIMITER' && binding.service === 'ihss-rate-limiter-staging'
+          assert.ok(!config.services?.some((binding) =>
+            binding.binding === 'IHSS_RATE_LIMITER' || binding.service === 'ihss-rate-limiter-staging'
           ))
-          assert.ok(!config.services?.some((binding) => binding.service === 'ihss-rate-limiter'))
+          assert.ok(config.durable_objects?.bindings?.some((binding) =>
+            binding.name === 'IHSS_RATE_LIMIT_COUNTER' && binding.class_name === 'IHSSRateLimitCounter'
+          ))
           assert.ok(config.migrations?.some((migration) =>
             migration.tag === 'v1' && migration.new_sqlite_classes?.includes('RateLimitCounter')
           ))
           assert.ok(config.migrations?.some((migration) =>
             migration.tag === 'v2' && migration.deleted_classes?.includes('RateLimitCounter')
           ))
-          console.log('Generated staging Wrangler config targets only the isolated staging Worker, Supabase project, and rate limiter, and cleans up the accidental app-worker Durable Object binding.')
+          assert.ok(config.migrations?.some((migration) =>
+            migration.tag === 'v3' && migration.new_sqlite_classes?.includes('IHSSRateLimitCounter')
+          ))
+          const entry = readFileSync('.output/server/index.mjs', 'utf8')
+          assert.match(entry, /IHSSRateLimitCounter/)
+          console.log('Generated staging Wrangler config targets only the isolated staging Worker and embeds its SQLite rate-limit Durable Object.')
           NODE
 
       - name: Worker config validation and dry-run
