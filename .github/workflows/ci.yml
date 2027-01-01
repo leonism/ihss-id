@@ -120,7 +120,7 @@ jobs:
           NODE
 
       - name: Worker config validation and dry-run
-        run: npm run test:worker
+        run: npm run test:worker && npx --no-install wrangler deploy --dry-run --config .output/server/wrangler.json
 
   database:
     name: Database (Supabase clean-room)
