@@ -31,11 +31,13 @@ export default defineNuxtConfig({
       supabasePublishableKey: '',
     },
   },
+  hooks: {
+    'nitro:config'(nitroConfig) {
+      // Export the Durable Object class from the actual Worker entrypoint.
+      nitroConfig.serverEntry = './server.ts'
+    },
+  },
   nitro: {
-    // Explicitly select the root server entry so the named Durable Object
-    // export is included in the deployed Cloudflare Worker module.
-    // @ts-expect-error Nitro supports serverEntry; Nuxt's wrapper type omits it.
-    serverEntry: './server.ts',
     preset: 'cloudflare_module',
     cloudflare: {
       deployConfig: true,
