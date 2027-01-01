@@ -1,26 +1,33 @@
-# Cloudflare Rate Limit Runbook (docs only)
+# Cloudflare Rate Limit Runbook
 
 No production deployment performed.
 
 ## Components
-- App binding: `IHSS_RATE_LIMITER` service binding (`server/utils/rate-limit.ts`).
-- Secret: `IHSS_RATE_LIMIT_HMAC_SECRET` (app only; never sent to limiter worker).
-- Worker: `cloudflare/rate-limiter/` (`RateLimitCounter` Durable Object, SQLite migration `v1`).
 
-## Prerequisites
-- Wrangler authenticated for target Cloudflare account.
-- Durable Object migration applied by Wrangler deploy.
-- App Worker configured with service binding to `ihss-rate-limiter`.
-- App secret `IHSS_RATE_LIMIT_HMAC_SECRET` set (same value across app instances).
+- Secret: IHSS_RATE_LIMIT_HMAC_SECRET (application Worker only; never sent to the Durable Object).
+- Staging: `ihss-id` hosts `IHSSRateLimitCounter` as a SQLite Durable Object and points only to staging Supabase.
+- Production: `ihss` will host the same Durable Object alongside the application when production deployment is separately authorized.
+- Both app Workers export the class through `cloudflare/ihss-preset/entry.ts`; the binding is `IHSS_RATE_LIMIT_COUNTER`.
 
-## Verify (non-prod / dry-run)
-- `cd cloudflare/rate-limiter && npx wrangler deploy --dry-run`
-- `npm run test -- tests/rate-limiter-worker.test.ts`
+## Verify staging
+
+- IHSS_DEPLOY_ENV=staging npm run build
+- Confirm generated .output/server/wrangler.json names ihss-id, has IHSS_RATE_LIMIT_COUNTER, and contains the clean v1 SQLite class migration.
+- npx wrangler deploy --dry-run --config .output/server/wrangler.json
+- npm run test -- tests/rate-limiter-worker.test.ts
+
+## Verify production package without deploying
+
+- `npm run test:worker` builds the staging application Worker and runs a Wrangler dry-run against its embedded Durable Object configuration.
 
 ## Rollback
-- Revert app binding/secret config change.
-- Keep DO migration; do not delete DO namespace with active data without approval.
+
+- Revert the staging app binding and rate-limit routing changes.
+- Keep Durable Object migrations; do not delete a namespace with active data without explicit approval.
+- Do not deploy to production or change production data as part of a staging rollback.
 
 ## Notes
-- Keys sent to limiter are HMAC-SHA256 hashes; raw identifiers/IPs are not sent.
-- HMAC key rotation changes derived keys (effective limiter reset window).
+
+- Keys sent to the Durable Object are HMAC-SHA256 hashes; raw identifiers/IPs are not sent.
+- HMAC key rotation changes derived keys and effectively resets the limiter window.
+- The previous staging app and helper Workers are retained temporarily for rollback until `ihss-id` passes live validation.

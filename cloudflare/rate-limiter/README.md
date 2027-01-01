@@ -1,28 +1,23 @@
-# IHSS authentication rate-limit Worker
+# IHSS authentication rate limiting
 
-This Worker is a private service used by the IHSS application. It uses one Durable Object per HMAC-SHA256 rate-limit key and SQLite-backed reservations to serialize attempts for that key.
+The rate-limit implementation is embedded in each IHSS application Worker. No separate rate-limiter Worker or service binding is required.
 
-## Required deployment
-
-Deploy this directory as the Worker service named `ihss-rate-limiter` with a Durable Object namespace binding named `LIMITERS` targeting the exported `RateLimitCounter` class. Apply the initial SQLite class migration when deploying the Worker.
-
-Bind the application Worker to this service using the service-binding name:
-
-`IHSS_RATE_LIMITER`
-
-The application must not be treated as production-ready until this service is deployed, its Durable Object migration is applied, the application service binding is verified, and the application Worker has a unique `IHSS_RATE_LIMIT_HMAC_SECRET` secret of at least 32 random characters.
+- **Staging:** the `ihss-id` Worker uses the staging Supabase project and hosts `IHSSRateLimitCounter` as a SQLite Durable Object.
+- **Production:** the `ihss` Worker will host the same Durable Object class alongside the application when production deployment is separately authorized.
+- Both Worker entrypoints export the class through `cloudflare/ihss-preset/entry.ts`. The Durable Object binding is `IHSS_RATE_LIMIT_COUNTER`.
 
 ## Request contract
 
-The application calls `POST /reserve` and `POST /release` through the private service binding. The payload includes only an HMAC-SHA256 key, random reservation token, threshold, and window. The HMAC secret stays in the application Worker and is not shared with the rate-limit Worker. Raw usernames, email addresses, and IP addresses are never sent to or persisted by this Worker.
+The app calls POST /reserve and POST /release against one Durable Object per HMAC-SHA256 rate-limit key. The payload includes only an HMAC-SHA256 key, random reservation token, threshold, and window. The HMAC secret stays in the application Worker and is never shared with the Durable Object. Raw usernames, email addresses, and IP addresses are never sent to or persisted by the rate limiter.
 
 A login reserves both identifier and IP slots before authentication. A failed login leaves the reservations in place until expiry. A successful login releases both reservations. Password-recovery requests deliberately retain their reservations because the policy counts all requests, regardless of account existence.
 
 ## Safety
 
-- No public route or user data API is exposed by the application for this service.
-- The application fails closed in production when the service binding is missing or unavailable. The Worker validates that each internal request is a JSON object with exactly the four expected fields, rejects nulls/primitives/arrays/unknown fields, and accepts only a 64-character lowercase HMAC digest as the key.
-- Durable Object SQLite holds only hashed keys' individual reservation tokens and expiry times.
+- No public route or user data API is exposed for the rate limiter.
+- The application fails closed in staging and production when the expected rate-limit binding is missing or unavailable.
+- The Durable Object validates that each internal request is a JSON object with exactly the four expected fields, rejects nulls/primitives/arrays/unknown fields, and accepts only a 64-character lowercase HMAC digest as the key.
+- Durable Object SQLite holds only individual reservation tokens and expiry times. Identifiers and IP addresses are not persisted.
 - Each object serializes its own synchronous storage operations.
 - The configured maximum window is one hour; IHSS uses 15 minutes for login and recovery limits.
-- This Worker has not been deployed or bound to the production application as part of this repository change.
+- Each environment has its own Durable Object namespace inside its application Worker. Staging and production state remain isolated.

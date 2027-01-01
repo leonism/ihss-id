@@ -5,15 +5,16 @@
 
 ## 1. Scope and topology
 
-The intended application runtime is Nuxt/Nitro on Cloudflare Workers. Supabase is the managed PostgreSQL/Auth/Storage platform. A separate Cloudflare Worker named `ihss-rate-limiter` provides the Durable Object-backed authentication rate-limit service, called by the application through the `IHSS_RATE_LIMITER` service binding.
+The application runtime is Nuxt/Nitro on Cloudflare Workers. Supabase provides PostgreSQL/Auth/Storage. Authentication rate limiting runs as a SQLite-backed Durable Object embedded in each application Worker. Staging uses the existing `ihss-id` Worker; the production application Worker will use the same embedded design when production deployment is separately authorized.
 
 Repository target references:
 - `wrangler.jsonc` for the application Worker;
-- `cloudflare/rate-limiter/wrangler.jsonc` for the rate-limiter Worker;
 - `docs/PRODUCTION_CONFIG_REFERENCE.md` for runtime bindings and secret names;
 - `docs/ENV_REFERENCE.md` for the environment variable inventory.
 
 These files define the target topology. They do not prove that production resources, secrets, routes, Durable Object namespaces or service bindings exist.
+
+For IHSS staging, the deployment path is the repository's `.github/workflows/staging-deploy.yml`: it builds the application Worker, validates the embedded Durable Object configuration, performs a Wrangler dry-run, provisions only already-available runtime secrets, and then deploys and smoke-tests `ihss-id`. The legacy Cloudflare Workers Builds trigger on `ihss-id` was removed because it referenced a build token belonging to another project. No replacement token or trigger is required. Production remains on its separately guarded no-op workflow.
 
 ## 2. Environment separation
 
@@ -35,7 +36,7 @@ A deployment operator must have all of the following recorded:
 - Reviewed dependency audit and production build artifact.
 - Separate staging and production Cloudflare environments and named resource owners.
 - Least-privilege Cloudflare deployment identity, stored as a protected environment secret.
-- Verified application Worker and rate-limiter Worker configuration, including Durable Object migration history and service binding.
+- Verified application Worker configuration, embedded Durable Object export, and environment-specific Durable Object migration history.
 - Verified runtime configuration per `PRODUCTION_CONFIG_REFERENCE.md`, without revealing secret values.
 - Supabase remote migration reconciliation approved under OD-01/OD-14. No blind `db push`, linked reset, migration repair, or destructive SQL.
 - Approved backup, restore evidence, rollback authority and recovery objectives under OD-15/OD-16.
@@ -48,8 +49,7 @@ If any item is missing, deployment status is **NO-GO**.
 
 1. Confirm the target environment and exact Git commit independently.
 2. Confirm the associated GitHub Actions run is complete and all required jobs succeeded.
-3. Confirm the app and rate-limiter Worker configurations match the reviewed source files.
-4. Confirm the service binding name and target Worker name match in both configurations.
+3. Confirm the application Worker configuration exports and binds `IHSSRateLimitCounter` directly; no separate service Worker is required.
 5. Confirm required runtime secret names are configured through the platform secret mechanism. Verify presence without printing values.
 6. Confirm the deployed Supabase project reference and actual region through an approved read-only check.
 7. Confirm hosted schema and migration state match the approved reconciliation manifest.
@@ -102,7 +102,7 @@ Do not perform remote data restore or schema repair outside the separately appro
 | Git commit SHA | Exact SHA |
 | CI run URL | Exact run |
 | App Worker version | Record after approved deploy |
-| Rate-limiter Worker version | Record after approved deploy |
+| Embedded Durable Object migration | Record after approved deploy |
 | Supabase project ref/region | Verify independently; no secrets |
 | Operator/reviewer | Named and approved |
 | Backup manifest reference | Restricted artifact reference, not a public link |

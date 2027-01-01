@@ -4,17 +4,17 @@ on:
   push:
     branches:
       - dev
+      - codex/ihss-staging-inline-rate-limiter
     paths-ignore:
       - 'docs/**'
       - '*.md'
       - '**/*.md'
-      - '.github/workflows/staging-deploy.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ihss-id-staging-deploy
+  group: ihss-id-deploy
   cancel-in-progress: true
 
 jobs:
@@ -51,46 +51,38 @@ jobs:
           import assert from 'node:assert/strict'
           import { readFileSync } from 'node:fs'
           const config = JSON.parse(readFileSync('.output/server/wrangler.json', 'utf8'))
-          assert.equal(config.name, 'ihss-id-staging')
+          assert.equal(config.name, 'ihss-id')
           assert.equal(config.vars?.NUXT_PUBLIC_APP_ENV, 'staging')
-          assert.equal(config.vars?.NUXT_PUBLIC_APP_URL, 'https://ihss-id-staging.gerryleonugroho.workers.dev')
+          assert.equal(config.vars?.NUXT_PUBLIC_APP_URL, 'https://ihss-id.gerryleonugroho.workers.dev')
           assert.equal(config.vars?.NUXT_PUBLIC_SUPABASE_URL, 'https://wkrtnuovjgvwjctuilnh.supabase.co')
           assert.equal(config.vars?.NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, 'sb_publishable_jzur35JRwk-BssbthmES6Q_tGqxRipE')
-          assert.ok(config.services?.some((binding) =>
-            binding.binding === 'IHSS_RATE_LIMITER' && binding.service === 'ihss-rate-limiter-staging'
+          assert.ok(!config.services?.some((binding) =>
+            binding.binding === 'IHSS_RATE_LIMITER' || binding.service === 'ihss-rate-limiter-staging'
           ))
-          assert.ok(!config.services?.some((binding) => binding.service === 'ihss-rate-limiter'))
-          assert.ok(config.migrations?.some((migration) =>
-            migration.tag === 'v1' && migration.new_sqlite_classes?.includes('RateLimitCounter')
-          ))
-          assert.ok(config.migrations?.some((migration) =>
-            migration.tag === 'v2' && migration.deleted_classes?.includes('RateLimitCounter')
-          ))
-          console.log('Verified isolated staging Worker, Supabase project, and rate-limiter binding.')
-          NODE
-
-      - name: Validate isolated staging rate-limiter Worker config
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict'
-          import { readFileSync } from 'node:fs'
-          const config = JSON.parse(readFileSync('cloudflare/rate-limiter/wrangler.staging.jsonc', 'utf8'))
-          assert.equal(config.name, 'ihss-rate-limiter-staging')
-          assert.equal(config.workers_dev, false)
           assert.ok(config.durable_objects?.bindings?.some((binding) =>
-            binding.name === 'LIMITERS' && binding.class_name === 'RateLimitCounter'
+            binding.name === 'IHSS_RATE_LIMIT_COUNTER' && binding.class_name === 'IHSSRateLimitCounter'
           ))
-          assert.ok(config.migrations?.some((migration) =>
-            migration.tag === 'v1' && migration.new_sqlite_classes?.includes('RateLimitCounter')
-          ))
-          console.log('Verified private staging rate-limiter Worker and isolated SQLite Durable Object migration.')
+          assert.deepEqual(config.migrations, [
+            { tag: 'v1', new_sqlite_classes: ['IHSSRateLimitCounter'] },
+          ])
+          import { readdirSync } from 'node:fs'
+          import { join } from 'node:path'
+          function hasRateLimitExport(dir) {
+            return readdirSync(dir, { withFileTypes: true }).some((entry) => {
+              const file = join(dir, entry.name)
+              if (entry.isDirectory()) return hasRateLimitExport(file)
+              return entry.name.endsWith('.mjs') && readFileSync(file, 'utf8').includes('IHSSRateLimitCounter')
+            })
+          }
+          assert.ok(hasRateLimitExport('.output/server'), 'Built Nitro Worker must export IHSSRateLimitCounter')
+          console.log('Verified isolated staging Worker with an embedded SQLite Durable Object and no rate-limiter service binding.')
           NODE
 
-      - name: Deploy staging rate-limiter Worker and Durable Object
+      - name: Validate staging Worker package
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: '281c94c282b3dbbc3feaaf8705972800'
-        run: npx wrangler deploy --config cloudflare/rate-limiter/wrangler.staging.jsonc
+        run: npx wrangler deploy --dry-run --config .output/server/wrangler.json
 
       - name: Provision staging runtime secrets from existing credentials
         env:
@@ -147,7 +139,7 @@ jobs:
 
       - name: Verify staging health and runtime readiness
         env:
-          STAGING_URL: https://ihss-id-staging.gerryleonugroho.workers.dev
+          STAGING_URL: https://ihss-id.gerryleonugroho.workers.dev
         run: |
           set -euo pipefail
 

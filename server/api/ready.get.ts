@@ -8,7 +8,7 @@ export default defineEventHandler((event) => {
   const serverKey = config.supabaseServiceRoleKey
     || cloudflareEnv?.SUPABASE_SECRET_KEY
     || cloudflareEnv?.SUPABASE_SERVICE_ROLE_KEY
-  const rateLimiter = cloudflareEnv?.IHSS_RATE_LIMITER
+  const rateLimitCounter = cloudflareEnv?.IHSS_RATE_LIMIT_COUNTER
 
   const issues = getRuntimeReadinessIssues({
     appEnv: String(config.public.appEnv || 'development'),
@@ -19,7 +19,7 @@ export default defineEventHandler((event) => {
     ),
     supabaseServiceKeyPresent: Boolean(typeof serverKey === 'string' && serverKey.trim()),
     rateLimitHmacSecretLength: rateLimitSecret?.length || 0,
-    rateLimiterBindingAvailable: typeof rateLimiter?.fetch === 'function',
+    rateLimiterBindingAvailable: typeof rateLimitCounter?.getByName === 'function',
     publicRuntimeKeys: Object.keys(config.public as Record<string, unknown>),
   })
 

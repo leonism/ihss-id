@@ -41,7 +41,7 @@ describe('GET /api/ready', () => {
       env: {
         SUPABASE_SECRET_KEY: 'synthetic-server-key',
         IHSS_RATE_LIMIT_HMAC_SECRET: secret,
-        IHSS_RATE_LIMITER: { fetch: vi.fn() },
+        IHSS_RATE_LIMIT_COUNTER: { getByName: vi.fn() },
       },
     })
     mocks.getRateLimitHmacSecret.mockReturnValue(secret)

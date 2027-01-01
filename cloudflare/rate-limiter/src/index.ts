@@ -38,7 +38,11 @@ export class RateLimitCounter {
   private readonly state: DurableObjectStateLike
   private readonly now: () => number
 
-  constructor(state: DurableObjectStateLike, now: () => number = () => Date.now()) {
+  constructor(
+    state: DurableObjectStateLike,
+    _env?: unknown,
+    now: () => number = () => Date.now(),
+  ) {
     this.state = state
     this.now = now
     state.blockConcurrencyWhile(async () => {
