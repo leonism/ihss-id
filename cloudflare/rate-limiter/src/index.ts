@@ -38,9 +38,15 @@ export class RateLimitCounter {
   private readonly state: DurableObjectStateLike
   private readonly now: () => number
 
-  constructor(state: DurableObjectStateLike, now: () => number = () => Date.now()) {
+  constructor(
+    state: DurableObjectStateLike,
+    envOrNow?: unknown | (() => number),
+    now: () => number = () => Date.now(),
+  ) {
     this.state = state
-    this.now = now
+    // Cloudflare constructs Durable Objects with (state, env). Keep the
+    // optional second-argument clock only for the existing deterministic tests.
+    this.now = typeof envOrNow === 'function' ? envOrNow : now
     state.blockConcurrencyWhile(async () => {
       state.storage.sql.exec(
         'CREATE TABLE IF NOT EXISTS attempts (token TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)',
