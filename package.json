@@ -13,7 +13,7 @@
     "typecheck": "nuxt typecheck",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
-    "test:worker": "npx --no-install wrangler deploy --dry-run --config cloudflare/rate-limiter/wrangler.jsonc"
+    "test:worker": "IHSS_DEPLOY_ENV=staging npm run build && npx --no-install wrangler deploy --dry-run --config .output/server/wrangler.json"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
