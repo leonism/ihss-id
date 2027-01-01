@@ -14,6 +14,8 @@ Repository target references:
 
 These files define the target topology. They do not prove that production resources, secrets, routes, Durable Object namespaces or service bindings exist.
 
+For IHSS staging, the deployment path is the repository's `.github/workflows/staging-deploy.yml`: it builds the application Worker, validates the embedded Durable Object configuration, performs a Wrangler dry-run, provisions only already-available runtime secrets, and then deploys and smoke-tests `ihss-id`. The legacy Cloudflare Workers Builds trigger on `ihss-id` was removed because it referenced a build token belonging to another project. No replacement token or trigger is required. Production remains on its separately guarded no-op workflow.
+
 ## 2. Environment separation
 
 | Environment | Purpose | Data and credentials |
