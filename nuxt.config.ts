@@ -51,22 +51,32 @@ export default defineNuxtConfig({
                 // Supabase publishable keys are intentionally public client credentials.
                 NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_jzur35JRwk-BssbthmES6Q_tGqxRipE',
               },
-              // The first staging upload accidentally attached the rate-limiter
-              // Durable Object class to this app Worker. Remove that empty
-              // staging-only namespace during the app deployment; the real
-              // RateLimitCounter namespace lives on ihss-rate-limiter-staging.
+              // Keep staging rate limiting inside the app Worker. The class
+              // uses a dedicated SQLite Durable Object namespace, avoiding a
+              // second Worker and service binding. v1/v2 preserve the earlier
+              // accidental namespace lifecycle; v3 creates the active class.
+              durable_objects: {
+                bindings: [
+                  { name: 'IHSS_RATE_LIMIT_COUNTER', class_name: 'IHSSRateLimitCounter' },
+                ],
+              },
               migrations: [
                 { tag: 'v1', new_sqlite_classes: ['RateLimitCounter'] },
                 { tag: 'v2', deleted_classes: ['RateLimitCounter'] },
+                { tag: 'v3', new_sqlite_classes: ['IHSSRateLimitCounter'] },
               ],
             }
           : {}),
-        services: [
-          {
-            binding: 'IHSS_RATE_LIMITER',
-            service: isStagingDeployment ? 'ihss-rate-limiter-staging' : 'ihss-rate-limiter',
-          },
-        ],
+        ...(!isStagingDeployment
+          ? {
+              services: [
+                {
+                  binding: 'IHSS_RATE_LIMITER',
+                  service: 'ihss-rate-limiter',
+                },
+              ],
+            }
+          : {}),
       },
     },
     routeRules: {
