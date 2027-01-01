@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ihss-id-staging-deploy
+  group: ihss-id-deploy
   cancel-in-progress: true
 
 jobs:
@@ -51,9 +51,9 @@ jobs:
           import assert from 'node:assert/strict'
           import { readFileSync } from 'node:fs'
           const config = JSON.parse(readFileSync('.output/server/wrangler.json', 'utf8'))
-          assert.equal(config.name, 'ihss-id-staging')
+          assert.equal(config.name, 'ihss-id')
           assert.equal(config.vars?.NUXT_PUBLIC_APP_ENV, 'staging')
-          assert.equal(config.vars?.NUXT_PUBLIC_APP_URL, 'https://ihss-id-staging.gerryleonugroho.workers.dev')
+          assert.equal(config.vars?.NUXT_PUBLIC_APP_URL, 'https://ihss-id.gerryleonugroho.workers.dev')
           assert.equal(config.vars?.NUXT_PUBLIC_SUPABASE_URL, 'https://wkrtnuovjgvwjctuilnh.supabase.co')
           assert.equal(config.vars?.NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, 'sb_publishable_jzur35JRwk-BssbthmES6Q_tGqxRipE')
           assert.ok(!config.services?.some((binding) =>
@@ -145,7 +145,7 @@ jobs:
 
       - name: Verify staging health and runtime readiness
         env:
-          STAGING_URL: https://ihss-id-staging.gerryleonugroho.workers.dev
+          STAGING_URL: https://ihss-id.gerryleonugroho.workers.dev
         run: |
           set -euo pipefail
 
