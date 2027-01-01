@@ -88,13 +88,13 @@ describe('RateLimitCounter', () => {
   it('initializes schema on construction', async () => {
     const calls: string[] = []
     const state = { storage: { sql: { exec: (q: string) => { calls.push(q.toLowerCase()); return { toArray: () => [] } } } }, blockConcurrencyWhile: async (cb: any) => cb() }
-    new RateLimitCounter(state as any, () => 0)
+    new RateLimitCounter(state as any, undefined, () => 0)
     expect(calls.some(c => c.includes('create table if not exists attempts'))).toBe(true)
     expect(calls.some(c => c.includes('create index if not exists attempts_expires_at_idx'))).toBe(true)
   })
 
   it('accepts reservations under threshold', async () => {
-    const counter = new RateLimitCounter(makeState().state as any, () => 1000)
+    const counter = new RateLimitCounter(makeState().state as any, undefined, () => 1000)
     const r = await counter.fetch(req('reserve', { ...good, token: 't1'.padEnd(16, '1') }))
     expect(r.status).toBe(200)
     expect(await r.json()).toEqual({ allowed: true, retryAfterSeconds: 0 })
@@ -113,7 +113,7 @@ describe('RateLimitCounter', () => {
   it('expires reservations after window using deterministic clock and cleans rows', async () => {
     let now = 1000
     const { state, rows } = makeState()
-    const counter = new RateLimitCounter(state as any, () => now)
+    const counter = new RateLimitCounter(state as any, undefined, () => now)
     await counter.fetch(req('reserve', { ...good, token: 't1'.padEnd(16, '1'), windowMs: 1000 }))
     await counter.fetch(req('reserve', { ...good, token: 't2'.padEnd(16, '2'), windowMs: 1000 }))
     now = 2001 // past expiry
@@ -126,7 +126,7 @@ describe('RateLimitCounter', () => {
 
   it('releases a reservation', async () => {
     const { state, rows } = makeState()
-    const counter = new RateLimitCounter(state as any, () => 1000)
+    const counter = new RateLimitCounter(state as any, undefined, () => 1000)
     await counter.fetch(req('reserve', { ...good, token: 't1'.padEnd(16, '1') }))
     const r = await counter.fetch(req('release', { ...good, token: 't1'.padEnd(16, '1') }))
     expect(await r.json()).toEqual({ released: true })
@@ -135,14 +135,14 @@ describe('RateLimitCounter', () => {
 
   it('duplicate reservation token is ignored (no double count)', async () => {
     const { state, rows } = makeState()
-    const counter = new RateLimitCounter(state as any, () => 1000)
+    const counter = new RateLimitCounter(state as any, undefined, () => 1000)
     await counter.fetch(req('reserve', { ...good, token: 't1'.padEnd(16, '1') }))
     await counter.fetch(req('reserve', { ...good, token: 't1'.padEnd(16, '1') }))
     expect(rows).toHaveLength(1)
   })
 
   it('handles concurrent reservations deterministically in-process', async () => {
-    const counter = new RateLimitCounter(makeState().state as any, () => 1000)
+    const counter = new RateLimitCounter(makeState().state as any, undefined, () => 1000)
     const results = await Promise.all([
       counter.fetch(req('reserve', { ...good, max: 1, token: 't1'.padEnd(16, '1') })),
       counter.fetch(req('reserve', { ...good, max: 1, token: 't2'.padEnd(16, '2') })),
@@ -152,7 +152,7 @@ describe('RateLimitCounter', () => {
   })
 
   it('rejects invalid JSON, invalid payload, wrong method, unknown action', async () => {
-    const counter = new RateLimitCounter(makeState().state as any, () => 1000)
+    const counter = new RateLimitCounter(makeState().state as any, undefined, () => 1000)
     const badJson = await counter.fetch(new Request('https://x/reserve', { method: 'POST', body: '{' }))
     expect(badJson.status).toBe(400)
     for (const body of [null, [], 'x', 1, true]) {
@@ -170,7 +170,7 @@ describe('RateLimitCounter', () => {
 
 describe('worker fetch (service entry)', () => {
   it('rejects invalid method/action/json/payload and missing binding behavior', async () => {
-    const env = { LIMITERS: { getByName: (_k: string) => ({ fetch: (r: Request) => new RateLimitCounter(makeState().state as any, () => 1000).fetch(r) }) } }
+    const env = { LIMITERS: { getByName: (_k: string) => ({ fetch: (r: Request) => new RateLimitCounter(makeState().state as any, undefined, () => 1000).fetch(r) }) } }
     expect((await worker.fetch(new Request('https://x/reserve', { method: 'GET' }), env as any)).status).toBe(405)
     expect((await worker.fetch(new Request('https://x/nope', { method: 'POST', body: JSON.stringify(good) }), env as any)).status).toBe(404)
     expect((await worker.fetch(new Request('https://x/reserve', { method: 'POST', body: '{' }), env as any)).status).toBe(400)
