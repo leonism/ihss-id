@@ -5,7 +5,7 @@ No production deployment performed.
 ## Components
 
 - Secret: IHSS_RATE_LIMIT_HMAC_SECRET (application Worker only; never sent to the Durable Object).
-- Staging: IHSS_RATE_LIMIT_COUNTER Durable Object binding inside ihss-id-staging; class exported from the Nitro server.ts entry.
+- Staging: IHSS_RATE_LIMIT_COUNTER Durable Object binding inside ihss-id-staging; class exported from the custom Nitro preset entry at cloudflare/ihss-preset/entry.ts.
 - Production: existing IHSS_RATE_LIMITER service binding to ihss-rate-limiter; unchanged by staging work.
 
 ## Verify staging
