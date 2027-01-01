@@ -41,7 +41,7 @@ describe('GET /api/ready', () => {
       env: {
         SUPABASE_SECRET_KEY: 'synthetic-server-key',
         IHSS_RATE_LIMIT_HMAC_SECRET: secret,
-        IHSS_RATE_LIMITER: { fetch: vi.fn() },
+        IHSS_RATE_LIMIT_COUNTER: { getByName: vi.fn() },
       },
     })
     mocks.getRateLimitHmacSecret.mockReturnValue(secret)
@@ -59,23 +59,6 @@ describe('GET /api/ready', () => {
     expect(result).toMatchObject({ status: 'ready', service: 'ihss' })
     expect(JSON.stringify(result)).not.toContain(secret)
     expect(JSON.stringify(result)).not.toContain('synthetic-server-key')
-  })
-
-  it('accepts the staging Durable Object binding without a service Worker', async () => {
-    mocks.getCloudflareContext.mockReturnValue({
-      env: {
-        SUPABASE_SECRET_KEY: 'synthetic-server-key',
-        IHSS_RATE_LIMIT_HMAC_SECRET: secret,
-        IHSS_RATE_LIMIT_COUNTER: { getByName: vi.fn() },
-      },
-    })
-
-    const handler = (await import('../server/api/ready.get')).default as any
-    const event = { context: {} }
-    const result = await handler(event)
-
-    expect(mocks.setResponseStatus).toHaveBeenCalledWith(event, 200)
-    expect(result).toMatchObject({ status: 'ready', service: 'ihss' })
   })
 
   it('returns a generic 503 without disclosing missing configuration', async () => {
