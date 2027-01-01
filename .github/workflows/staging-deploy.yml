@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - dev
-      - codex/cloudflare-staging-isolation
-      # Temporary pre-merge validation branch; remove after PR #66 is merged.
-      - codex/security-pin-storage-helper-search-path
     paths:
       - '**'
 
@@ -68,6 +65,29 @@ jobs:
           ))
           console.log('Verified isolated staging Worker, Supabase project, and rate-limiter binding.')
           NODE
+
+      - name: Validate isolated staging rate-limiter Worker config
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          const config = JSON.parse(readFileSync('cloudflare/rate-limiter/wrangler.staging.jsonc', 'utf8'))
+          assert.equal(config.name, 'ihss-rate-limiter-staging')
+          assert.equal(config.workers_dev, false)
+          assert.ok(config.durable_objects?.bindings?.some((binding) =>
+            binding.name === 'LIMITERS' && binding.class_name === 'RateLimitCounter'
+          ))
+          assert.ok(config.migrations?.some((migration) =>
+            migration.tag === 'v1' && migration.new_sqlite_classes?.includes('RateLimitCounter')
+          ))
+          console.log('Verified private staging rate-limiter Worker and isolated SQLite Durable Object migration.')
+          NODE
+
+      - name: Deploy staging rate-limiter Worker and Durable Object
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '281c94c282b3dbbc3feaaf8705972800'
+        run: npx wrangler deploy --config cloudflare/rate-limiter/wrangler.staging.jsonc
 
       - name: Deploy staging Worker only
         env:
