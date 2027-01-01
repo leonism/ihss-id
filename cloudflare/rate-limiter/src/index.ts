@@ -46,7 +46,7 @@ export class RateLimitCounter {
     this.state = state
     // Cloudflare constructs Durable Objects with (state, env). Keep the
     // optional second-argument clock only for the existing deterministic tests.
-    this.now = typeof envOrNow === 'function' ? envOrNow : now
+    this.now = typeof envOrNow === 'function' ? envOrNow as () => number : now
     state.blockConcurrencyWhile(async () => {
       state.storage.sql.exec(
         'CREATE TABLE IF NOT EXISTS attempts (token TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)',
