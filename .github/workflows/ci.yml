@@ -64,19 +64,35 @@ jobs:
       - name: Production build
         run: npm run build
 
-      - name: Verify production Wrangler output remains isolated
+      - name: Verify production Wrangler output embeds the rate limiter
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict'
-          import { readFileSync } from 'node:fs'
+          import { readFileSync, readdirSync } from 'node:fs'
+          import { join } from 'node:path'
           const config = JSON.parse(readFileSync('.output/server/wrangler.json', 'utf8'))
           assert.equal(config.name, 'ihss')
           assert.equal(config.vars?.NUXT_PUBLIC_APP_ENV, 'production')
-          assert.ok(config.services?.some((binding) =>
-            binding.binding === 'IHSS_RATE_LIMITER' && binding.service === 'ihss-rate-limiter'
+          assert.ok(!config.services?.some((binding) => binding.binding === 'IHSS_RATE_LIMITER'))
+          assert.ok(config.durable_objects?.bindings?.some((binding) =>
+            binding.name === 'IHSS_RATE_LIMIT_COUNTER' && binding.class_name === 'IHSSRateLimitCounter'
           ))
-          console.log('Production Wrangler config is unchanged and targets only the production Worker.')
+          assert.deepEqual(config.migrations, [
+            { tag: 'v1', new_sqlite_classes: ['IHSSRateLimitCounter'] },
+          ])
+          function hasRateLimitExport(dir) {
+            return readdirSync(dir, { withFileTypes: true }).some((entry) => {
+              const file = join(dir, entry.name)
+              if (entry.isDirectory()) return hasRateLimitExport(file)
+              return entry.name.endsWith('.mjs') && readFileSync(file, 'utf8').includes('IHSSRateLimitCounter')
+            })
+          }
+          assert.ok(hasRateLimitExport('.output/server'), 'Production Worker must export IHSSRateLimitCounter')
+          console.log('Production app Worker embeds its SQLite rate-limit Durable Object without a service Worker.')
           NODE
+
+      - name: Production Worker dry-run (no deployment)
+        run: npx --no-install wrangler deploy --dry-run --config .output/server/wrangler.json
 
       - name: Build staging Worker configuration
         run: IHSS_DEPLOY_ENV=staging npm run build
@@ -113,8 +129,8 @@ jobs:
           console.log('Generated staging Wrangler config targets only the isolated staging Worker and embeds its SQLite rate-limit Durable Object.')
           NODE
 
-      - name: Worker config validation and dry-run
-        run: npm run test:worker && npx --no-install wrangler deploy --dry-run --config .output/server/wrangler.json
+      - name: Staging Worker dry-run (no deployment)
+        run: npm run test:worker
 
   database:
     name: Database (Supabase clean-room)
