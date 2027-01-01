@@ -27,12 +27,12 @@ Required production bindings:
 | Binding | Type | Purpose |
 |---|---|---|
 | `SUPABASE_SECRET_KEY` | Worker secret | Server-only Supabase Admin API operations |
-| `IHSS_RATE_LIMITER` | Service binding to Worker `ihss-rate-limiter` | Shared authentication and recovery rate limits |
+| `IHSS_RATE_LIMIT_COUNTER` | SQLite Durable Object binding inside the application Worker | Shared authentication and recovery rate limits |
 | `IHSS_RATE_LIMIT_HMAC_SECRET` | Worker secret, minimum 32 random characters | Request-scoped HMAC-SHA256 key for rate-limit key pseudonymization and anonymous login-failure audit identifier fingerprints (never logged; no raw identifier fallback) |
 
-The separate Worker source is in `cloudflare/rate-limiter/`. It uses one SQLite-backed Durable Object per HMAC-SHA256 rate-limit key. Its namespace binding is named `LIMITERS` and targets `RateLimitCounter`.
+The Durable Object class is implemented in `cloudflare/rate-limiter/src/index.ts` and exported by the application Worker entry through `cloudflare/ihss-preset/entry.ts`. Each environment has its own SQLite namespace inside its application Worker. No separate rate-limiter Worker or service binding is required.
 
-**Deployment blocker:** this repository change does not deploy the rate-limit Worker, create its Durable Object namespace, or attach the `IHSS_RATE_LIMITER` service binding to the application. Production login and password-recovery requests fail closed with `503 DEPENDENCY_UNAVAILABLE` until those platform prerequisites are configured and verified. Do not remove the fail-closed behavior to make local or staging tests pass.
+**Deployment blocker:** the application Worker must be deployed with the `IHSS_RATE_LIMIT_COUNTER` binding and its Durable Object migration, and the `IHSS_RATE_LIMIT_HMAC_SECRET` secret must be present. Protected authentication requests fail closed with `503 DEPENDENCY_UNAVAILABLE` when either is unavailable. Do not remove fail-closed behavior to make local or staging tests pass.
 
 ## Supabase SSR cookies
 
@@ -50,7 +50,7 @@ Do not configure artificial short refresh-cookie expiries.
 ## Security and operations
 
 - Missing required production Supabase configuration fails closed in the request environment check.
-- Missing rate-limit service binding fails closed for protected auth request paths.
+- Missing rate-limit Durable Object binding fails closed for protected auth request paths.
 - All unsafe API requests require a valid Origin matching `NUXT_PUBLIC_APP_URL`. Login and recovery token checks may be exempt from CSRF-token equality but never from Origin validation.
 - Regular logout uses Supabase `local` scope; password change uses `others`; password recovery uses `global`.
 - Super-admin access requires AAL2. First-login users are restricted to the password-change flow.
