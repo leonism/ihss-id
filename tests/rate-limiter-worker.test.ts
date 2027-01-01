@@ -79,6 +79,12 @@ describe('validateLimitMessage', () => {
 })
 
 describe('RateLimitCounter', () => {
+  it('accepts the Cloudflare Durable Object constructor signature', async () => {
+    const counter = new RateLimitCounter(makeState().state as any, {} as any)
+    const response = await counter.fetch(req('reserve', good))
+    expect(response.status).toBe(200)
+  })
+
   it('initializes schema on construction', async () => {
     const calls: string[] = []
     const state = { storage: { sql: { exec: (q: string) => { calls.push(q.toLowerCase()); return { toArray: () => [] } } } }, blockConcurrencyWhile: async (cb: any) => cb() }
