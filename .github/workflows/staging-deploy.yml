@@ -4,8 +4,11 @@ on:
   push:
     branches:
       - dev
-    paths:
-      - '**'
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '**/*.md'
+      - '.github/workflows/staging-deploy.yml'
 
 permissions:
   contents: read

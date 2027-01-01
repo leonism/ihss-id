@@ -1,13 +1,13 @@
 # IHSS-ID Staging Acceptance Status
 
-**Snapshot date:** 2026-12-27  
-**Scope:** repository branch dev and isolated staging only. Production resources, production database, production DNS and main are explicitly out of scope.
+**Snapshot date:** 2027-01-01  
+**Scope:** repository branch `dev` and isolated staging only. Production resources, production database, production DNS and `main` are explicitly out of scope.
 
 ## Executive status
 
-The application is deployed to the isolated staging Worker and its unauthenticated health/readiness/login route checks pass. Core reference and operational seed data is present. The dashboard foundation and storage-helper search-path hardening are merged to dev.
+The staging application Worker and the separate private rate-limiter Worker are deployed. The rate limiter has its own SQLite-backed Durable Object namespace, and the application service binding points to `ihss-rate-limiter-staging`. The staging-only rate-limit HMAC secret is configured.
 
-**Staging acceptance is not complete.** The first super-admin account has not yet been provisioned, so authenticated end-to-end flows, MFA enrollment, RBAC behavior with real users, and user-dependent UAT fixtures remain unverified.
+**Staging acceptance is not complete.** The application health endpoint responds, but runtime readiness is blocked because no Supabase server key is configured on the staging Worker or in the repository's GitHub Actions secrets. The first super-admin has not been provisioned. Authenticated end-to-end flows, MFA enrollment, RBAC with real users and user-dependent UAT fixtures remain unverified.
 
 ## Merged work
 
@@ -15,31 +15,35 @@ The application is deployed to the isolated staging Worker and its unauthenticat
 |---|---|---|
 | #63 | Merged | Allows explicitly opted-in staging bootstrap while keeping production bootstrap separately guarded. |
 | #65 | Merged | Adds role-scoped operational dashboard counts using caller JWT and existing RLS. |
-| #66 | Merged | Pins search_path on three storage-path helper functions and adds pgTAP coverage. |
+| #66 | Merged | Pins `search_path` on three storage-path helper functions and adds pgTAP coverage. |
+| #67 | Merged | Records staging acceptance status and remaining blockers. |
+| #68 | Merged | Deploys the private `ihss-rate-limiter-staging` Worker before the application Worker and provisions its isolated SQLite Durable Object namespace. |
+| #69 | Merged | Reuses existing runtime secrets from Worker/GitHub configuration and fails closed if the Supabase server key is absent. |
+| #70 | Merged | Generates and persists the staging-only HMAC secret before the server-key gate. |
 
-PR #64 contains the temporary one-time super-admin bootstrap endpoint and remains open pending secure staging execution and end-to-end verification. It must not be merged.
+PR #64, the temporary one-time bootstrap endpoint, was closed without merging. The active staging Worker was redeployed from `dev`, so that temporary endpoint is no longer part of the deployed application.
 
 ## Staging resources
 
-- Cloudflare Worker: ihss-id-staging
+- Application Worker: `ihss-id-staging`
+- Rate-limiter Worker: `ihss-rate-limiter-staging` (private, `workers_dev: false`)
 - Staging URL: https://ihss-id-staging.gerryleonugroho.workers.dev/
-- Supabase project: ihss-id-staging
-- Supabase project ref: wkrtnuovjgvwjctuilnh
+- Supabase project: `ihss-id-staging`
+- Supabase project ref: `wkrtnuovjgvwjctuilnh`
 - Supabase region: Singapore (ap-southeast-1)
-- Production project ref uitozuuuvypkqdnslsij was not accessed or modified.
+- Production project ref `uitozuuuvypkqdnslsij` was not accessed or modified.
 
-## Live staging checks
+## Latest deployment and smoke checks
 
-Latest dedicated staging deployment workflow completed successfully after PR #66:
+The latest staging deployment successfully:
+- Built and uploaded the application Worker.
+- Deployed the separate staging rate-limiter Worker and its Durable Object namespace.
+- Verified that the application service binding targets `ihss-rate-limiter-staging`.
+- Verified the staging HMAC secret binding by name only.
 
-| Check | Expected | Result |
-|---|---:|---|
-| /api/ready | HTTP 200 and status ready | Pass |
-| /login | HTTP 200 | Pass |
-| /dashboard without session | HTTP 302 redirect to /login | Pass |
-| /api/v1/auth/session without session | HTTP 401 | Pass |
+The application health endpoint returned HTTP 200. The readiness gate did not pass because the Supabase server key is missing. The latest workflow stopped before running the remaining login, session and dashboard smoke checks.
 
-These are unauthenticated smoke checks. They do not substitute for a real-user login, MFA, role-scope or workflow acceptance run.
+The previous post-PR-66 baseline passed `/api/ready`, `/login`, unauthenticated dashboard redirect and unauthenticated session checks. Those results are historical and are not claimed as the latest deployment result.
 
 ## Staging data
 
@@ -56,32 +60,42 @@ Verified counts after the safe seed imports:
 | Auth users | 0 |
 | Application users | 0 |
 
-The Auth-backed user seed and user-dependent UAT fixtures were not imported. Direct insertion into auth.users was rejected by the connector's safety controls and was not bypassed. The current Supabase connection exposes database operations but no supported Auth Admin user-creation action. No user or profile has been fabricated in the database. Ticket, distribution, notification and workflow UAT fixtures that require users remain pending.
+The Auth-backed user seed and user-dependent UAT fixtures were not imported. Direct insertion into `auth.users` was rejected by connector safety controls and was not bypassed. The connected Supabase tools expose database operations but no supported Auth Admin user-creation action. No user or profile has been fabricated. Ticket, distribution, notification and workflow UAT fixtures that require users remain pending.
+
+## Runtime secrets
+
+- `IHSS_RATE_LIMIT_HMAC_SECRET` is now configured on the staging Worker. Its value was generated by the staging workflow and is not stored in Git or printed in logs.
+- Neither `SUPABASE_SECRET_KEY` nor `SUPABASE_SERVICE_ROLE_KEY` is present on the staging Worker.
+- Neither server-key value is available as a GitHub Actions secret.
+- No API token was created or rotated.
+
+The deployment workflow will reuse an existing `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` if it is configured on the staging Worker or supplied as an existing GitHub Actions secret. Until then, the workflow fails closed before replacing the current application deployment.
 
 ## Database and security
 
 - 36 repository migration names and 36 staging migration names match.
-- The first 35 staging migration version identifiers differ from their original repository filename versions because earlier migrations were applied through the connected migration tool, which assigned its own timestamps. The latest storage-helper migration is aligned at version 20261226121247.
-- Do not run linked supabase db push or automated migration replay until the historical version mapping is repaired using the supported Supabase CLI migration-repair procedure. No direct edits to the internal migration-history table were made.
+- The first 35 staging migration version identifiers differ from their original repository filename versions because earlier migrations were applied through the connected migration tool, which assigned its own timestamps. The latest storage-helper migration is aligned at version `20261226121247`.
+- Do not run linked `supabase db push` or automated migration replay until the historical version mapping is repaired using the supported Supabase CLI migration-repair procedure. No direct edits to the internal migration-history table were made.
 - Supabase critical security issue check: none reported.
-- Three mutable-search-path warnings were removed by migration 20261226121247 and verified on staging.
-- 22 authenticated-executable SECURITY DEFINER RPC warnings remain. They were reviewed as intentional caller-JWT RPC entry points with function-level active-user, role, facility/scope, state-transition or super-admin guards and pinned empty search_path. The review is documented in SECURITY_ADVISOR_TRIAGE.md. They should not be indiscriminately revoked because application workflows call these RPCs with caller identity.
+- Three mutable-search-path warnings were removed by migration `20261226121247` and verified on staging.
+- 22 authenticated-executable SECURITY DEFINER RPC warnings remain. They were reviewed as intentional caller-JWT RPC entry points with function-level active-user, role, facility/scope, state-transition or super-admin guards and pinned empty `search_path`. The review is documented in `SECURITY_ADVISOR_TRIAGE.md`. They should not be indiscriminately revoked because application workflows call these RPCs with caller identity.
 - Other performance findings remain separately triaged: 14 unindexed foreign keys, 1 RLS init-plan warning, 9 multiple-permissive-policy warnings and 47 unused-index notices. No bulk index or policy changes were made without query-plan evidence.
 
 ## Remaining acceptance work
 
-1. Provision the first staging super-admin through a supported Auth Admin path. Do not insert directly into auth.users or weaken the temporary bootstrap guard.
-2. Complete first login, mandatory password change, MFA enrollment and super-admin session validation.
-3. Run authenticated RBAC and facility/jurisdiction-scope tests for all five application roles.
-4. Import user-dependent UAT fixtures through the supported application/Auth flow.
-5. Exercise complete operational workflows end to end: equipment, distribution receipts, commissioning, PM completion, fault tickets, notifications and audit history.
-6. Resolve the business/data decisions in OPEN_DECISIONS.md, including authoritative BPS source, utilization KPI definition, scheduled reminders, email delivery, UAT sign-off and export-job behavior.
-7. Repair historical migration version divergence before any linked CLI migration push or production promotion.
-8. Complete independent security review, backup/restore rehearsal and production release approval.
+1. Configure the existing Supabase server key as a secret on `ihss-id-staging`, using either `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY`. This does not require creating an API token. The deployment workflow will detect it automatically.
+2. Provision the first staging super-admin through a supported Auth Admin path. Do not insert directly into `auth.users` or weaken the bootstrap guard.
+3. Complete first login, mandatory password change, MFA enrollment and super-admin session validation.
+4. Run authenticated RBAC and facility/jurisdiction-scope tests for all five application roles.
+5. Import user-dependent UAT fixtures through the supported application/Auth flow.
+6. Exercise complete operational workflows: equipment, distribution receipts, commissioning, PM completion, fault tickets, notifications and audit history.
+7. Resolve the business/data decisions in `OPEN_DECISIONS.md`, including authoritative BPS source, utilization KPI definition, scheduled reminders, email delivery, UAT sign-off and export-job behavior.
+8. Repair historical migration version divergence before any linked CLI migration push or production promotion.
+9. Complete independent security review, backup/restore rehearsal and production release approval.
 
-## Current execution constraint
+## Execution constraints
 
-The user has asked to avoid browser automation and further API-token creation. That preference is being honored. The available connected Supabase tools can query and migrate the database but do not provide Auth Admin account creation; the available Cloudflare API connection does not currently permit the guarded secret mutation needed by PR #64. No attempt will be made to bypass either platform's security controls. No additional credential is requested from the user. Staging work that does not depend on a real authenticated user can continue, but authenticated acceptance remains blocked until a supported Auth Admin execution path is available.
+The user has asked to avoid browser automation and further API-token creation. That preference is being honored. No API token was created, no secret value was requested in chat, and no direct Auth-table insert was attempted. Authenticated acceptance remains blocked until a supported Auth Admin path and the staging Supabase server key are available.
 
 ## Explicit non-claims
 
