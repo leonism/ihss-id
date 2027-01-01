@@ -189,3 +189,50 @@ describe('app fail-closed rate-limit behavior', () => {
     await expect(reserveAuthenticationAttempts(event, 'a@b.com')).rejects.toMatchObject({ statusCode: 503, data: { code: 'DEPENDENCY_UNAVAILABLE' } })
   })
 })
+
+
+describe('app inline Durable Object rate-limit behavior', () => {
+  it('uses the inline Durable Object namespace for staging reservations and releases', async () => {
+    const calls: Array<{ name: string; action: string; key: string }> = []
+    const secret = 'synthetic-test-only-secret-material-000000000000'
+    vi.stubGlobal('getHeader', (_event: any, name: string) =>
+      name.toLowerCase() === 'cf-connecting-ip' ? '203.0.113.10' : undefined,
+    )
+    vi.stubGlobal('createError', (input: any) => Object.assign(new Error(input.statusMessage), input))
+    const event = {
+      node: { req: { headers: { 'cf-connecting-ip': '203.0.113.10' } } },
+      context: {
+        cloudflare: {
+          env: {
+            IHSS_RATE_LIMIT_HMAC_SECRET: secret,
+            IHSS_RATE_LIMIT_COUNTER: {
+              getByName(name: string) {
+                return {
+                  async fetch(request: Request) {
+                    const body = await request.json() as { key: string }
+                    calls.push({ name, action: new URL(request.url).pathname, key: body.key })
+                    return Response.json(
+                      new URL(request.url).pathname === '/release'
+                        ? { released: true }
+                        : { allowed: true, retryAfterSeconds: 0 },
+                    )
+                  },
+                }
+              },
+            },
+          },
+        },
+      },
+    } as any
+
+    const { reserveAuthenticationAttempts } = await import('../server/utils/rate-limit')
+    const lease = await reserveAuthenticationAttempts(event, 'Alice@example.com')
+    expect(lease.allowed).toBe(true)
+    await lease.release()
+
+    expect(calls.map(call => call.action)).toEqual(['/reserve', '/reserve', '/release', '/release'])
+    expect(calls.every(call => /^[a-f0-9]{64}$/.test(call.name))).toBe(true)
+    expect(calls.every(call => call.name === call.key)).toBe(true)
+    expect(calls.some(call => call.key.includes('Alice'))).toBe(false)
+  })
+})
