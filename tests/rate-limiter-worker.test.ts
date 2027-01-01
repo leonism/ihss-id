@@ -102,7 +102,7 @@ describe('RateLimitCounter', () => {
 
   it('enforces threshold with 429 and retry-after', async () => {
     let now = 1000
-    const counter = new RateLimitCounter(makeState().state as any, () => now)
+    const counter = new RateLimitCounter(makeState().state as any, undefined, () => now)
     await counter.fetch(req('reserve', { ...good, token: 't1'.padEnd(16, '1') }))
     await counter.fetch(req('reserve', { ...good, token: 't2'.padEnd(16, '2') }))
     const r = await counter.fetch(req('reserve', { ...good, token: 't3'.padEnd(16, '3') }))
