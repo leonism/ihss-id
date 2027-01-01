@@ -50,7 +50,7 @@ function requireHmacSecret(event: H3Event): string {
   return secret
 }
 
-async function callRateLimitService(
+async function callRateLimitCounter(
   event: H3Event,
   action: 'reserve' | 'release',
   key: string,
@@ -59,9 +59,8 @@ async function callRateLimitService(
   windowMs: number,
 ): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
   const cloudflareEnv = getCloudflareContext(event)?.env
-  const service = cloudflareEnv?.IHSS_RATE_LIMITER
   const durableObjects = cloudflareEnv?.IHSS_RATE_LIMIT_COUNTER
-  if (!service && !durableObjects) {
+  if (!durableObjects) {
     const appEnv = String(useRuntimeConfig(event).public.appEnv || '').toLowerCase()
     if (!getCloudflareContext(event) && appEnv !== 'production') return { allowed: true, retryAfterSeconds: 0 }
     throw createError({
@@ -84,11 +83,9 @@ async function callRateLimitService(
     headers: { 'content-type': 'application/json' },
     body: payload,
   }
-  const response = service
-    ? await service.fetch(`https://ihss-rate-limiter/${action}`, init)
-    : await durableObjects!.getByName(hashedKey).fetch(
-        new Request(`https://rate-limit.internal/${action}`, init),
-      )
+  const response = await durableObjects.getByName(hashedKey).fetch(
+    new Request(`https://rate-limit.internal/${action}`, init),
+  )
 
   if (!response.ok && response.status !== 429) {
     throw createError({
@@ -112,13 +109,13 @@ async function reserve(
   windowMs: number,
 ): Promise<RateLimitLease> {
   const token = crypto.randomUUID()
-  const result = await callRateLimitService(event, 'reserve', key, token, max, windowMs)
+  const result = await callRateLimitCounter(event, 'reserve', key, token, max, windowMs)
   return {
     ...result,
     release: async () => {
       const env = getCloudflareContext(event)?.env
-      if (!env?.IHSS_RATE_LIMITER && !env?.IHSS_RATE_LIMIT_COUNTER) return
-      await callRateLimitService(event, 'release', key, token, max, windowMs)
+      if (!env?.IHSS_RATE_LIMIT_COUNTER) return
+      await callRateLimitCounter(event, 'release', key, token, max, windowMs)
     },
   }
 }
