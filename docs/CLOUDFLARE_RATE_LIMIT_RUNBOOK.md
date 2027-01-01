@@ -5,13 +5,13 @@ No production deployment performed.
 ## Components
 
 - Secret: IHSS_RATE_LIMIT_HMAC_SECRET (application Worker only; never sent to the Durable Object).
-- Staging: IHSS_RATE_LIMIT_COUNTER Durable Object binding inside ihss-id-staging; class exported from the custom Nitro preset entry at cloudflare/ihss-preset/entry.ts.
+- Staging: IHSS_RATE_LIMIT_COUNTER Durable Object binding inside ihss-id; class exported from the custom Nitro preset entry at cloudflare/ihss-preset/entry.ts.
 - Production: existing IHSS_RATE_LIMITER service binding to ihss-rate-limiter; unchanged by staging work.
 
 ## Verify staging
 
 - IHSS_DEPLOY_ENV=staging npm run build
-- Confirm generated .output/server/wrangler.json names ihss-id-staging, has IHSS_RATE_LIMIT_COUNTER, and contains the v3 SQLite class migration.
+- Confirm generated .output/server/wrangler.json names ihss-id, has IHSS_RATE_LIMIT_COUNTER, and contains the v3 SQLite class migration.
 - npx wrangler deploy --dry-run --config .output/server/wrangler.json
 - npm run test -- tests/rate-limiter-worker.test.ts
 
