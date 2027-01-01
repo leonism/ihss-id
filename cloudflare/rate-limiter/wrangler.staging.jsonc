@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "ihss-rate-limiter-staging",
-  "workers_dev": true,
+  "workers_dev": false,
   "main": "src/index.ts",
   "compatibility_date": "2026-12-07",
   "observability": {
