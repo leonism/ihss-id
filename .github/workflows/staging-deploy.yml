@@ -9,7 +9,6 @@ on:
       - 'docs/**'
       - '*.md'
       - '**/*.md'
-      - '.github/workflows/staging-deploy.yml'
 
 permissions:
   contents: read
