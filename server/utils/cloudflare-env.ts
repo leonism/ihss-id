@@ -4,10 +4,15 @@ export type RateLimitService = {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
 }
 
+export type RateLimitDurableObjectNamespace = {
+  getByName(name: string): RateLimitService
+}
+
 export type CloudflareRuntimeEnv = {
   SUPABASE_SERVICE_ROLE_KEY?: string
   SUPABASE_SECRET_KEY?: string
   IHSS_RATE_LIMITER?: RateLimitService
+  IHSS_RATE_LIMIT_COUNTER?: RateLimitDurableObjectNamespace
   IHSS_RATE_LIMIT_HMAC_SECRET?: string
   // Backward-compatible alias for Cloudflare dashboard values created with Nuxt's
   // private runtime-config naming convention.
