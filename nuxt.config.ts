@@ -34,7 +34,7 @@ export default defineNuxtConfig({
   hooks: {
     'nitro:config'(nitroConfig) {
       // Export the Durable Object class from the actual Worker entrypoint.
-      nitroConfig.serverEntry = './server.ts'
+      ;(nitroConfig as typeof nitroConfig & { serverEntry?: string }).serverEntry = './server.ts'
     },
   },
   nitro: {
