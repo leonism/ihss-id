@@ -2,7 +2,7 @@
 
 The rate-limit implementation is shared by two deployment topologies:
 
-- **Staging:** the Durable Object class is exported by the custom Nitro preset entry (cloudflare/ihss-preset/entry.ts) and bound directly as IHSS_RATE_LIMIT_COUNTER. It runs inside the existing ihss-id-staging Worker. There is no separate staging rate-limiter Worker or service binding.
+- **Staging:** the Durable Object class is exported by the custom Nitro preset entry (cloudflare/ihss-preset/entry.ts) and bound directly as IHSS_RATE_LIMIT_COUNTER. It runs inside the existing ihss-id Worker. There is no separate staging rate-limiter Worker or service binding.
 - **Production:** the application continues to use the existing private ihss-rate-limiter service Worker through IHSS_RATE_LIMITER. Production topology is intentionally unchanged until separately authorized.
 
 ## Request contract
