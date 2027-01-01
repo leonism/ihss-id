@@ -89,6 +89,53 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: '281c94c282b3dbbc3feaaf8705972800'
         run: npx wrangler deploy --config cloudflare/rate-limiter/wrangler.staging.jsonc
 
+      - name: Provision staging runtime secrets from existing credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '281c94c282b3dbbc3feaaf8705972800'
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          IHSS_RATE_LIMIT_HMAC_SECRET: ${{ secrets.IHSS_RATE_LIMIT_HMAC_SECRET }}
+        run: |
+          set -euo pipefail
+
+          CONFIG='.output/server/wrangler.json'
+          secret_list="$(npx wrangler secret list --config "$CONFIG" --format json 2>/dev/null)"
+          has_secret() {
+            printf '%s' "$secret_list" | SECRET_NAME="$1" node -e '
+              const fs = require("node:fs")
+              const entries = JSON.parse(fs.readFileSync(0, "utf8"))
+              process.exit(entries.some((entry) => entry.name === process.env.SECRET_NAME) ? 0 : 1)
+            '
+          }
+
+          if ! has_secret SUPABASE_SECRET_KEY && ! has_secret SUPABASE_SERVICE_ROLE_KEY; then
+            if [ -n "$SUPABASE_SECRET_KEY" ]; then
+              printf '%s' "$SUPABASE_SECRET_KEY" | npx wrangler secret put SUPABASE_SECRET_KEY --config "$CONFIG"
+            elif [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+              printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY --config "$CONFIG"
+            else
+              echo "::error::Staging Supabase server key is absent from the Worker and no existing SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY GitHub Actions secret is available."
+              exit 1
+            fi
+            secret_list="$(npx wrangler secret list --config "$CONFIG" --format json 2>/dev/null)"
+          fi
+
+          if ! has_secret IHSS_RATE_LIMIT_HMAC_SECRET && ! has_secret NUXT_IHSS_RATE_LIMIT_HMAC_SECRET; then
+            if [ -n "$IHSS_RATE_LIMIT_HMAC_SECRET" ]; then
+              printf '%s' "$IHSS_RATE_LIMIT_HMAC_SECRET" | npx wrangler secret put IHSS_RATE_LIMIT_HMAC_SECRET --config "$CONFIG"
+            else
+              generated_hmac_secret="$(openssl rand -hex 32)"
+              printf '%s' "$generated_hmac_secret" | npx wrangler secret put IHSS_RATE_LIMIT_HMAC_SECRET --config "$CONFIG"
+              unset generated_hmac_secret
+            fi
+            secret_list="$(npx wrangler secret list --config "$CONFIG" --format json 2>/dev/null)"
+          fi
+
+          has_secret SUPABASE_SECRET_KEY || has_secret SUPABASE_SERVICE_ROLE_KEY
+          has_secret IHSS_RATE_LIMIT_HMAC_SECRET || has_secret NUXT_IHSS_RATE_LIMIT_HMAC_SECRET
+          echo "Verified staging Supabase server-key and rate-limit HMAC secret bindings by name only."
+
       - name: Deploy staging Worker only
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
