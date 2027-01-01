@@ -1,15 +1,11 @@
 import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
-import { getCloudflareContext, getRateLimitHmacSecret, type RateLimitService } from './cloudflare-env'
+import { getCloudflareContext, getRateLimitHmacSecret } from './cloudflare-env'
 
 export type RateLimitLease = {
   allowed: boolean
   retryAfterSeconds: number
   release: () => Promise<void>
-}
-
-function getRateLimitService(event: H3Event): RateLimitService | undefined {
-  return getCloudflareContext(event)?.env?.IHSS_RATE_LIMITER
 }
 
 export function getTrustedClientIp(event: H3Event): string | undefined {
@@ -62,29 +58,36 @@ async function callRateLimitService(
   max: number,
   windowMs: number,
 ): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
-  const service = getRateLimitService(event)
-  if (!service) {
+  const cloudflareEnv = getCloudflareContext(event)?.env
+  const service = cloudflareEnv?.IHSS_RATE_LIMITER
+  const durableObjects = cloudflareEnv?.IHSS_RATE_LIMIT_COUNTER
+  if (!service && !durableObjects) {
     const appEnv = String(useRuntimeConfig(event).public.appEnv || '').toLowerCase()
     if (!getCloudflareContext(event) && appEnv !== 'production') return { allowed: true, retryAfterSeconds: 0 }
     throw createError({
       statusCode: 503,
-      statusMessage: 'Authentication rate-limit service is not configured',
+      statusMessage: 'Authentication rate-limit backend is not configured',
       data: { code: 'DEPENDENCY_UNAVAILABLE' },
     })
   }
 
   const secret = requireHmacSecret(event)
-
-  const response = await service.fetch(`https://ihss-rate-limiter/${action}`, {
+  const payload = JSON.stringify({
+    key: await hashRateLimitKey(key, secret),
+    token,
+    max,
+    windowMs,
+  })
+  const init: RequestInit = {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      key: await hashRateLimitKey(key, secret),
-      token,
-      max,
-      windowMs,
-    }),
-  })
+    body: payload,
+  }
+  const response = service
+    ? await service.fetch(`https://ihss-rate-limiter/${action}`, init)
+    : await durableObjects!.getByName(JSON.parse(payload).key).fetch(
+        new Request(`https://rate-limit.internal/${action}`, init),
+      )
 
   if (!response.ok && response.status !== 429) {
     throw createError({
@@ -112,8 +115,8 @@ async function reserve(
   return {
     ...result,
     release: async () => {
-      const service = getRateLimitService(event)
-      if (!service) return
+      const env = getCloudflareContext(event)?.env
+      if (!env?.IHSS_RATE_LIMITER && !env?.IHSS_RATE_LIMIT_COUNTER) return
       await callRateLimitService(event, 'release', key, token, max, windowMs)
     },
   }
