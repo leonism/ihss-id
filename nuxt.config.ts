@@ -32,6 +32,9 @@ export default defineNuxtConfig({
     },
   },
   nitro: {
+    // Explicitly select the root server entry so the named Durable Object
+    // export is included in the deployed Cloudflare Worker module.
+    serverEntry: './server.ts',
     preset: 'cloudflare_module',
     cloudflare: {
       deployConfig: true,
