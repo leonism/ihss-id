@@ -1,9 +1,10 @@
 # IHSS authentication rate limiting
 
-The rate-limit implementation is shared by two deployment topologies:
+The rate-limit implementation is embedded in each IHSS application Worker. No separate rate-limiter Worker or service binding is required.
 
-- **Staging:** the Durable Object class is exported by the custom Nitro preset entry (cloudflare/ihss-preset/entry.ts) and bound directly as IHSS_RATE_LIMIT_COUNTER. It runs inside the existing ihss-id Worker. There is no separate staging rate-limiter Worker or service binding.
-- **Production:** the application continues to use the existing private ihss-rate-limiter service Worker through IHSS_RATE_LIMITER. Production topology is intentionally unchanged until separately authorized.
+- **Staging:** the `ihss-id` Worker uses the staging Supabase project and hosts `IHSSRateLimitCounter` as a SQLite Durable Object.
+- **Production:** the `ihss` Worker will host the same Durable Object class alongside the application when production deployment is separately authorized.
+- Both Worker entrypoints export the class through `cloudflare/ihss-preset/entry.ts`. The Durable Object binding is `IHSS_RATE_LIMIT_COUNTER`.
 
 ## Request contract
 
@@ -19,4 +20,4 @@ A login reserves both identifier and IP slots before authentication. A failed lo
 - Durable Object SQLite holds only individual reservation tokens and expiry times. Identifiers and IP addresses are not persisted.
 - Each object serializes its own synchronous storage operations.
 - The configured maximum window is one hour; IHSS uses 15 minutes for login and recovery limits.
-- Staging's new embedded namespace is separate from the existing production namespace. No production Worker or Durable Object is modified by the staging change.
+- Each environment has its own Durable Object namespace inside its application Worker. Staging and production state remain isolated.
