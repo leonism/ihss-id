@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev
+      - codex/ihss-staging-inline-rate-limiter
     paths-ignore:
       - 'docs/**'
       - '*.md'
