@@ -39,10 +39,9 @@ export default defineNuxtConfig({
     cloudflare: {
       deployConfig: true,
       nodeCompat: true,
-      // Keep the service binding in one source of truth. Nitro concatenates
-      // arrays while merging cloudflare.wrangler with the root Wrangler file,
-      // so declaring services in both places duplicates the production binding
-      // in staging output. The root Wrangler config intentionally has no services.
+      // Keep the production service binding in one source of truth. Nitro
+      // concatenates arrays while merging cloudflare.wrangler with the root
+      // Wrangler file; the root config intentionally has no service bindings.
       wrangler: {
         ...(isStagingDeployment
           ? {
