@@ -31,14 +31,8 @@ export default defineNuxtConfig({
       supabasePublishableKey: '',
     },
   },
-  hooks: {
-    'nitro:config'(nitroConfig) {
-      // Export the Durable Object class from the actual Worker entrypoint.
-      ;(nitroConfig as typeof nitroConfig & { serverEntry?: string }).serverEntry = './server.ts'
-    },
-  },
   nitro: {
-    preset: 'cloudflare_module',
+    preset: isStagingDeployment ? './cloudflare/ihss-preset' : 'cloudflare_module',
     cloudflare: {
       deployConfig: true,
       nodeCompat: true,
