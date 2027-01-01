@@ -1,9 +1,8 @@
 import tailwindcss from '@tailwindcss/vite'
 
-// Cloudflare Workers Builds must set IHSS_DEPLOY_ENV=staging for this isolated
-// deployment. Ordinary builds retain the repository's production Wrangler
-// configuration, so a staging build cannot accidentally target the production
-// Worker name or publish production runtime values.
+// Cloudflare Workers Builds must set IHSS_DEPLOY_ENV=staging for the isolated
+// staging deployment. The ordinary build retains the production Worker name
+// and production runtime values from wrangler.jsonc.
 const isStagingDeployment = process.env.IHSS_DEPLOY_ENV === 'staging'
 
 export default defineNuxtConfig({
@@ -32,13 +31,11 @@ export default defineNuxtConfig({
     },
   },
   nitro: {
-    preset: isStagingDeployment ? './cloudflare/ihss-preset' : 'cloudflare_module',
+    // Both environments export and host the Durable Object inside the app Worker.
+    preset: './cloudflare/ihss-preset',
     cloudflare: {
       deployConfig: true,
       nodeCompat: true,
-      // Keep the production service binding in one source of truth. Nitro
-      // concatenates arrays while merging cloudflare.wrangler with the root
-      // Wrangler file; the root config intentionally has no service bindings.
       wrangler: {
         ...(isStagingDeployment
           ? {
@@ -50,28 +47,16 @@ export default defineNuxtConfig({
                 // Supabase publishable keys are intentionally public client credentials.
                 NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_jzur35JRwk-BssbthmES6Q_tGqxRipE',
               },
-              // Keep rate limiting inside the existing ihss-id Worker. Its clean
-              // Durable Object namespace is created once with the v1 migration.
-              durable_objects: {
-                bindings: [
-                  { name: 'IHSS_RATE_LIMIT_COUNTER', class_name: 'IHSSRateLimitCounter' },
-                ],
-              },
-              migrations: [
-                { tag: 'v1', new_sqlite_classes: ['IHSSRateLimitCounter'] },
-              ],
             }
           : {}),
-        ...(!isStagingDeployment
-          ? {
-              services: [
-                {
-                  binding: 'IHSS_RATE_LIMITER',
-                  service: 'ihss-rate-limiter',
-                },
-              ],
-            }
-          : {}),
+        durable_objects: {
+          bindings: [
+            { name: 'IHSS_RATE_LIMIT_COUNTER', class_name: 'IHSSRateLimitCounter' },
+          ],
+        },
+        migrations: [
+          { tag: 'v1', new_sqlite_classes: ['IHSSRateLimitCounter'] },
+        ],
       },
     },
     routeRules: {
