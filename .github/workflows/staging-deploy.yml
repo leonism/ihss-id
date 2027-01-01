@@ -109,6 +109,17 @@ jobs:
             '
           }
 
+          if ! has_secret IHSS_RATE_LIMIT_HMAC_SECRET && ! has_secret NUXT_IHSS_RATE_LIMIT_HMAC_SECRET; then
+            if [ -n "$IHSS_RATE_LIMIT_HMAC_SECRET" ]; then
+              printf '%s' "$IHSS_RATE_LIMIT_HMAC_SECRET" | npx wrangler secret put IHSS_RATE_LIMIT_HMAC_SECRET --config "$CONFIG"
+            else
+              generated_hmac_secret="$(openssl rand -hex 32)"
+              printf '%s' "$generated_hmac_secret" | npx wrangler secret put IHSS_RATE_LIMIT_HMAC_SECRET --config "$CONFIG"
+              unset generated_hmac_secret
+            fi
+            secret_list="$(npx wrangler secret list --config "$CONFIG" --format json 2>/dev/null)"
+          fi
+
           if ! has_secret SUPABASE_SECRET_KEY && ! has_secret SUPABASE_SERVICE_ROLE_KEY; then
             if [ -n "$SUPABASE_SECRET_KEY" ]; then
               printf '%s' "$SUPABASE_SECRET_KEY" | npx wrangler secret put SUPABASE_SECRET_KEY --config "$CONFIG"
@@ -117,17 +128,6 @@ jobs:
             else
               echo "::error::Staging Supabase server key is absent from the Worker and no existing SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY GitHub Actions secret is available."
               exit 1
-            fi
-            secret_list="$(npx wrangler secret list --config "$CONFIG" --format json 2>/dev/null)"
-          fi
-
-          if ! has_secret IHSS_RATE_LIMIT_HMAC_SECRET && ! has_secret NUXT_IHSS_RATE_LIMIT_HMAC_SECRET; then
-            if [ -n "$IHSS_RATE_LIMIT_HMAC_SECRET" ]; then
-              printf '%s' "$IHSS_RATE_LIMIT_HMAC_SECRET" | npx wrangler secret put IHSS_RATE_LIMIT_HMAC_SECRET --config "$CONFIG"
-            else
-              generated_hmac_secret="$(openssl rand -hex 32)"
-              printf '%s' "$generated_hmac_secret" | npx wrangler secret put IHSS_RATE_LIMIT_HMAC_SECRET --config "$CONFIG"
-              unset generated_hmac_secret
             fi
             secret_list="$(npx wrangler secret list --config "$CONFIG" --format json 2>/dev/null)"
           fi
