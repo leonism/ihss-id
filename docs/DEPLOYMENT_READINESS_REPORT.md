@@ -1,5 +1,8 @@
 # Deployment Readiness & Production Integration Audit
 
+> **Historical report:** This document records the 2026-12-08 audit of the earlier production project and main branch. It is not the current IHSS-ID dev/staging status. For current staging resources, migrations, data imports, security findings and acceptance blockers, see [STAGING_ACCEPTANCE_STATUS_20261226.md](STAGING_ACCEPTANCE_STATUS_20261226.md).
+
+
 > **Status:** Audit/report only. **No remote Supabase changes made.**
 > **Date:** 2026-12-08 (remote inventory superseded by Phase 3.3-B read-only verification, 2026-12-09)
 > **Phase 3.3-B update:** remote inventory is now complete: **52** migration records, 28 public tables, 2 views, 12 enums, 15 functions, 35 triggers, 50 FKs (42 unindexed), 22 Auth users, 1 private bucket with 0 objects, 24 `audit.logs` partitions, 1427 `audit.logs` rows, 3696 `public.audit_logs` rows. Canonical repo baseline is **23** migrations, 21 tables, 16 enums. See [Phase 3.3-B design](PHASE_3_3_B_SECURITY_REMEDIATION_DESIGN.md) and [object reconciliation](REMOTE_OBJECT_RECONCILIATION.md).

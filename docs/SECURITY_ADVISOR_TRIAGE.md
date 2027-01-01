@@ -32,7 +32,7 @@ The following non-critical findings remain outside this focused migration and re
 - 14 unindexed foreign keys
 - 1 RLS init-plan warning
 - 9 multiple-permissive-policy warnings
-- 48 unused-index notices
+- 47 unused-index notices
 
 Do not add indexes or rewrite policies in bulk based only on advisor counts. Each change requires query-plan or policy-equivalence evidence and regression tests. Unused indexes are not automatically safe to drop.
 
